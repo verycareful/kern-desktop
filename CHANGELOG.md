@@ -4,6 +4,22 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.1.1] - 2026-12-01 18:43 (IST)
+
+### Fixed
+
+- **The window stopped redrawing on AMD graphics** ([#17](https://github.com/verycareful/kern-desktop/issues/17)): on an AMD GPU (amdgpu) the window could stop showing changes while Kern kept running, often within a minute of scrolling a PDF or a folder. Clicks and keys still reached the interface underneath, so one could land on a control that was not shown where it was drawn; a resize brought the picture back. WebKitGTK times each frame by waiting for the display's vblank through the kernel's DRM interface, and on amdgpu that loop stalls. Kern now starts WebKitGTK with `WEBKIT_FORCE_VBLANK_TIMER=1`, which times frames with a timer instead. A value set for `WEBKIT_FORCE_VBLANK_TIMER` before Kern starts is kept as it is.
+  - Limit: the timer runs at 60 frames per second whatever the display's refresh rate, so on a faster display scrolling and animation update at 60 fps.
+
+### Changed
+
+- kernkraft 0.2.5.0. Programs Kern starts (Open with, the default application of a file, a terminal) do not inherit `WEBKIT_FORCE_VBLANK_TIMER` when Kern set it, so another WebKitGTK application opened from Kern keeps its own frame timing. A value the person set reaches them unchanged.
+  - Limit: a link opened in the browser still inherits it.
+
+### Results
+
+- 2921 tests across 242 suites, all passed (543s, CachyOS x86-64, rustc 1.99.1, Python 3.14.10, Chromium through Playwright, and the real-app driver suite).
+
 ## [0.2.1.0] - 2026-11-27 18:56 (IST)
 
 ### Added
@@ -478,7 +494,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.1.0...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.1.1...HEAD
+[0.2.1.1]: https://github.com/verycareful/kern-desktop/compare/0.2.1.0...0.2.1.1
 [0.2.1.0]: https://github.com/verycareful/kern-desktop/compare/0.2.0.3...0.2.1.0
 [0.2.0.3]: https://github.com/verycareful/kern-desktop/compare/0.2.0.2...0.2.0.3
 [0.2.0.2]: https://github.com/verycareful/kern-desktop/compare/0.2.0.1...0.2.0.2

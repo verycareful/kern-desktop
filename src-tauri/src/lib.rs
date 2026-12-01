@@ -31,7 +31,15 @@ use tauri_plugin_window_state::StateFlags;
 ///
 /// Panics if the Tauri runtime cannot start, which leaves nothing to recover.
 pub fn run() {
-    // First, so a panic anywhere after this is logged.
+    // Before anything else, while no other thread can read the environment.
+    // WebKitGTK paces its frames on the display's vblank through
+    // drmWaitVBlank. On amdgpu that loop can stall: the window stops
+    // redrawing while input still reaches the page, so a click can land on a
+    // control that is not shown. The timer monitor paces frames at a fixed
+    // 60 fps instead and does not stall. A value the user set wins, and
+    // programs Kern starts do not inherit Kern's own.
+    kernkraft_xdg_apps::set_own_default("WEBKIT_FORCE_VBLANK_TIMER", "1");
+    // Next, so a panic anywhere after this is logged.
     if let Err(why) = error_log::init_from_env() {
         eprintln!("kern: {why}");
     }
