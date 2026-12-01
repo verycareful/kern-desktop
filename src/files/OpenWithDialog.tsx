@@ -98,7 +98,8 @@ export function OpenWithDialog(props: { entry: WireEntry; onClose(): void }) {
         terminal = (await settingsGet()).terminal;
       } catch (e) {
         throw new Error(
-          `The terminal setting could not be read, so the file was not opened: ${errorText(toWireError(e))}`
+          `The terminal setting could not be read, so the file was not opened: ${errorText(toWireError(e))}`,
+          { cause: e }
         );
       }
       const setDefault = always && settable;
@@ -107,7 +108,8 @@ export function OpenWithDialog(props: { entry: WireEntry; onClose(): void }) {
           await setDefaultApp(picked.id, entry.mime);
         } catch (e) {
           throw new Error(
-            `${picked.name} could not be made the default for ${entry.mime}, so the file was not opened: ${errorText(toWireError(e))}`
+            `${picked.name} could not be made the default for ${entry.mime}, so the file was not opened: ${errorText(toWireError(e))}`,
+            { cause: e }
           );
         }
       }
@@ -116,7 +118,8 @@ export function OpenWithDialog(props: { entry: WireEntry; onClose(): void }) {
       } catch (e) {
         const changed = setDefault ? ` ${picked.name} is now the default for ${entry.mime}.` : "";
         throw new Error(
-          `${picked.name} could not open ${entry.name}: ${errorText(toWireError(e)).replace(/\.$/, "")}.${changed}`
+          `${picked.name} could not open ${entry.name}: ${errorText(toWireError(e)).replace(/\.$/, "")}.${changed}`,
+          { cause: e }
         );
       }
       useOps.getState().notify(`Opened ${entry.name} with ${picked.name}`);

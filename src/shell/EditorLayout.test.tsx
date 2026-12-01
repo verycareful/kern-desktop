@@ -479,7 +479,7 @@ test("cut_copy_and_paste_in_the_tree_use_the_file_clipboard", async () => {
   ipc.clipGet.mockResolvedValue({ op: "copy", paths: [p("/home/a/notes.md")] });
   ipc.startOp.mockResolvedValue(7);
   await editorWindow();
-  choose(await treeMenuOn(/^notes/), /^Copy Ctrl\+C$/);
+  choose(await treeMenuOn(/^notes/), /^Copy\s*Ctrl\+C$/);
   await waitFor(() =>
     expect(ipc.clipSet).toHaveBeenCalledExactlyOnceWith("copy", [p("/home/a/notes.md")])
   );

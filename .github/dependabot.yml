@@ -15,8 +15,17 @@ updates:
       cargo:
         patterns: ["*"]
     # kernkraft is pinned by tag and moved by hand once its change is released.
+    # kernkraft's D-Bus types are zbus 5's, and one build holds one zbus major.
+    # Tauri 2.13 moves to other GTK and WebKitGTK bindings, so the crates and
+    # @tauri-apps/api, which must share a minor, move by hand.
     ignore:
       - dependency-name: "kernkraft-*"
+      - dependency-name: "zbus"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "tauri"
+        versions: [">=2.13.0"]
+      - dependency-name: "tauri-build"
+        versions: [">=2.8.0"]
   - package-ecosystem: npm
     directory: /
     schedule:
@@ -28,6 +37,16 @@ updates:
     groups:
       npm:
         patterns: ["*"]
+    # typescript-eslint supports TypeScript below 6.1 only. The Tauri CLI from
+    # 2.13 downloads a prebuilt GStreamer plugin while it bundles a deb and ships
+    # it in the package, which Kern's packages must not take.
+    ignore:
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@tauri-apps/cli"
+        versions: [">=2.13.0"]
+      - dependency-name: "@tauri-apps/api"
+        versions: [">=2.13.0"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

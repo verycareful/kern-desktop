@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
+
+const TESTS = "src/**/*.{test,spec}.{ts,tsx}";
+
+// The files that hold a time budget. They run after every other test file has
+// finished, so the time they measure is not shared with other workers.
+const TIMED = ["src/files/sort.test.ts"];
 
 // Separate from vite.config.ts so the Tauri build and the test runner do not
 // share plugins or options.
@@ -11,7 +17,21 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: ["./src/test-setup.ts"],
-    include: ["src/**/*.{test,spec}.{ts,tsx}"],
     css: false,
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "unit",
+          include: [TESTS],
+          exclude: [...configDefaults.exclude, ...TIMED],
+          sequence: { groupOrder: 0 },
+        },
+      },
+      {
+        extends: true,
+        test: { name: "timed", include: TIMED, sequence: { groupOrder: 1 } },
+      },
+    ],
   },
 });

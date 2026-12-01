@@ -751,7 +751,7 @@ test("the_confirmation_takes_focus_closes_on_escape_and_blocks_the_keys_behind_i
   fireEvent.keyDown(window, { key: "a", ctrlKey: true });
   fireEvent.keyDown(window, { key: "Enter" });
   const ask = await screen.findByRole("alertdialog");
-  expect(within(ask).getByRole("button", { name: /cancel/i })).toHaveFocus();
+  await waitFor(() => expect(within(ask).getByRole("button", { name: /cancel/i })).toHaveFocus());
   // Keys meant for the list do nothing while the question is open. A real key
   // is aimed at the focused element, here the Cancel button inside the view.
   const cancel = within(ask).getByRole("button", { name: /cancel/i });

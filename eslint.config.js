@@ -30,6 +30,13 @@ export default tseslint.config(
     plugins: { "react-hooks": reactHooks, "react-refresh": reactRefresh },
     rules: {
       ...reactHooks.configs.recommended.rules,
+      // The rules of that set which are off: they follow the React Compiler's
+      // model of render, refs and effects, which Kern's components are not
+      // written to. Every other rule of the set applies.
+      "react-hooks/incompatible-library": "off",
+      "react-hooks/immutability": "off",
+      "react-hooks/refs": "off",
+      "react-hooks/set-state-in-effect": "off",
       "react-refresh/only-export-components": "warn",
       "@typescript-eslint/no-unused-vars": [
         "warn",

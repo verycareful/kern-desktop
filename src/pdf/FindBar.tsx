@@ -22,7 +22,7 @@ export function FindBar(props: { tabId: string }) {
   const total = countHits(hits);
   const store = usePdfFind.getState();
 
-  let status = "";
+  let status: string;
   if (error) status = error;
   else if (query.trim() === "") status = "";
   else if (total > 0) {

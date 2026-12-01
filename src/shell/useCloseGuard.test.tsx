@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { WirePath } from "../ipc";
 
@@ -149,7 +149,7 @@ test("a_read_only_document_offers_no_save_and_says_save_as", async () => {
   const prompt = await screen.findByTestId("close-prompt");
   expect(within(prompt).queryByRole("button", { name: /^Save/ })).toBeNull();
   expect(prompt).toHaveTextContent(/a\.md is read-only here\. Cancel, then use Save As/);
-  expect(within(prompt).getByRole("button", { name: "Cancel" })).toHaveFocus();
+  await waitFor(() => expect(within(prompt).getByRole("button", { name: "Cancel" })).toHaveFocus());
 });
 
 test("one_read_only_document_does_not_take_save_from_the_others_in_a_window_close", async () => {
@@ -170,7 +170,7 @@ test("one_read_only_document_does_not_take_save_from_the_others_in_a_window_clos
   const save = within(prompt).getByRole("button", { name: "Save the others" });
   expect(prompt).toHaveTextContent(/a\.md is read-only here\. Cancel, then use Save As/);
   expect(prompt).toHaveTextContent("Save writes the others.");
-  expect(save).toHaveFocus();
+  await waitFor(() => expect(save).toHaveFocus());
   fireEvent.click(save);
   // Only b.md is written; a.md, which cannot be, is asked about next with no Save in it.
   await vi.waitFor(() => expect(saveB).toHaveBeenCalledTimes(1));

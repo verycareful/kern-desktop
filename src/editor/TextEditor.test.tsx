@@ -325,7 +325,7 @@ test("an_outside_change_asks_reload_overwrite_save_as_or_cancel", async () => {
     expect(within(prompt).getByRole("button", { name })).toBeInTheDocument();
   }
   // Cancel has the focus and writes nothing.
-  expect(within(prompt).getByRole("button", { name: "Cancel" })).toHaveFocus();
+  await waitFor(() => expect(within(prompt).getByRole("button", { name: "Cancel" })).toHaveFocus());
   expect(ipc.textSave).toHaveBeenCalledTimes(1);
 
   fireEvent.click(within(prompt).getByRole("button", { name: "Overwrite" }));
@@ -394,7 +394,7 @@ test("a_name_that_became_a_link_to_nothing_says_so_and_creates_its_target_only_w
   expect(prompt).toHaveTextContent(/Create the file the link points to puts your text/);
   expect(prompt).toHaveTextContent(/link stays/);
   // The safe answer has the focus, and nothing was written but the attempt that was refused.
-  expect(within(prompt).getByRole("button", { name: "Cancel" })).toHaveFocus();
+  await waitFor(() => expect(within(prompt).getByRole("button", { name: "Cancel" })).toHaveFocus());
   expect(ipc.textSave).toHaveBeenCalledTimes(1);
   ipc.textSave.mockResolvedValueOnce(S1);
   const pointsTo = p("/home/a/elsewhere/made.txt");
@@ -494,7 +494,9 @@ test("save_as_onto_an_existing_file_says_what_is_lost_and_waits_for_replace", as
   expect(replace).toHaveTextContent(/what it holds now is lost/);
   // Nothing was written, and the question opens on the choice that writes nothing.
   expect(ipc.textSave).not.toHaveBeenCalled();
-  expect(within(replace).getByRole("button", { name: "Choose another name" })).toHaveFocus();
+  await waitFor(() =>
+    expect(within(replace).getByRole("button", { name: "Choose another name" })).toHaveFocus()
+  );
 
   ipc.textOpen.mockResolvedValue(opened({ path: p("/home/a/other.txt"), stamp: S1 }));
   fireEvent.click(within(replace).getByRole("button", { name: "Replace" }));

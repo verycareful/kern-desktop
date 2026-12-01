@@ -209,7 +209,7 @@ npx tauri dev                       # run in development
 npx tauri build --bundles deb       # build a package
 ```
 
-You need Rust, Node.js 22 and the system libraries Tauri builds against:
+You need Rust, Node.js 22.22.2 or later and the system libraries Tauri builds against:
 
 - Debian and Ubuntu: `libwebkit2gtk-4.1-dev libgtk-3-dev
   libayatana-appindicator3-dev librsvg2-dev`

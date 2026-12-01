@@ -544,7 +544,7 @@ test("deleting_the_last_item_for_good_leaves_the_keyboard_on_the_empty_note", as
   fireEvent.click(screen.getByRole("button", { name: "Delete permanently" }));
   const ask = await screen.findByRole("alertdialog");
   // The confirmation holds the keyboard; answering it removes the button that had it.
-  expect(within(ask).getByRole("button", { name: /cancel/i })).toHaveFocus();
+  await waitFor(() => expect(within(ask).getByRole("button", { name: /cancel/i })).toHaveFocus());
   ipc.trashPurge.mockResolvedValue(
     report({ done: [{ source: p("/home/t/docs/a.txt"), dest: null }] })
   );

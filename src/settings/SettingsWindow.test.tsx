@@ -909,7 +909,7 @@ test("clear_pins_asks_first_and_cancel_clears_nothing", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Clear pins" }));
   const asked = await screen.findByRole("alertdialog", { name: "Clear all pins?" });
   // The safe answer has the focus.
-  expect(within(asked).getByRole("button", { name: "Cancel" })).toHaveFocus();
+  await waitFor(() => expect(within(asked).getByRole("button", { name: "Cancel" })).toHaveFocus());
   fireEvent.click(within(asked).getByRole("button", { name: "Cancel" }));
   expect(screen.queryByRole("alertdialog")).toBeNull();
   // Escape is no too.

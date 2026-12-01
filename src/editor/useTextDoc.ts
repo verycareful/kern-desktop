@@ -747,7 +747,7 @@ export function useTextDoc(tabId: string, path: WirePath, opts: TextDocOptions =
           });
         } else if (err.kind === "ExternalModification" && expect.kind === "unchanged") {
           // A deleted file counts as changed to the backend; the user is told which it is.
-          let deleted = false;
+          let deleted: boolean;
           try {
             deleted = (await textCheck(f.path, f.stamp)) === "deleted";
           } catch {

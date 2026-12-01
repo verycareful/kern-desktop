@@ -245,7 +245,9 @@ describe("pdf", function () {
         { timeout: SHOWS_WITHIN_MS, interval: 500 }
       );
     } catch (e) {
-      throw new Error(`${String(e)}; the page shows ${JSON.stringify(await shown())}`);
+      throw new Error(`${String(e)}; the page shows ${JSON.stringify(await shown())}`, {
+        cause: e,
+      });
     }
 
     await browser.waitUntil(
@@ -317,7 +319,9 @@ describe("pdf", function () {
         { timeout: SHOWS_WITHIN_MS, interval: 500 }
       );
     } catch (e) {
-      throw new Error(`${String(e)}; the page shows ${JSON.stringify(await shown())}`);
+      throw new Error(`${String(e)}; the page shows ${JSON.stringify(await shown())}`, {
+        cause: e,
+      });
     }
     // The page's own text is still there beside it.
     expect(await browser.$(`button[aria-label="Edit text: ${PAGE_TEXT}"]`).isExisting()).toBe(true);

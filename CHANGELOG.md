@@ -4,6 +4,32 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.1.2] - 2026-12-01 21:23 (IST)
+
+### Security
+
+- cross-spawn 7.1.2 ([GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m), critical: command injection on Windows) and glob 14.0.7 ([GHSA-qxr8-q827-836c](https://github.com/advisories/GHSA-qxr8-q827-836c), moderate). Both are used by development tools only and are not part of the application. `npm audit` reports no vulnerabilities.
+  - Limit: the Rust crate glib 0.18.5 ([GHSA-wrw7-89jp-8q8g](https://github.com/advisories/GHSA-wrw7-89jp-8q8g)) stays. It comes with the GTK bindings of Tauri 2.12. A search of Kern, kernkraft, gio, gtk, wry, tauri and tauri-runtime-wry finds no use of the affected iterator.
+
+### Changed
+
+- **Application**: Tauri 2.12.5 (tauri-build 2.7.4, tauri-runtime-wry 2.12.3, ico 0.6.0) with @tauri-apps/api 2.12.5; @codemirror/commands 6.11.2, @codemirror/search 6.7.3, @codemirror/view 6.44.2, @tanstack/react-virtual 3.14.31, lucide-react 1.85.0 and zustand 5.1.0.
+  - Limit: Tauri 2.13.0 is not taken. It moves to new major versions of the GTK and WebKitGTK bindings that Kern's clipboard and drag and drop code is built on.
+- **Tauri CLI** 2.12.6, held below 2.13. From 2.13.0 the CLI downloads a prebuilt GStreamer plugin when it builds a deb package or runs `tauri dev` on Linux, and puts it in the package. Kern's packages do not take that binary: the deb built with 2.12.6 holds no GStreamer file.
+- **Development tools**: ESLint and @eslint/js 10, eslint-plugin-react-hooks 7.1.1, eslint-plugin-react-refresh 0.5.8, Vitest 5.1.2, jsdom 31.0.1, @testing-library/jest-dom 8.0.0, Vite 8.4.0, @vitejs/plugin-react 6.3.0, Prettier 3.10.1, typescript-eslint 8.74.0, Playwright 1.65.1 and the Node and React types. TypeScript stays at 5.8.3: typescript-eslint supports versions below 6.1.
+  - Four rules that eslint-plugin-react-hooks 7 adds are off: `incompatible-library`, `immutability`, `refs` and `set-state-in-effect`. The other rules of its recommended set apply.
+  - For two rules new in ESLint 10, errors that are thrown again by the Open with dialog and by two driver tests carry the original error as their cause, and two unused initial values are gone. The messages shown are the same.
+- Building needs Node.js 22.22.2 or later, which jsdom 31 requires.
+- Dependabot leaves out new major versions of zbus and TypeScript, and, from Tauri 2.13, the tauri crate, @tauri-apps/api and the Tauri CLI (tauri-build from 2.8).
+
+### Fixed
+
+- **Tests that failed at random**: a test could look for the focus in a dialog before the dialog had taken it. Eight checks in five files now wait for the focus. The file with the 100,000-entry sorting time budget runs after all other Vitest files, so the time it measures is not shared with them. The budget is unchanged at 200 ms.
+
+### Results
+
+- 2921 tests across 242 suites, all passed (551s, CachyOS x86-64, rustc 1.99.1, Python 3.14.10, Chromium through Playwright, and the real-app driver suite).
+
 ## [0.2.1.1] - 2026-12-01 18:43 (IST)
 
 ### Fixed
@@ -494,7 +520,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.1.1...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.1.2...HEAD
+[0.2.1.2]: https://github.com/verycareful/kern-desktop/compare/0.2.1.1...0.2.1.2
 [0.2.1.1]: https://github.com/verycareful/kern-desktop/compare/0.2.1.0...0.2.1.1
 [0.2.1.0]: https://github.com/verycareful/kern-desktop/compare/0.2.0.3...0.2.1.0
 [0.2.0.3]: https://github.com/verycareful/kern-desktop/compare/0.2.0.2...0.2.0.3
