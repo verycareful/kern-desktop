@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ask how to do something in Kern. If something is broken, open a bug report instead.
+        Security problems go through [SECURITY.md](https://github.com/verycareful/kern-desktop/blob/main/SECURITY.md), not here.
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: Say what you are trying to do, and what you have tried.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Kern version
+      description: Optional. Settings > About > Version.
+  - type: input
+    id: system
+    attributes:
+      label: Distribution and desktop
+      description: Optional.
+      placeholder: Arch Linux, Hyprland

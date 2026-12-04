@@ -29,6 +29,7 @@ test("a_file_hit_offers_opening_it_where_it_is_its_path_properties_and_a_pin", (
   expect(ids(file)).toEqual([
     "hit.open",
     "hit.openNewWindow",
+    "hit.openInKern",
     "hit.openWith",
     "hit.location",
     "hit.copyPath",
@@ -83,4 +84,13 @@ test("every_hit_action_is_in_some_form_of_the_menu", () => {
     })
   );
   expect(every.map((a) => a.id).filter((id) => !listed.has(id))).toEqual([]);
+});
+
+// An editor window opens what Kern can itself: no second way to Kern, and none to another
+// application.
+test("an_editor_window_leaves_out_open_in_kern_and_open_with", () => {
+  win.main = false;
+  expect(ids(file)).not.toContain("hit.openInKern");
+  expect(ids(file)).not.toContain("hit.openWith");
+  expect(ids(file)).toContain("hit.openNewWindow");
 });

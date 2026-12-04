@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "settings",
-  "description": "Capability for the Settings window: the settings and the reports of a settings file that could not be read, the theme it shows and applies, the Home folder (a typed ~/folder for the Library), the default file manager, the links of About, clearing the pins and the recents, the keys and mouse buttons bound to actions (read, set and reset), its close question and the restart it asks for; nothing that lists, opens, changes or launches files",
+  "description": "Capability for the Settings window: the settings and the reports of a settings file that could not be read, the theme it shows and applies, the Home folder (a typed ~/folder for the Library), the default applications (listing them and setting one for a type), the links of About, clearing the pins and the recents, the keys and mouse buttons bound to actions (read, set and reset), its close question and the restart it asks for; nothing that lists, opens, changes or launches the user's files",
   "windows": ["settings"],
   "permissions": [
     "core:default",
@@ -23,7 +23,10 @@
     "allow-restart-request",
     "allow-restart-abandon",
     "allow-fm1-status",
-    "allow-default-fm-status",
-    "allow-make-default-fm"
+    "allow-default-apps-overview",
+    "allow-default-apps-types",
+    "allow-default-apps-replaced",
+    "allow-default-apps-set-group",
+    "allow-default-apps-set-type"
   ]
 }

@@ -18,6 +18,7 @@ import { useSessionSync } from "./shell/use-session-sync";
 import { useUserDirs } from "./shell/user-dirs-store";
 import { useViewSettings } from "./files/view-settings";
 import { RepeatFlash } from "./ops/repeat-flash";
+import { WhatsNew } from "./changelog/WhatsNew";
 import { useLayout } from "./store/layout";
 import { useTabs } from "./store/tabs";
 import { useTheme } from "./theme/useTheme";
@@ -169,6 +170,7 @@ export default function App() {
           <DocumentWindow label={label} starting={!directives.ready} />
         </div>
       )}
+      {isMain && <WhatsNew />}
       {isMain && (
         <div style={{ flex: 1, minHeight: 0 }}>
           <MainWindow

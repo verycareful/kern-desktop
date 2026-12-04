@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { configDefaults, defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
+import { changelogReleases } from "./vite.config";
 
 const TESTS = "src/**/*.{test,spec}.{ts,tsx}";
 
@@ -10,9 +11,9 @@ const TESTS = "src/**/*.{test,spec}.{ts,tsx}";
 const TIMED = ["src/files/sort.test.ts"];
 
 // Separate from vite.config.ts so the Tauri build and the test runner do not
-// share plugins or options.
+// share options. The one plugin both need makes a module the sources import.
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), changelogReleases()],
   test: {
     environment: "jsdom",
     globals: true,

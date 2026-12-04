@@ -30,6 +30,7 @@ BACKUPS=()
 PENDING_ASIDE=()
 OLD_SCOPE=""
 OLD_FORMAT=""
+OLD_VERSION=""
 
 on_exit() {
     [[ -n $WORK ]] && rm -rf -- "$WORK"
@@ -84,16 +85,6 @@ welcome() {
     ui_say ""
     ui_say "Thank you for choosing Kern."
     ui_say ""
-}
-
-# The installed Kern binary for a scope and format.
-kern_binary() {
-    if [[ $2 == deb ]]; then
-        printf '%s\n' /usr/bin/kern
-    else
-        scope_paths "$1"
-        printf '%s\n' "$L_LIB/current/AppRun"
-    fi
 }
 
 # The format for a scope: the deb where apt manages packages, else the
@@ -167,6 +158,73 @@ fetch_release() {
     release_fetch "$SOURCE" "$WORK"
 }
 
+# Writes the new Kern's account of the current settings to FILE. The release
+# is unpacked in the work directory for it, so nothing on the machine changes.
+# On failure WHY holds the reason.
+WHY=""
+read_current_settings() {
+    local file=$1 peek="$WORK/peek"
+    mkdir -p "$peek"
+    if ! env -C "$peek" "$REL_APPIMAGE" --appimage-extract >/dev/null 2>&1; then
+        WHY="The AppImage could not be extracted."
+        return 1
+    fi
+    if ! "$peek/squashfs-root/AppRun" --print-settings >"$file" 2>"$peek/why"; then
+        WHY=$(<"$peek/why")
+        return 1
+    fi
+}
+
+# An update's one question about settings. Yes walks them, starting on the
+# current ones and writing the changes to $WORK/settings.json, then asks about
+# the binds. --defaults asks nothing.
+ask_update_settings() {
+    local change pick
+    ((OPT_DEFAULTS)) && return 0
+    ui_yesno change n "Change any settings?"
+    [[ $change == y ]] || return 0
+    fetch_release
+    if ! release_has_flags "$REL_VERSION"; then
+        ui_say "Kern $REL_VERSION cannot report your current settings, so they are not asked about. Kern's Settings window changes them."
+    elif read_current_settings "$WORK/current"; then
+        settings_walk "$WORK/settings.json" "$WORK/current"
+    else
+        ui_warn "Your current settings could not be read: $WHY"
+        ui_menu pick 0 "What would you like to do?" "Update without changing settings" Cancel
+        if ((pick == 1)); then
+            ui_say "Nothing was changed."
+            exit 0
+        fi
+        return 0
+    fi
+    ask_binds
+    ask_default_apps "$REL_VERSION"
+}
+
+# Tells the Kern just installed which version it replaced, so that its first
+# start shows every change since.
+record_previous() {
+    release_has_flags "$REL_VERSION" || return 0
+    "$2" --record-previous-version "$1" ||
+        ui_warn "Kern could not note that you had $1, so What's new may show only this version."
+}
+
+# Sets Q_FM: whether to use Kern for everything it opens, asked for a release
+# that can do it.
+ask_default_apps() {
+    Q_FM=n
+    release_has_flags "$1" || return 0
+    command -v xdg-mime >/dev/null 2>&1 || return 0
+    ui_say "Web pages, images, mail and the like stay as they are. Settings, Files changes each type."
+    ui_yesno Q_FM n "Use Kern for everything it opens (folders, PDF, text and code files)?"
+}
+
+make_kern_default() {
+    [[ $Q_FM == y ]] || return 0
+    "$1" --make-default ||
+        ui_warn "Kern is not the default for everything; Settings, Files shows and sets each type."
+}
+
 # The install questions shared by a new install and a reinstall. Sets
 # Q_SCOPE, Q_CUSTOMISE, Q_FM and Q_LAUNCH; the walk writes $WORK/settings.json.
 Q_SCOPE=user
@@ -198,9 +256,7 @@ ask_install_questions() {
     fi
     [[ $Q_CUSTOMISE == y ]] && settings_walk "$WORK/settings.json"
     ui_say ""
-    if command -v xdg-mime >/dev/null 2>&1; then
-        ui_yesno Q_FM n "Make Kern the default file manager?"
-    fi
+    ask_default_apps "$LATEST"
     ui_yesno Q_LAUNCH y "Launch Kern now?"
 }
 
@@ -209,7 +265,7 @@ ask_install_questions() {
 # aside, then the record, the default file manager, the settings and the
 # launch. PREV_FM is the file manager to give back on uninstall.
 do_install() {
-    local prev_fm=$1 format kern current f
+    local prev_fm=$1 format kern f
     format=$(format_for "$Q_SCOPE")
     fetch_release
     ui_say "Installing Kern $REL_VERSION..."
@@ -221,14 +277,10 @@ do_install() {
     for f in "${PENDING_ASIDE[@]}"; do
         backup_aside "$f"
     done
-    if [[ $Q_FM == y ]]; then
-        current=$(xdg-mime query default inode/directory 2>/dev/null || true)
-        [[ $current != "$KERN_APP_ID.desktop" ]] && prev_fm=$current
-        xdg-mime default "$KERN_APP_ID.desktop" inode/directory ||
-            ui_warn "Kern could not be made the default file manager; Settings can try again."
-    fi
     record_write "$Q_SCOPE" "$format" "$REL_VERSION" "$prev_fm"
     kern=$(kern_binary "$Q_SCOPE" "$format")
+    [[ -n $OLD_VERSION ]] && record_previous "$OLD_VERSION" "$kern"
+    make_kern_default "$kern"
     if [[ -f $WORK/settings.json ]]; then
         "$kern" --apply-settings "$WORK/settings.json" ||
             ui_fail 1 "Kern $REL_VERSION is installed, but it refused the settings above; it starts with its defaults, and Settings can change them."
@@ -266,7 +318,7 @@ fresh_install() {
 
 existing_install() {
     local installed=$KERN_VERSION scope=$KERN_SCOPE format=$KERN_FORMAT prev_fm=$KERN_PREV_FM
-    local pick newer=0 settings_choice=0 pins_choice=0 moved
+    local pick newer=0 settings_choice=0 pins_choice=0 moved kern
     local -a options=()
     ui_say "Kern $installed is installed ($(scope_words "$scope"))."
     find_release
@@ -286,7 +338,7 @@ existing_install() {
     fi
     case $pick in
     0)
-        ask_binds
+        ask_update_settings
         wait_for_kern_closed
         fetch_release
         ui_say "Updating Kern $installed to $REL_VERSION..."
@@ -295,14 +347,22 @@ existing_install() {
             backup_aside "$moved"
         done
         record_write "$scope" "$format" "$REL_VERSION" "$prev_fm"
-        if ((${#BACKUPS[@]} > 0)); then
+        kern=$(kern_binary "$scope" "$format")
+        record_previous "$installed" "$kern"
+        make_kern_default "$kern"
+        # An empty object is a walk that changed nothing.
+        if [[ -f $WORK/settings.json && $(<"$WORK/settings.json") != "{}" ]]; then
+            "$kern" --apply-settings "$WORK/settings.json" ||
+                ui_fail 1 "Kern is updated to $REL_VERSION, but it refused the settings above, so yours are as they were."
+            ui_say "Kern is updated to $REL_VERSION with the settings you changed."
+        elif ((${#BACKUPS[@]} > 0)); then
             ui_say "Kern is updated to $REL_VERSION. Settings, pins and recents are as they were."
-            for moved in "${BACKUPS[@]}"; do
-                ui_say "  Moved aside: $moved"
-            done
         else
             ui_say "Kern is updated to $REL_VERSION. Settings, binds, pins and recents are as they were."
         fi
+        for moved in "${BACKUPS[@]}"; do
+            ui_say "  Moved aside: $moved"
+        done
         ;;
     1)
         welcome
@@ -317,7 +377,7 @@ existing_install() {
         wait_for_kern_closed
         ((settings_choice > 0)) && PENDING_ASIDE+=("$CONFIG_DIR/settings.json")
         ((pins_choice == 1)) && PENDING_ASIDE+=("$STATE_DIR/pins.json" "$STATE_DIR/recents.json")
-        OLD_SCOPE=$scope OLD_FORMAT=$format
+        OLD_SCOPE=$scope OLD_FORMAT=$format OLD_VERSION=$installed
         do_install "$prev_fm"
         ;;
     *)

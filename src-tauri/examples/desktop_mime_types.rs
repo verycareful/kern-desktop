@@ -3,13 +3,10 @@
 
 //! Prints the `MimeType=` line of Kern's desktop entry.
 //!
-//! Kern opens a folder in the file manager, a PDF in the PDF viewer, and a
-//! file in the editor when kernkraft's MIME database says it is text, so the
-//! entry claims `inode/directory`, [`PDF_MIME`], and every type in the
-//! database's `mime/types` list that [`MimeDb::is_text`] accepts. The text
-//! list comes from that same function and the PDF type from the constant the
-//! opener routes on, so the entry cannot claim a type Kern refuses or miss
-//! one it opens.
+//! The entry claims the types Kern takes: `inode/directory`, [`PDF_MIME`], and
+//! every type in the database's `mime/types` list that is text and that
+//! [`is_usually_another_app_s`] does not leave to another application. Kern
+//! opens more than it claims: a web page opens in the editor when asked for.
 //!
 //! `mime/types` is the one-type-per-line list `update-mime-database` writes
 //! beside `globs2`, `subclasses` and `aliases`. Only the system data
@@ -21,11 +18,11 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use kern_lib::handled::{is_usually_another_app_s, DIRECTORY_MIME};
 use kern_lib::open::PDF_MIME;
 use kernkraft_xdg_apps::MimeDb;
 
 const DEFAULT_DATA_DIR: &str = "/usr/share";
-const DIRECTORY: &str = "inode/directory";
 
 fn main() -> ExitCode {
     let data_dir = std::env::args_os()
@@ -53,7 +50,7 @@ fn main() -> ExitCode {
     let mut text: Vec<&str> = listed
         .lines()
         .map(str::trim)
-        .filter(|mime| !mime.is_empty() && db.is_text(mime))
+        .filter(|mime| !mime.is_empty() && db.is_text(mime) && !is_usually_another_app_s(mime))
         .collect();
     if text.is_empty() {
         eprintln!("{} lists no text type", types_path.display());
@@ -62,7 +59,7 @@ fn main() -> ExitCode {
     text.push(PDF_MIME);
     text.sort_unstable();
     text.dedup();
-    let mut line = format!("MimeType={DIRECTORY};");
+    let mut line = format!("MimeType={DIRECTORY_MIME};");
     for mime in text {
         line.push_str(mime);
         line.push(';');

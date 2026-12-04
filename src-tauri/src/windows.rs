@@ -25,6 +25,7 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use kernkraft_fs::base_dirs;
 use kernkraft_tauri::{KernkraftExt, WireError, WireOpened, WirePath};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -35,6 +36,7 @@ use tauri::{
 };
 
 use crate::cli::{self, ArgError, Plan};
+use crate::default_apps::Inside;
 use crate::instance::{exit_when_drained, Launches};
 use crate::open::{
     route, DocFormat, FileId, Gesture, Held, Kind, Location, OpenRegistry, Origin, Stat, Survey,
@@ -744,17 +746,48 @@ where
 /// Which document the editor opens `path` as, decided by kernkraft's MIME
 /// database: a PDF, text, or none (`Kind::Other`). A PDF is told apart
 /// before text, so a type that is both is a PDF.
-async fn file_kind<R: Runtime>(app: &AppHandle<R>, path: &Path) -> Result<Kind, WireError> {
+async fn file_kind<R: Runtime>(
+    app: &AppHandle<R>,
+    path: &Path,
+) -> Result<(Kind, String), WireError> {
     let kk = app.kernkraft();
     let wp = WirePath::from(path);
     let mime = blocking(move || kk.mime_of(wp)).await?;
-    Ok(if mime.mime == PDF_MIME {
+    let kind = if mime.mime == PDF_MIME {
         Kind::Pdf
     } else if mime.is_text {
         Kind::Text
     } else {
         Kind::Other
+    };
+    Ok((kind, mime.mime))
+}
+
+/// The Terminal setting, for an application that runs inside a terminal.
+async fn terminal_setting<R: Runtime>(app: &AppHandle<R>) -> Result<Option<String>, WireError> {
+    Ok(match app.try_state::<StoreState>() {
+        Some(s) => {
+            let store = s.store()?;
+            blocking(move || store.settings_get()).await?.value.terminal
+        }
+        None => None,
     })
+}
+
+/// Starts application `id` with `files`: the one a default names for them, which is not always
+/// the one `open_default` would start (see [`Inside::other_app`]).
+async fn open_in_app<R: Runtime>(
+    app: &AppHandle<R>,
+    id: String,
+    files: &[(usize, PathBuf)],
+) -> Result<(), WireError> {
+    let terminal = terminal_setting(app).await?;
+    let kk = app.kernkraft();
+    let wps = files
+        .iter()
+        .map(|(_, f)| WirePath::from(f.as_path()))
+        .collect();
+    blocking(move || kk.launch_app(id, wps, terminal)).await
 }
 
 /// Opens `files` with their default applications in one kernkraft
@@ -768,13 +801,7 @@ async fn open_default_apps<R: Runtime>(
     app: &AppHandle<R>,
     files: Vec<PathBuf>,
 ) -> Result<Vec<WireOpened>, WireError> {
-    let terminal = match app.try_state::<StoreState>() {
-        Some(s) => {
-            let store = s.store()?;
-            blocking(move || store.settings_get()).await?.value.terminal
-        }
-        None => None,
-    };
+    let terminal = terminal_setting(app).await?;
     let kk = app.kernkraft();
     let wps = files.iter().map(|f| WirePath::from(f.as_path())).collect();
     blocking(move || kk.open_default(wps, terminal)).await
@@ -830,16 +857,92 @@ fn apply_default_results(
 /// What a path is and which file it resolves to, or why that is unknown.
 struct Resolved {
     kind: Result<Kind, WireError>,
+    other: Elsewhere,
 }
 
-async fn resolve<R: Runtime>(app: &AppHandle<R>, path: &Path) -> Resolved {
+/// What the defaults say about a text file or PDF clicked inside Kern.
+#[derive(Default)]
+struct Elsewhere {
+    /// The application that opens the file in Kern's place; its kind is then `Other`.
+    app: Option<String>,
+    /// Why the choice could not be told; Kern then opens the file and says so.
+    unseen: Vec<String>,
+}
+
+/// The defaults of one open, loaded at the first file that needs them.
+type Loaded = Option<Arc<Inside>>;
+
+async fn resolve<R: Runtime>(
+    app: &AppHandle<R>,
+    home: &str,
+    path: &Path,
+    request: (Origin, Gesture),
+    inside: &mut Loaded,
+) -> Resolved {
+    match look(app, home, path, request, inside).await {
+        Ok((kind, other)) => Resolved {
+            kind: Ok(kind),
+            other,
+        },
+        Err(e) => Resolved {
+            kind: Err(e),
+            other: Elsewhere::default(),
+        },
+    }
+}
+
+/// The kind of `path`, and what the defaults say. Only a text file or PDF clicked inside Kern
+/// can be another application's, and never from an editor window `home`, which opens all it
+/// can itself; Open in Kern takes nothing but text and PDF.
+async fn look<R: Runtime>(
+    app: &AppHandle<R>,
+    home: &str,
+    path: &Path,
+    (origin, gesture): (Origin, Gesture),
+    inside: &mut Loaded,
+) -> Result<(Kind, Elsewhere), WireError> {
     // Follows links: a link to a folder is a folder.
-    let kind = match std::fs::metadata(path) {
-        Err(e) => Err(io_error(path, &e)),
-        Ok(m) if m.is_dir() => Ok(Kind::Folder),
-        Ok(_) => file_kind(app, path).await,
-    };
-    Resolved { kind }
+    if std::fs::metadata(path)
+        .map_err(|e| io_error(path, &e))?
+        .is_dir()
+    {
+        return Ok((Kind::Folder, Elsewhere::default()));
+    }
+    let (kind, mime) = file_kind(app, path).await?;
+    match (kind, origin, gesture) {
+        (Kind::Other, _, Gesture::Kern) => Err(wire_error(
+            "NotKerns",
+            format!(
+                "Kern opens text and PDF files, and {} is neither",
+                path.display()
+            ),
+            Some(path),
+        )),
+        (Kind::Text | Kind::Pdf, Origin::Inside, Gesture::Default)
+            if window_kind(home) != Some(WindowKind::Editor) =>
+        {
+            let choices = match inside {
+                Some(choices) => choices,
+                None => inside.insert(blocking(load_inside).await.map(Arc::new)?),
+            };
+            let unseen = choices.unreadable(&mime);
+            let app = choices.other_app(&mime);
+            let kind = if app.is_some() { Kind::Other } else { kind };
+            Ok((kind, Elsewhere { app, unseen }))
+        }
+        _ => Ok((kind, Elsewhere::default())),
+    }
+}
+
+fn load_inside() -> Result<Inside, WireError> {
+    let base = base_dirs().ok_or_else(|| {
+        wire_error(
+            "NoHome",
+            "HOME is unset, empty or not absolute, so the default applications cannot be found",
+            None,
+        )
+    })?;
+    Inside::load(&base)
 }
 
 /// Applies the rules to `paths` and does what they say, one outcome per
@@ -871,11 +974,21 @@ pub async fn open_paths_in<R: Runtime>(
     let mut out = Vec::with_capacity(paths.len());
     // Index in `out`, and the file to open.
     let mut defaults: Vec<(usize, PathBuf)> = Vec::new();
+    // The same, for the files a default names an application for, by application.
+    let mut named: Vec<(String, Vec<(usize, PathBuf)>)> = Vec::new();
+    let mut inside = None;
     for path in paths {
-        match try_open(app, home, &path, origin, gesture, token).await {
+        match try_open(app, home, &path, (origin, gesture), &mut inside, token).await {
             Ok(Step::Done(o)) => out.push(o),
-            Ok(Step::DefaultApp(p)) => {
-                defaults.push((out.len(), p));
+            Ok(Step::DefaultApp(p, other)) => {
+                let file = (out.len(), p);
+                match other {
+                    None => defaults.push(file),
+                    Some(id) => match named.iter_mut().find(|(app, _)| *app == id) {
+                        Some((_, files)) => files.push(file),
+                        None => named.push((id, vec![file])),
+                    },
+                }
                 out.push(OpenOutcome {
                     path: WirePath::from(path.as_path()),
                     action: "default_app",
@@ -886,12 +999,15 @@ pub async fn open_paths_in<R: Runtime>(
             Err(e) => out.push(OpenOutcome::failed(&path, e)),
         }
     }
-    if defaults.is_empty() {
-        return out;
+    if !defaults.is_empty() {
+        let files = defaults.iter().map(|(_, p)| p.clone()).collect();
+        let result = open_default_apps(app, files).await;
+        apply_default_results(&mut out, &defaults, result);
     }
-    let files = defaults.iter().map(|(_, p)| p.clone()).collect();
-    let result = open_default_apps(app, files).await;
-    apply_default_results(&mut out, &defaults, result);
+    for (id, files) in named {
+        let result = open_in_app(app, id, &files).await;
+        apply_default_results(&mut out, &files, result.map(|()| Vec::new()));
+    }
     out
 }
 
@@ -922,21 +1038,22 @@ enum Placement {
 
 enum Step {
     Done(OpenOutcome),
-    DefaultApp(PathBuf),
+    /// For the application named, or the file's default application.
+    DefaultApp(PathBuf, Option<String>),
 }
 
 async fn try_open<R: Runtime>(
     app: &AppHandle<R>,
     home: &str,
     path: &Path,
-    origin: Origin,
-    gesture: Gesture,
+    (origin, gesture): (Origin, Gesture),
+    inside: &mut Loaded,
     token: &str,
 ) -> Result<Step, WireError> {
     // All file access happens before the registry is consulted. The check
     // and the reservation are one step under the gate; the window is built
     // after it (see the gate's rule).
-    let resolved = resolve(app, path).await;
+    let resolved = resolve(app, home, path, (origin, gesture), inside).await;
     place(app, home, path, &resolved, origin, gesture, token).await
 }
 
@@ -1042,6 +1159,9 @@ async fn place<R: Runtime>(
                 st.open.remove_if(&p, &held);
                 return Err(e);
             }
+            if !resolved.other.unseen.is_empty() {
+                say_unseen(app, &window, &p, &resolved.other.unseen);
+            }
             Ok(done("doc_tab", None))
         }
         Placement::NewDoc {
@@ -1128,7 +1248,24 @@ async fn place<R: Runtime>(
             )?;
             Ok(done("moving", Some(from)))
         }
-        Placement::DefaultApp(p) => Ok(Step::DefaultApp(p)),
+        Placement::DefaultApp(p) => Ok(Step::DefaultApp(p, resolved.other.app.clone())),
+    }
+}
+
+/// Tells window `label`, where `path` opened, that the choice for it could not be read. The
+/// open itself succeeded, so this is not an error of the open.
+fn say_unseen<R: Runtime>(app: &AppHandle<R>, label: &str, path: &Path, unseen: &[String]) {
+    let said = wire_error(
+        "UnreadableDefaults",
+        format!(
+            "{}, so Kern cannot tell which application is chosen for {} and opened it itself",
+            unseen.join("; "),
+            path.display()
+        ),
+        Some(path),
+    );
+    if let Err(e) = send(app, label, EVENT_OPEN_ERROR, json!(said)) {
+        show_errors(app, &[said, e], "");
     }
 }
 
@@ -1286,6 +1423,22 @@ pub async fn handle_launch<R: Runtime>(
         Plan::ApplySettings(_) => vec![arg_error(&cli::ArgError {
             arg: inv.argv[0].clone(),
             reason: "--apply-settings is applied by a new launch, not the running Kern".to_owned(),
+        })],
+        Plan::MakeDefault | Plan::RestoreDefaults => vec![arg_error(&cli::ArgError {
+            arg: inv.argv[0].clone(),
+            reason: format!(
+                "{} is applied by a new launch, not the running Kern",
+                inv.argv[0].to_string_lossy()
+            ),
+        })],
+        Plan::PrintSettings => vec![arg_error(&cli::ArgError {
+            arg: inv.argv[0].clone(),
+            reason: "--print-settings is answered by a new launch, not the running Kern".to_owned(),
+        })],
+        Plan::RecordPreviousVersion(_) => vec![arg_error(&cli::ArgError {
+            arg: inv.argv[0].clone(),
+            reason: "--record-previous-version is applied by a new launch, not the running Kern"
+                .to_owned(),
         })],
     };
     show_errors(app, &errors, token);

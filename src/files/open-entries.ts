@@ -4,6 +4,7 @@ import {
   openPaths,
   showInFolder,
   toWireError,
+  type Gesture,
   type OpenAction,
   type WireEntry,
   type WireError,
@@ -27,9 +28,7 @@ export const OPEN_CONFIRM_ABOVE = 10;
  * Opens entries from the folder view. A single folder navigates
  * the current tab; with several entries, or with the new-window gesture
  * (Ctrl), each folder opens in a tab of its own, since folders live only in
- * the main window. Files go to the open command with origin "inside": it
- * decides (text becomes a document tab here or, with the gesture, a window;
- * anything else goes to its default application). The tab, window or focus
+ * the main window. Files go to `openFiles`. The tab, window or focus
  * it asks for is applied by the directive the backend sends to the main
  * window, once, so what comes back here is only checked for failures.
  * Resolves to the errors to show, one per failure.
@@ -64,18 +63,27 @@ export async function openEntries(
 const OPENED_NOW: ReadonlySet<OpenAction> = new Set(["default_app", "focus", "moving"]);
 
 /**
- * Sends files to the open command with origin "inside": text
- * becomes a document tab or, with the new-window gesture, a window; anything
- * else goes to its default application. Each file in `OPENED_NOW` goes to the
- * top of Recent. Resolves to the errors to show, one per failure.
+ * Sends files to the open command with origin "inside": text and PDF become a document tab or,
+ * with the new-window gesture, a window, unless another application is chosen for the type (the
+ * backend decides); anything else goes to its default application.
  */
-export async function openFiles(
-  paths: readonly WirePath[],
-  newWindow: boolean
-): Promise<WireError[]> {
+export function openFiles(paths: readonly WirePath[], newWindow: boolean): Promise<WireError[]> {
+  return sendToOpen(paths, newWindow ? "new_window" : "default");
+}
+
+/** Opens text files and PDFs in Kern, whatever application is chosen for their types. */
+export function openInKern(paths: readonly WirePath[]): Promise<WireError[]> {
+  return sendToOpen(paths, "kern");
+}
+
+/**
+ * The open command with origin "inside". Each file in `OPENED_NOW` goes to the top of Recent.
+ * Resolves to the errors to show, one per failure.
+ */
+async function sendToOpen(paths: readonly WirePath[], gesture: Gesture): Promise<WireError[]> {
   const errors: WireError[] = [];
   try {
-    const outcomes = await openPaths([...paths], "inside", newWindow ? "new_window" : "default");
+    const outcomes = await openPaths([...paths], "inside", gesture);
     for (const o of outcomes) {
       if (!o.error && OPENED_NOW.has(o.action)) await recordRecent(o.path);
       if (o.error) errors.push(o.error);

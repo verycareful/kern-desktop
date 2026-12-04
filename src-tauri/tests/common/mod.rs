@@ -7,7 +7,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use kern_lib::instance::Launches;
@@ -56,6 +56,32 @@ pub const COMMANDS: [&str; 23] = [
     "session_restore_closed",
     "session_closed_dismiss",
 ];
+
+/// Set once the user directories this test binary reads are its own.
+static OWN_XDG: OnceLock<()> = OnceLock::new();
+
+/// Says the test binary has pointed the XDG variables at a tree of its own, before it builds
+/// an app.
+pub fn own_xdg() {
+    let _ = OWN_XDG.set(());
+}
+
+/// Opening a file from inside Kern follows the defaults of whoever runs Kern, and starts the
+/// application they name. A test binary without a tree of its own is pointed at directories
+/// that do not exist, so nothing of the person running the tests is read or started.
+fn private_xdg() {
+    OWN_XDG.get_or_init(|| {
+        let none = Path::new(env!("CARGO_TARGET_TMPDIR")).join("no-user-files");
+        for var in [
+            "HOME",
+            "XDG_CONFIG_HOME",
+            "XDG_DATA_HOME",
+            "XDG_CONFIG_DIRS",
+        ] {
+            std::env::set_var(var, none.join(var));
+        }
+    });
+}
 
 /// The place of a tab of window `window`, as it travels.
 pub fn tab(window: &str, id: &str) -> Value {
@@ -195,6 +221,7 @@ pub fn env_state(
     state: WindowState,
     extra: Option<tauri::plugin::TauriPlugin<MockRuntime>>,
 ) -> Env {
+    private_xdg();
     let tmp = tempfile::tempdir().unwrap();
     let files = tmp.path().canonicalize().unwrap().join("files");
     fs::create_dir(&files).unwrap();

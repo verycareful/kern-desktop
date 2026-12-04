@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi, type MockInstance } from "vitest";
 import type { OpenOutcome, Settings, WireEntry, WireError, WirePath } from "../ipc";
+import { currentContext, getAction, runAction } from "../keys/actions";
 import { useShortcuts } from "../keys/useShortcuts";
 import { activeTab, useTabs, type FolderTab } from "../store/tabs";
 import { useFolderStatus } from "./folder-status";
@@ -233,6 +234,18 @@ test("ctrl_double_click_asks_for_a_new_window", async () => {
     expect(ipc.openPaths).toHaveBeenCalledWith([p("/d/n.txt")], "inside", "new_window")
   );
   expect(useTabs.getState().tabs.some((t) => t.kind === "doc")).toBe(false);
+});
+
+test("open_in_kern_asks_for_kern_with_the_selected_files", async () => {
+  await mount([entry("n.txt")]);
+  ipc.openPaths.mockResolvedValue([
+    { path: p("/d/n.txt"), action: "doc_tab", location: null, error: null },
+  ]);
+  fireEvent.click(screen.getAllByTestId("file-row")[0]!);
+  act(() => void runAction(getAction("folder.openInKern"), currentContext()));
+  await waitFor(() =>
+    expect(ipc.openPaths).toHaveBeenCalledWith([p("/d/n.txt")], "inside", "kern")
+  );
 });
 
 test("the_settings_of_the_other_areas_leave_a_click_in_the_centre_selecting_only", async () => {

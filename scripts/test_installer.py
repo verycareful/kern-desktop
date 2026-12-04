@@ -15,6 +15,7 @@ release comes from --from.
 import hashlib
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -31,8 +32,8 @@ from test_installer_ui import CTRL_C, DOWN, ENTER, SHOW_CURSOR, UP, Session  # n
 ROOT = Path(__file__).resolve().parent.parent
 INSTALLER = ROOT / "installer"
 APP_ID = "io.github.verycareful.kern"
-VERSION = "0.1.0.0.7"
-CARGO_VERSION = "0.1.0+0.7"
+VERSION = "0.2.2.0.7"
+CARGO_VERSION = "0.2.2+0.7"
 DESKTOP = f"""[Desktop Entry]
 Type=Application
 Name=Kern
@@ -41,6 +42,9 @@ Icon=kern
 """
 
 # The fake Kern: --apply-settings copies the patch to applied.json (and
+# fails when the world says so), --print-settings prints the world's
+# current-settings, --record-previous-version writes the label to
+# recorded, --make-default and --restore-defaults are logged (the first
 # fails when the world says so); any other launch is logged. Like the AppRun
 # linuxdeploy generates, it locates its bundle through the directory of $0
 # and exits when the bundle is not there.
@@ -51,6 +55,23 @@ if [[ "$1" == --apply-settings ]]; then
     [[ -e "$w/apply-fails" ]] && { echo "kern: refused" >&2; exit 1; }
     mkdir -p "$w/home/.config/kern"
     cp "$2" "$w/applied.json"
+    exit 0
+fi
+if [[ "$1" == --print-settings ]]; then
+    [[ -e "$w/print-fails" ]] && { echo "kern: settings.json: not a settings file" >&2; exit 1; }
+    cat "$w/current-settings"
+    exit 0
+fi
+if [[ "$1" == --record-previous-version ]]; then echo "$2" > "$w/recorded"; exit 0; fi
+if [[ "$1" == --make-default ]]; then
+    echo "kern --make-default" >> "$w/calls.log"
+    [[ -e "$w/make-fails" ]] && { echo "kern: another default still stands" >&2; exit 1; }
+    exit 0
+fi
+if [[ "$1" == --restore-defaults ]]; then
+    echo "kern --restore-defaults" >> "$w/calls.log"
+    [[ -e "$w/restore-fails" ]] && { echo "No default application was given back."; exit 1; }
+    echo "Default applications given back: 2."
     exit 0
 fi
 echo "launch $*" >> "$w/calls.log"
@@ -133,6 +154,49 @@ STANDINS = {
 }
 
 
+CURRENT = """\
+theme_mode="system"
+interface_size=90
+follow.colours=true
+follow.accent=true
+follow.fonts=true
+follow.radius=true
+accent="slate"
+new_tab_folder=null
+new_tab_default="folder"
+view_mode="list"
+show_hidden=false
+single_click_left=true
+single_click_right=false
+single_click_centre=false
+single_click_editor=false
+time_format="system"
+terminal=null
+scan_documents=true
+scan_downloads=true
+scan_roots=[]
+word_wrap=false
+error_log=true
+editor_zoom=1
+panel_order=["places","folder","pinned"]
+editor_panel_order=["places","pinned"]
+folder_menu="standard"
+"""
+
+# The walk's questions in order, with the defaults: no accent question, since the
+# accent follows the system.
+WALK_PROMPTS = (
+    b"Theme", b"Interface size", b"colours?", b"accent colour?", b"fonts?", b"corner radius?",
+    b"File manager panel order", b"Editor window panel order", b"New tab folder",
+    b"Ctrl+T opens", b"View of new folder views", b"Show hidden items",
+    b"Left panel opens with", b"Right panel opens with",
+    b"File manager list and grid open with", b"Editor window file tree opens with",
+    b"Time of day in dates", b"Right-click menu of the file manager", b"Terminal",
+    b"Walk Documents", b"Walk Downloads", b"Add a folder", b"Wrap long lines", b"Text size",
+    b"Write an error log",
+)
+
+
 class World:
     def __init__(self) -> None:
         self._tmp = tempfile.TemporaryDirectory(prefix="installer-")
@@ -144,6 +208,7 @@ class World:
             d.mkdir()
         for name, body in STANDINS.items():
             self.script(self.bin / name, body)
+        (self.root / "current-settings").write_text(CURRENT)
         self.make_release()
 
     def close(self) -> None:
@@ -458,6 +523,9 @@ DEFAULTS = {
     "word_wrap": False,
     "error_log": True,
     "editor_zoom": 1,
+    "panel_order": ["places", "folder", "pinned"],
+    "editor_panel_order": ["places", "pinned"],
+    "folder_menu": "standard",
 }
 
 
@@ -486,11 +554,7 @@ class Walk(unittest.TestCase):
             self.answer(p)
 
     def test_enter_everywhere_writes_the_defaults(self) -> None:
-        self.defaults_until_folder()
-        for p in (b"New tab folder", b"Ctrl+T opens", b"View of new folder views",
-                  b"Show hidden items", b"Left panel opens with", b"Right panel opens with",
-                  b"File manager list and grid open with", b"Editor window file tree opens with", b"Time of day in dates", b"Terminal",
-                  b"Walk Documents", b"Walk Downloads", b"Add a folder", b"Wrap long lines", b"Text size", b"Write an error log"):
+        for p in WALK_PROMPTS:
             self.answer(p)
         self.assertEqual(self.patch(), DEFAULTS)
 
@@ -502,6 +566,8 @@ class Walk(unittest.TestCase):
         self.answer(b"Accent colour", DOWN, DOWN, DOWN, DOWN)  # Ocean
         self.answer(b"fonts?", DOWN)
         self.answer(b"corner radius?")
+        self.answer(b"File manager panel order", DOWN, DOWN)  # Files, Places, Pinned and Recent
+        self.answer(b"Editor window panel order", DOWN)
         self.answer(b"New tab folder")
         self.answer(b"Ctrl+T opens", DOWN)
         self.answer(b"View of new folder views", DOWN)
@@ -511,6 +577,7 @@ class Walk(unittest.TestCase):
         self.answer(b"File manager list and grid open with", DOWN)
         self.answer(b"Editor window file tree opens with")
         self.answer(b"Time of day in dates", DOWN, DOWN)  # 24-hour
+        self.answer(b"Right-click menu of the file manager", DOWN, DOWN)  # Expanded
         self.answer(b"Terminal", b"foot")
         self.answer(b"Walk Documents", DOWN)
         self.answer(b"Walk Downloads")
@@ -531,6 +598,9 @@ class Walk(unittest.TestCase):
         self.assertTrue(p["single_click_centre"])
         self.assertFalse(p["single_click_editor"])
         self.assertEqual(p["time_format"], "24")
+        self.assertEqual(p["panel_order"], ["folder", "places", "pinned"])
+        self.assertEqual(p["editor_panel_order"], ["pinned", "places"])
+        self.assertEqual(p["folder_menu"], "expanded")
         self.assertEqual(p["terminal"], "foot")
         self.assertFalse(p["scan_documents"])
         self.assertTrue(p["word_wrap"])
@@ -542,13 +612,16 @@ class Walk(unittest.TestCase):
         odd.mkdir()
         (self.w.home / "Projects").mkdir()
         self.defaults_until_folder()
+        self.answer(b"File manager panel order")
+        self.answer(b"Editor window panel order")
         self.answer(b"New tab folder", DOWN)  # Another folder
         self.answer(b"Folder for new tabs", b"relative/path")
         self.answer(b"Folder for new tabs", b"/does/not/exist")
         self.answer(b"Folder for new tabs", b"~/Projects")
         for p in (b"Ctrl+T opens", b"View of new folder views", b"Show hidden items",
                   b"Left panel opens with", b"Right panel opens with",
-                  b"File manager list and grid open with", b"Editor window file tree opens with", b"Time of day in dates", b"Terminal", b"Walk Documents",
+                  b"File manager list and grid open with", b"Editor window file tree opens with", b"Time of day in dates",
+                  b"Right-click menu of the file manager", b"Terminal", b"Walk Documents",
                   b"Walk Downloads"):
             self.answer(p)
         self.answer(b"Add a folder", str(odd).encode())
@@ -566,8 +639,8 @@ class Walk(unittest.TestCase):
 
 INSTALL = ROOT / "install.sh"
 UNINSTALL = ROOT / "uninstall.sh"
-OLD_CARGO = "0.1.0+0.5"
-OLD_VERSION = "0.1.0.0.5"
+OLD_CARGO = "0.2.2+0.5"
+OLD_VERSION = "0.2.2.0.5"
 
 
 class Flows(unittest.TestCase):
@@ -622,33 +695,30 @@ class Flows(unittest.TestCase):
         s.expect(b"Thank you for choosing Kern")
         self.answer(s, b"Install Kern for")
         self.answer(s, b"Customise Kern now?")
-        for p in (b"Theme", b"Interface size", b"colours?", b"accent colour?", b"fonts?",
-                  b"corner radius?", b"New tab folder", b"Ctrl+T opens",
-                  b"View of new folder views", b"Show hidden items",
-                  b"Left panel opens with", b"Right panel opens with",
-                  b"File manager list and grid open with", b"Editor window file tree opens with", b"Time of day in dates", b"Terminal", b"Walk Documents",
-                  b"Walk Downloads", b"Add a folder", b"Wrap long lines", b"Text size",
-                  b"Write an error log"):
+        for p in WALK_PROMPTS:
             self.answer(s, p)
-        self.answer(s, b"default file manager?", UP)
+        s.expect(b"Web pages, images, mail")
+        self.answer(s, b"everything it opens", UP)
         self.answer(s, b"Launch Kern now?", DOWN)
         s.expect(b"Kern " + VERSION.encode() + b" is installed")
         self.assertEqual(s.finish(), 0)
         self.assertTrue((self.w.lib / VERSION / "AppRun").is_file())
         self.assertEqual(json.loads((self.w.root / "applied.json").read_text()), DEFAULTS)
         rec = (self.w.lib / "install.env").read_text()
-        self.assertIn("KERN_PREV_FM=org.kde.dolphin.desktop", rec)
-        self.assertEqual((self.w.root / "default-fm").read_text().strip(), f"{APP_ID}.desktop")
+        self.assertIn("KERN_PREV_FM=\n", rec)
+        self.assertIn("kern --make-default", self.w.calls())
+        self.assertNotIn("xdg-mime default", self.w.calls())
         self.assertNotIn("launch", self.w.calls())
 
     def test_no_customising_applies_nothing_and_launch_starts_kern(self) -> None:
         s = self.install()
         self.answer(s, b"Install Kern for")
         self.answer(s, b"Customise Kern now?", DOWN)
-        self.answer(s, b"default file manager?")
+        self.answer(s, b"everything it opens")
         self.answer(s, b"Launch Kern now?")
         self.assertEqual(s.finish(), 0)
         self.assertFalse((self.w.root / "applied.json").exists())
+        self.assertNotIn("kern --make-default", self.w.calls())
         self.assertIn("KERN_PREV_FM=\n", (self.w.lib / "install.env").read_text())
         for _ in range(50):
             if "launch" in self.w.calls():
@@ -671,6 +741,7 @@ class Flows(unittest.TestCase):
         files = self.user_data()
         s = self.install()
         self.answer(s, b"Update to " + VERSION.encode())
+        self.answer(s, b"Change any settings?")
         s.expect(b"updated to " + VERSION.encode())
         self.assertEqual(s.finish(), 0)
         for p, b in files.items():
@@ -699,27 +770,130 @@ class Flows(unittest.TestCase):
         path.write_bytes(body)
         return path, body
 
-    def test_update_asks_about_binds_only_when_there_are_some_and_keeps_them_on_keep(self) -> None:
-        self.installed_old()
-        path, body = self.binds_file()
+    def current(self, **lines: str) -> None:
+        """Replaces lines of what the new Kern prints as the current settings."""
+        path = self.w.root / "current-settings"
+        text = path.read_text()
+        for key, value in lines.items():
+            text = re.sub(rf"(?m)^{key}=.*$", lambda _: f"{key}={value}", text)
+        path.write_text(text)
+
+    def update(self, change: bool) -> Session:
         s = self.install()
         self.answer(s, b"Update to " + VERSION.encode())
-        self.answer(s, b"Key and mouse binds")
+        self.answer(s, b"Change any settings?", *((UP,) if change else ()))
+        return s
+
+    def walk(self, s: Session, **keys: tuple) -> None:
+        """Answers every question of a walk, with Enter unless `keys` has the prompt."""
+        wanted = {k.replace("_", " "): v for k, v in keys.items()}
+        for p in WALK_PROMPTS:
+            self.answer(s, p, *wanted.get(p.decode().rstrip("?"), ()))
+
+    def updated(self, s: Session) -> None:
         s.expect(b"updated to " + VERSION.encode())
         self.assertEqual(s.finish(), 0)
+
+    def applied(self) -> dict | None:
+        p = self.w.root / "applied.json"
+        return json.loads(p.read_text()) if p.exists() else None
+
+    def recorded(self) -> str | None:
+        p = self.w.root / "recorded"
+        return p.read_text().strip() if p.exists() else None
+
+    def test_update_that_changes_nothing_asks_one_question(self) -> None:
+        self.installed_old()
+        path, body = self.binds_file()
+        s = self.update(change=False)
+        self.updated(s)
+        self.assertNotIn(b"Theme", s.out)
+        self.assertNotIn(b"Key and mouse binds", s.out)
         self.assertEqual(path.read_bytes(), body)
-        self.assertIn(b"binds", s.out.split(b"updated to")[1])
+        self.assertIsNone(self.applied())
+        self.assertEqual(self.recorded(), OLD_VERSION)
+
+    def test_a_walk_answered_with_enter_changes_nothing(self) -> None:
+        self.installed_old()
+        self.current(theme_mode='"dark"', interface_size="125", editor_zoom="1.1",
+                     panel_order='["pinned","folder","places"]')
+        s = self.update(change=True)
+        self.walk(s)
+        self.answer(s, b"everything it opens")
+        self.updated(s)
+        self.assertIn(b"Keep 110 %", s.out)
+        self.assertIsNone(self.applied())
+
+    def test_a_walk_writes_only_what_was_changed(self) -> None:
+        self.installed_old()
+        self.current(theme_mode='"dark"')
+        s = self.update(change=True)
+        self.answer(s, b"Theme", UP)  # Light
+        for p in WALK_PROMPTS[1:]:
+            self.answer(s, p, *((DOWN,) if p == b"Wrap long lines" else ()))
+        self.answer(s, b"everything it opens")
+        self.updated(s)
+        self.assertEqual(self.applied(), {"theme_mode": "light"})
+
+    def test_kept_paths_and_terminal_are_asked_with_their_current_values(self) -> None:
+        self.installed_old()
+        one, two = '{"k":"Utf8","v":"/one"}', '{"k":"Utf8","v":"/two"}'
+        self.current(terminal='"foot"', new_tab_folder=one, scan_roots=f"[{one},{two}]")
+        path = self.w.root / "current-settings"
+        path.write_text(path.read_text() + "show.terminal=foot\nshow.new_tab_folder=/one\n"
+                        f"scan_roots.0={one}\nshow.scan_roots.0=/one\n"
+                        f"scan_roots.1={two}\nshow.scan_roots.1=/two\n")
+        s = self.update(change=True)
+        for p in WALK_PROMPTS:
+            if p == b"New tab folder":
+                self.answer(s, b"New tab folder (now: /one)", DOWN)  # Home
+            elif p == b"Terminal":
+                self.answer(s, b"Terminal (now: foot)", DOWN, DOWN)  # Let Kern pick one
+            elif p == b"Add a folder":
+                self.answer(s, b"Library folder /one")  # Keep
+                self.answer(s, b"Library folder /two", DOWN)  # Remove
+                self.answer(s, p)
+            else:
+                self.answer(s, p)
+        self.answer(s, b"everything it opens")
+        self.updated(s)
+        self.assertEqual(
+            self.applied(),
+            {"new_tab_folder": None, "terminal": None, "scan_roots": [{"k": "Utf8", "v": "/one"}]},
+        )
+
+    def test_a_setting_the_new_kern_does_not_print_is_not_asked(self) -> None:
+        self.installed_old()
+        path = self.w.root / "current-settings"
+        path.write_text(re.sub(r"(?m)^theme_mode=.*\n", "", path.read_text()))
+        s = self.update(change=True)
+        for p in WALK_PROMPTS[1:]:
+            self.answer(s, p)
+        self.answer(s, b"everything it opens")
+        self.updated(s)
+        self.assertNotIn(b"Theme", s.out)
+        self.assertIsNone(self.applied())
+
+    def test_update_asks_about_binds_after_the_walk_and_keeps_them_on_keep(self) -> None:
+        self.installed_old()
+        path, body = self.binds_file()
+        s = self.update(change=True)
+        self.walk(s)
+        self.answer(s, b"Key and mouse binds")
+        self.answer(s, b"everything it opens")
+        self.updated(s)
+        self.assertEqual(path.read_bytes(), body)
         self.assertEqual(list(self.config.glob("binds.json.backup-*")), [])
 
     def test_update_clear_moves_only_the_binds_aside_and_says_so(self) -> None:
         self.installed_old()
         files = self.user_data()
         path, body = self.binds_file()
-        s = self.install()
-        self.answer(s, b"Update to " + VERSION.encode())
+        s = self.update(change=True)
+        self.walk(s)
         self.answer(s, b"Key and mouse binds", DOWN)
-        s.expect(b"updated to " + VERSION.encode())
-        self.assertEqual(s.finish(), 0)
+        self.answer(s, b"everything it opens")
+        self.updated(s)
         self.assertFalse(path.exists())
         self.assertEqual(next(self.config.glob("binds.json.backup-*")).read_bytes(), body)
         for p, b in files.items():
@@ -727,28 +901,55 @@ class Flows(unittest.TestCase):
         self.assertIn(b"Moved aside", s.out)
         self.assertIn(f"KERN_VERSION={VERSION}", (self.w.lib / "install.env").read_text())
 
-    def test_update_without_binds_asks_nothing_about_them(self) -> None:
+    def test_settings_that_cannot_be_read_are_said_and_never_replaced_by_defaults(self) -> None:
         self.installed_old()
-        self.user_data()
-        s = self.install()
-        self.answer(s, b"Update to " + VERSION.encode())
-        s.expect(b"updated to " + VERSION.encode())
-        self.assertEqual(s.finish(), 0)
-        self.assertNotIn(b"Key and mouse binds", s.out)
+        path, body = self.binds_file()
+        (self.w.root / "print-fails").touch()
+        s = self.update(change=True)
+        self.answer(s, b"Update without changing settings")
+        self.updated(s)
+        self.assertIn(b"not a settings file", s.out)
+        self.assertNotIn(b"Theme", s.out)
+        self.assertEqual(path.read_bytes(), body)
+        self.assertIsNone(self.applied())
 
-    def test_defaults_update_keeps_the_binds_and_asks_nothing(self) -> None:
+    def test_cancel_after_a_read_failure_changes_nothing(self) -> None:
+        self.installed_old()
+        (self.w.root / "print-fails").touch()
+        s = self.update(change=True)
+        self.answer(s, b"Update without changing settings", DOWN)  # Cancel
+        s.expect(b"Nothing was changed")
+        self.assertEqual(s.finish(), 0)
+        self.assertIn(f"KERN_VERSION={OLD_VERSION}", (self.w.lib / "install.env").read_text())
+
+    def test_a_release_without_the_flags_is_never_given_them(self) -> None:
+        self.w.make_release("0.2.1+0")
+        self.assertEqual(self.unattended().returncode, 0)
+        self.w.make_release("0.2.1+2")
+        (self.w.root / "print-fails").touch()
+        s = self.install()
+        self.answer(s, b"Update to 0.2.1.2")
+        self.answer(s, b"Change any settings?", UP)
+        s.expect(b"updated to 0.2.1.2")
+        self.assertEqual(s.finish(), 0)
+        self.assertIn(b"cannot report your current settings", s.out)
+        self.assertNotIn(b"not a settings file", s.out)
+        self.assertIsNone(self.recorded())
+
+    def test_defaults_update_keeps_the_binds_asks_nothing_and_records_the_old_version(self) -> None:
         self.installed_old()
         path, body = self.binds_file()
         r = self.unattended()
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(path.read_bytes(), body)
-        self.assertNotIn("Key and mouse binds", r.stdout + r.stderr)
+        self.assertNotIn("Change any settings", r.stdout + r.stderr)
+        self.assertEqual(self.recorded(), OLD_VERSION)
 
     def test_reinstall_keep_leaves_the_binds(self) -> None:
         self.assertEqual(self.unattended().returncode, 0)
         path, body = self.binds_file()
         s = self.reinstall((), (), ())
-        self.answer(s, b"default file manager?", DOWN)
+        self.answer(s, b"everything it opens", DOWN)
         self.answer(s, b"Launch Kern now?", DOWN)
         self.assertEqual(s.finish(), 0)
         self.assertEqual(path.read_bytes(), body)
@@ -758,7 +959,7 @@ class Flows(unittest.TestCase):
         files = self.user_data()
         path, body = self.binds_file()
         s = self.reinstall((), (), (DOWN,))
-        self.answer(s, b"default file manager?", DOWN)
+        self.answer(s, b"everything it opens", DOWN)
         self.answer(s, b"Launch Kern now?", DOWN)
         self.assertEqual(s.finish(), 0)
         self.assertFalse(path.exists())
@@ -768,7 +969,7 @@ class Flows(unittest.TestCase):
     def test_reinstall_without_binds_does_not_ask(self) -> None:
         self.assertEqual(self.unattended().returncode, 0)
         s = self.reinstall((), ())
-        self.answer(s, b"default file manager?", DOWN)
+        self.answer(s, b"everything it opens", DOWN)
         self.answer(s, b"Launch Kern now?", DOWN)
         self.assertEqual(s.finish(), 0)
         self.assertNotIn(b"Key and mouse binds", s.out)
@@ -782,7 +983,7 @@ class Flows(unittest.TestCase):
         sums.append(f"{hashlib.sha256(app.read_bytes()).hexdigest()}  {app.name}")
         (self.w.release / "SHA256SUMS").write_text("\n".join(sums) + "\n")
         s = self.reinstall((), (), (DOWN,))
-        self.answer(s, b"default file manager?", DOWN)
+        self.answer(s, b"everything it opens", DOWN)
         self.answer(s, b"Launch Kern now?", DOWN)
         s.expect(b"could not be extracted")
         self.assertEqual(s.finish(), 1)
@@ -795,7 +996,7 @@ class Flows(unittest.TestCase):
         self.answer(s, b"Key and mouse binds", DOWN)
         self.answer(s, b"Install Kern for")
         self.answer(s, b"Customise Kern now?", DOWN)
-        self.answer(s, b"default file manager?", DOWN)
+        self.answer(s, b"everything it opens", DOWN)
         self.answer(s, b"Launch Kern now?", DOWN)
         self.assertEqual(s.finish(), 0)
         self.assertFalse(path.exists())
@@ -805,7 +1006,7 @@ class Flows(unittest.TestCase):
         s = self.install()
         self.answer(s, b"Install Kern for")
         self.answer(s, b"Customise Kern now?", DOWN)
-        self.answer(s, b"default file manager?", DOWN)
+        self.answer(s, b"everything it opens", DOWN)
         self.answer(s, b"Launch Kern now?", DOWN)
         self.assertEqual(s.finish(), 0)
         self.assertNotIn(b"Key and mouse binds", s.out)
@@ -834,7 +1035,7 @@ class Flows(unittest.TestCase):
         self.assertEqual(self.unattended().returncode, 0)
         files = self.user_data()
         s = self.reinstall((), (DOWN,))
-        self.answer(s, b"default file manager?", DOWN)
+        self.answer(s, b"everything it opens", DOWN)
         self.answer(s, b"Launch Kern now?", DOWN)
         self.assertEqual(s.finish(), 0)
         self.assertEqual((self.config / "settings.json").read_bytes(), files[self.config / "settings.json"])
@@ -849,7 +1050,7 @@ class Flows(unittest.TestCase):
     def test_reinstall_restore_defaults_without_settings_makes_no_backup(self) -> None:
         self.assertEqual(self.unattended().returncode, 0)
         s = self.reinstall((DOWN, DOWN), ())
-        self.answer(s, b"default file manager?", DOWN)
+        self.answer(s, b"everything it opens", DOWN)
         self.answer(s, b"Launch Kern now?", DOWN)
         self.assertEqual(s.finish(), 0)
         self.assertFalse(self.config.exists() and any(self.config.iterdir()))
@@ -859,7 +1060,7 @@ class Flows(unittest.TestCase):
         self.assertEqual(self.unattended().returncode, 0)
         files = self.user_data()
         s = self.reinstall((DOWN, DOWN), ())
-        self.answer(s, b"default file manager?", DOWN)
+        self.answer(s, b"everything it opens", DOWN)
         self.answer(s, b"Launch Kern now?", DOWN)
         self.assertEqual(s.finish(), 0)
         self.assertFalse((self.config / "settings.json").exists())
@@ -878,7 +1079,7 @@ class Flows(unittest.TestCase):
         sums.append(f"{hashlib.sha256(app.read_bytes()).hexdigest()}  {app.name}")
         (self.w.release / "SHA256SUMS").write_text("\n".join(sums) + "\n")
         s = self.reinstall((DOWN, DOWN), (DOWN,))
-        self.answer(s, b"default file manager?", DOWN)
+        self.answer(s, b"everything it opens", DOWN)
         self.answer(s, b"Launch Kern now?", DOWN)
         s.expect(b"could not be extracted")
         self.assertEqual(s.finish(), 1)
@@ -893,6 +1094,7 @@ class Flows(unittest.TestCase):
         (self.w.root / "running").touch()
         s = self.install()
         self.answer(s, b"Update to")
+        self.answer(s, b"Change any settings?")
         s.expect(b"Kern is running")
         s.expect(b"Cancel")
         (self.w.root / "running").unlink()
@@ -905,27 +1107,99 @@ class Flows(unittest.TestCase):
         (self.w.root / "running").touch()
         s = self.install()
         self.answer(s, b"Update to")
+        self.answer(s, b"Change any settings?")
         self.answer(s, b"Kern is running", DOWN)
         self.assertEqual(s.finish(), 0)
         self.assertTrue((self.w.lib / OLD_VERSION).exists())
 
-    def test_uninstall_remove_deletes_kern_dirs_and_restores_the_file_manager(self) -> None:
-        s = self.install()
-        self.answer(s, b"Install Kern for")
-        self.answer(s, b"Customise Kern now?", DOWN)
-        self.answer(s, b"default file manager?", UP)
-        self.answer(s, b"Launch Kern now?", DOWN)
-        self.assertEqual(s.finish(), 0)
+    def test_uninstall_gives_the_defaults_back_before_removing_kern(self) -> None:
+        self.assertEqual(self.unattended().returncode, 0)
         self.user_data()
+        (self.state / "previous-defaults.json").write_bytes(b'{"types":{}}')
         u = self.run_script(UNINSTALL)
         self.answer(u, b"Remove Kern", UP)
         self.answer(u, b"Settings, binds, pins and recents", DOWN)
+        u.expect(b"Default applications given back: 2.")
         u.expect(b"removed")
         self.assertEqual(u.finish(), 0)
+        self.assertIn("kern --restore-defaults", self.w.calls())
         self.assertFalse(self.config.exists())
         self.assertFalse(self.state.exists())
         self.assertFalse(self.w.lib.exists())
+
+    def remove_everything(self) -> object:
+        u = self.run_script(UNINSTALL)
+        self.answer(u, b"Remove Kern", UP)
+        self.answer(u, b"Settings, binds, pins and recents", DOWN)
+        return u
+
+    def test_uninstall_keeps_the_record_of_defaults_it_could_not_give_back(self) -> None:
+        self.assertEqual(self.unattended().returncode, 0)
+        files = self.user_data()
+        record = self.state / "previous-defaults.json"
+        aside = self.state / "previous-defaults.json.corrupt-1"
+        record.write_bytes(b'{"types":{"application/pdf":"reader.desktop"}}')
+        aside.write_bytes(b"not json")
+        (self.w.root / "restore-fails").touch()
+        u = self.remove_everything()
+        u.expect(b"No default application was given back.")
+        u.expect(b"previous-defaults.json")
+        self.assertEqual(u.finish(), 0)
+        self.assertEqual(sorted(p.name for p in self.state.iterdir()), [record.name, aside.name])
+        self.assertEqual(record.read_bytes(), b'{"types":{"application/pdf":"reader.desktop"}}')
+        for p in files:
+            self.assertFalse(p.exists(), p)
+        self.assertFalse(self.config.exists())
+        self.assertFalse(self.w.lib.exists())
+
+    def test_uninstall_with_nothing_recorded_removes_everything_though_giving_back_failed(self) -> None:
+        self.assertEqual(self.unattended().returncode, 0)
+        self.user_data()
+        (self.w.root / "restore-fails").touch()
+        u = self.remove_everything()
+        u.expect(b"are removed.")
+        self.assertEqual(u.finish(), 0)
+        self.assertFalse(self.config.exists())
+        self.assertFalse(self.state.exists())
+
+    def test_uninstall_restores_the_file_manager_an_older_install_recorded(self) -> None:
+        self.assertEqual(self.unattended().returncode, 0)
+        record = self.w.lib / "install.env"
+        record.write_text(record.read_text().replace("KERN_PREV_FM=\n", "KERN_PREV_FM=org.kde.dolphin.desktop\n"))
+        (self.w.root / "default-fm").write_text(f"{APP_ID}.desktop\n")
+        r = self.unattended(UNINSTALL)
+        self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual((self.w.root / "default-fm").read_text().strip(), "org.kde.dolphin.desktop")
+
+    def test_uninstalling_a_kern_without_the_flag_never_passes_it(self) -> None:
+        self.w.make_release("0.2.1+2")
+        self.assertEqual(self.unattended().returncode, 0)
+        r = self.unattended(UNINSTALL)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("--restore-defaults", self.w.calls())
+        self.assertFalse(self.w.lib.exists())
+
+    def test_a_default_that_does_not_take_is_said_and_the_install_stands(self) -> None:
+        (self.w.root / "make-fails").touch()
+        s = self.install()
+        self.answer(s, b"Install Kern for")
+        self.answer(s, b"Customise Kern now?", DOWN)
+        self.answer(s, b"everything it opens", UP)
+        self.answer(s, b"Launch Kern now?", DOWN)
+        s.expect(b"another default still stands")
+        s.expect(b"is installed")
+        self.assertEqual(s.finish(), 0)
+        self.assertTrue((self.w.lib / VERSION / "AppRun").is_file())
+
+    def test_an_update_that_changes_settings_asks_about_defaults_after_the_binds(self) -> None:
+        self.installed_old()
+        self.binds_file()
+        s = self.update(change=True)
+        self.walk(s)
+        self.answer(s, b"Key and mouse binds")
+        self.answer(s, b"everything it opens", UP)
+        self.updated(s)
+        self.assertIn("kern --make-default", self.w.calls())
 
     def test_uninstall_keep_leaves_kern_dirs(self) -> None:
         self.assertEqual(self.unattended().returncode, 0)
@@ -950,7 +1224,7 @@ class Flows(unittest.TestCase):
         s = self.run_script(INSTALL)
         self.answer(s, b"Install Kern for")
         self.answer(s, b"Customise Kern now?", DOWN)
-        self.answer(s, b"default file manager?", DOWN)
+        self.answer(s, b"everything it opens", DOWN)
         self.answer(s, b"Launch Kern now?", DOWN)
         for _ in range(100):
             if (self.w.root / "copying").exists():

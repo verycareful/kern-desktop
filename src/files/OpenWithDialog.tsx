@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   allApps,
   appsFor,
+  defaultAppsRecord,
   launchApp,
   setDefaultApp,
   settingsGet,
@@ -105,6 +106,9 @@ export function OpenWithDialog(props: { entry: WireEntry; onClose(): void }) {
       const setDefault = always && settable;
       if (setDefault) {
         try {
+          // Kern checks the change first: it is refused while the person's list cannot be
+          // read, and what Kern takes the place of is noted, so uninstalling gives it back.
+          await defaultAppsRecord(entry.mime, picked.id);
           await setDefaultApp(picked.id, entry.mime);
         } catch (e) {
           throw new Error(

@@ -59,7 +59,13 @@ const ipc = vi.hoisted(() => ({
   sessionPut: vi.fn(),
   sessionClosedGet: vi.fn(),
 }));
-vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
+vi.mock("../ipc", async (orig) => ({
+  ...(await orig<typeof import("../ipc")>()),
+  ...ipc,
+  // A record newer than any release: What's new stays shut.
+  whatsNewGet: () => Promise.resolve({ previous: "999.0.0.0" }),
+  whatsNewSeen: () => Promise.resolve(),
+}));
 
 import App from "../App";
 import { usePinnedRecent } from "./pinned-recent-store";

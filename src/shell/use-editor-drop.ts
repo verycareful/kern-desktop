@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { useEffect } from "react";
 import { EVENT_DROP, mimeOf, on, toWireError, type DropPayload, type WirePath } from "../ipc";
-import { openFiles } from "../files/open-entries";
+import { openInKern } from "../files/open-entries";
 import { decideDrop, editorLandingAt, modsOf } from "../ops/dnd";
 import { dropItems } from "../ops/drop-items";
 import { baseName } from "../ops/labels";
@@ -44,7 +44,7 @@ export async function openDropped(paths: readonly WirePath[]): Promise<void> {
     });
   }
   if (text.length === 0) return;
-  for (const error of await openFiles(text, false)) {
+  for (const error of await openInKern(text)) {
     useOps.getState().report({ title: "Opening dropped files", report: null, error });
   }
 }

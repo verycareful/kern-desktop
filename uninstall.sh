@@ -236,6 +236,33 @@ show_logo() {
 
 KERN_APP_ID="io.github.verycareful.kern"
 
+# version_gt A B: true when label A is newer than label B, comparing part by
+# part as numbers; a missing part counts as 0.
+version_gt() {
+    local -a a b
+    local i n x y
+    IFS=. read -r -a a <<<"$1"
+    IFS=. read -r -a b <<<"$2"
+    n=${#a[@]}
+    ((${#b[@]} > n)) && n=${#b[@]}
+    for ((i = 0; i < n; i++)); do
+        x=$((10#${a[i]:-0}))
+        y=$((10#${b[i]:-0}))
+        ((x > y)) && return 0
+        ((x < y)) && return 1
+    done
+    return 1
+}
+
+# The first release whose Kern knows --print-settings,
+# --record-previous-version, --make-default and --restore-defaults. An older
+# one would take any of them for a file name.
+FLAGS_SINCE="0.2.2.0"
+
+release_has_flags() {
+    ! version_gt "$FLAGS_SINCE" "$1"
+}
+
 # A version label: numbers separated by dots, at least two parts.
 is_label() {
     [[ $1 =~ ^[0-9]+(\.[0-9]+)+$ ]]
@@ -320,6 +347,16 @@ kern_running() {
             ui_warn "Cannot tell whether Kern is running: none of busctl, gdbus or dbus-send is installed. Close every Kern window before going on."
         fi
         return 1
+    fi
+}
+
+# The installed Kern binary for a scope and format.
+kern_binary() {
+    if [[ $2 == deb ]]; then
+        printf '%s\n' /usr/bin/kern
+    else
+        scope_paths "$1"
+        printf '%s\n' "$L_LIB/current/AppRun"
     fi
 }
 
@@ -500,7 +537,9 @@ layout_remove() {
 # Remove deletes Kern's own folders, $XDG_CONFIG_HOME/kern and
 # $XDG_STATE_HOME/kern, outright. Kern keeps nothing else: the files it
 # opens are the user's and are never touched. If Kern is the default file
-# manager, the one it replaced is made the default again.
+# manager, the one it replaced is made the default again. When not every default
+# could be given back, the record of what Kern replaced
+# (previous-defaults.json, and any copy moved aside) is kept.
 
 UNINSTALL_USAGE="Usage: uninstall.sh [--defaults] [--help]
 
@@ -527,6 +566,35 @@ parse_args() {
         esac
         shift
     done
+}
+
+# Set when something Kern replaced was not given back.
+DEFAULTS_NOT_GIVEN_BACK=0
+
+# Gives back the default applications Kern took the place of, while its
+# program is still there to do it.
+restore_defaults() {
+    local kern said=""
+    release_has_flags "$KERN_VERSION" || return 0
+    kern=$(kern_binary "$KERN_SCOPE" "$KERN_FORMAT")
+    if said=$("$kern" --restore-defaults); then
+        ui_say "$said"
+    else
+        ui_warn "${said:-Kern could not run, so no default application was given back.}"
+        DEFAULTS_NOT_GIVEN_BACK=1
+    fi
+}
+
+# Removes Kern's folders $1 (configuration) and $2 (state). With defaults not
+# given back and a record of them in $2, the record is left there, status 2.
+remove_user_data() {
+    if ((DEFAULTS_NOT_GIVEN_BACK)) && compgen -G "$2/previous-defaults.json*" >/dev/null; then
+        rm -rf -- "$1" || return 1
+        find "$2" -mindepth 1 -maxdepth 1 ! -name 'previous-defaults.json*' \
+            -exec rm -rf -- {} + || return 1
+        return 2
+    fi
+    rm -rf -- "$1" "$2" || return 1
 }
 
 # Gives the default file manager back when Kern holds it.
@@ -577,11 +645,20 @@ main() {
             exit 0
         fi
     done
+    restore_defaults
     restore_file_manager
     layout_remove
     if ((pick == 1)); then
-        rm -rf -- "$config" "$state" || ui_fail 1 "Kern is removed, but $config or $state could not be deleted."
-        ui_say "Kern, its settings, binds, pins and recents are removed."
+        local left=0
+        remove_user_data "$config" "$state" || left=$?
+        case $left in
+        0) ui_say "Kern, its settings, binds, pins and recents are removed." ;;
+        2)
+            ui_say "Kern, its settings, binds, pins and recents are removed."
+            ui_say "Not every default application was given back, so the record of what Kern replaced is kept: $state/previous-defaults.json"
+            ;;
+        *) ui_fail 1 "Kern is removed, but $config or $state could not be deleted." ;;
+        esac
     else
         ui_say "Kern is removed. Its settings, binds, pins and recents are kept in $config and $state."
     fi

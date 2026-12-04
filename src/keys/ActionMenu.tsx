@@ -3,6 +3,7 @@
 import { Check, ChevronRight } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useDocStatus } from "../editor/doc-status";
+import { useKernOpens } from "../files/kern-opens";
 import { currentContext, isEnabled, runAction, type Action } from "./actions";
 import { bindLabel, bindsOf, useBinds } from "./binds";
 import { clampToViewport, submenuPosition } from "./menu-position";
@@ -60,6 +61,8 @@ export function ActionMenu(props: {
   const sub = useRef<HTMLUListElement>(null);
   // A document becoming busy changes what an open menu may offer (Move to new window).
   useDocStatus((s) => s.byTab);
+  // So does the answer to whether Kern opens a file (Open in Kern).
+  useKernOpens((s) => s.answers);
   const ctx = currentContext(targetId);
 
   const openSub = (n: number, takeFocus: boolean) => {

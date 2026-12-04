@@ -77,6 +77,16 @@ kern_running() {
     fi
 }
 
+# The installed Kern binary for a scope and format.
+kern_binary() {
+    if [[ $2 == deb ]]; then
+        printf '%s\n' /usr/bin/kern
+    else
+        scope_paths "$1"
+        printf '%s\n' "$L_LIB/current/AppRun"
+    fi
+}
+
 # record_write SCOPE FORMAT VERSION PREV_FM
 record_write() {
     local v

@@ -11,18 +11,24 @@
 //! forward to the running instance. A folder is a window, and so is a
 //! file kernkraft's MIME database says the editor opens as text.
 //!
-//! `--apply-settings FILE` is also finished here: it writes the settings and
-//! exits without a window or the bus name.
+//! `--apply-settings FILE`, `--record-previous-version LABEL`, `--print-settings`,
+//! `--make-default` and `--restore-defaults` are also finished here: each does its
+//! work and exits without a window or the bus name.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use kernkraft_fs::base_dirs;
-use kernkraft_xdg_apps::{default_groups, launch_groups, AppRegistry, MimeDb, TerminalPrefs};
+use kernkraft_xdg_apps::{
+    default_groups, launch_groups, set_defaults, AppRegistry, MimeDb, TerminalPrefs,
+};
 
 use crate::cli::{self, Plan};
+use crate::default_apps;
 use crate::instance::Invocation;
 use crate::open::PDF_MIME;
-use crate::store::Store;
+use crate::print_settings::settings_lines;
+use crate::store::{CorruptReport, Store};
 
 /// What one argument asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -74,6 +80,10 @@ pub fn run(inv: &Invocation) -> Option<i32> {
         Plan::Home => return None,
         Plan::Open(p) => p,
         Plan::ApplySettings(file) => return Some(apply_settings_launch(&file)),
+        Plan::PrintSettings => return Some(print_settings_launch()),
+        Plan::MakeDefault => return Some(make_default_launch()),
+        Plan::RestoreDefaults => return Some(restore_defaults_launch()),
+        Plan::RecordPreviousVersion(label) => return Some(record_previous_version_launch(&label)),
     };
     let base = base_dirs();
     let db: Result<MimeDb, String> = match &base {
@@ -118,6 +128,111 @@ fn apply_settings_launch(file: &Path) -> i32 {
         Ok(()) => 0,
         Err(e) => {
             eprintln!("kern: {e}");
+            1
+        }
+    }
+}
+
+/// The directories and the store, or why there are none (said on standard error).
+fn user_store() -> Option<(kernkraft_fs::BaseDirs, Store)> {
+    let Some(base) = base_dirs() else {
+        eprintln!("kern: HOME is not set to an absolute path");
+        return None;
+    };
+    let store = Store::from_base_dirs(&base);
+    Some((base, store))
+}
+
+/// Says each record that could not be read, on standard error.
+fn say_corrupt(reports: &[CorruptReport]) {
+    for r in reports {
+        let kept = r
+            .moved_to
+            .as_ref()
+            .and_then(|p| p.to_path_buf().ok())
+            .map_or_else(String::new, |p| format!(", kept as {}", p.display()));
+        eprintln!("kern: {} could not be read: {}{kept}", r.file, r.reason);
+    }
+}
+
+/// `--make-default`: 0 when every type took, else 1 with each that did not.
+fn make_default_launch() -> i32 {
+    let Some((base, store)) = user_store() else {
+        return 1;
+    };
+    match default_apps::make_default(&base, &store, &set_defaults) {
+        Ok(done) if done.not_taken.is_empty() => {
+            say_corrupt(&done.corrupt);
+            0
+        }
+        Ok(done) => {
+            say_corrupt(&done.corrupt);
+            eprintln!(
+                "kern: another default still stands for {} types: {}",
+                done.not_taken.len(),
+                done.not_taken.join(", ")
+            );
+            1
+        }
+        Err(e) => {
+            eprintln!("kern: {}", e.message);
+            1
+        }
+    }
+}
+
+/// `--restore-defaults`: one line saying what was given back; 1 when some could not be.
+fn restore_defaults_launch() -> i32 {
+    let Some((base, store)) = user_store() else {
+        return 1;
+    };
+    match default_apps::restore(&base, &store, &set_defaults) {
+        Ok(back) => {
+            say_corrupt(&back.corrupt);
+            println!("{}", back.summary());
+            status(back.failed.len() + back.corrupt.len())
+        }
+        // On standard output, which the uninstaller shows.
+        Err(e) => {
+            println!("No default application was given back. {}", e.message);
+            1
+        }
+    }
+}
+
+/// Prints the current settings to standard output: 0 when printed, else 1.
+fn print_settings_launch() -> i32 {
+    let Some(base) = base_dirs() else {
+        eprintln!("kern: HOME is not set to an absolute path");
+        return 1;
+    };
+    let printed = settings_lines(&Store::from_base_dirs(&base)).and_then(|lines| {
+        let mut out = std::io::stdout().lock();
+        lines
+            .iter()
+            .try_for_each(|line| writeln!(out, "{line}"))
+            .map_err(|e| format!("writing the settings: {e}"))
+    });
+    match printed {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("kern: {e}");
+            1
+        }
+    }
+}
+
+/// Records `label` as the version that last ran, unless one is recorded: 0 when the
+/// record holds a version, else 1.
+fn record_previous_version_launch(label: &str) -> i32 {
+    let Some(base) = base_dirs() else {
+        eprintln!("kern: HOME is not set to an absolute path");
+        return 1;
+    };
+    match Store::from_base_dirs(&base).last_run_set_missing(label) {
+        Ok(_) => 0,
+        Err(e) => {
+            eprintln!("kern: {}", e.message);
             1
         }
     }

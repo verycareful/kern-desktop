@@ -3,8 +3,11 @@
 
 name: CI
 
+# A branch is tested through its pull request, and main when it is pushed. A push of any
+# other branch or of a tag would run a commit that is tested already a second time.
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:

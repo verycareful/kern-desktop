@@ -2,6 +2,8 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { ChevronRight, ExternalLink } from "lucide-react";
 import { useRef, useState } from "react";
+import { RELEASES } from "../changelog/releases";
+import { ReleasesDialog } from "../changelog/ReleasesDialog";
 import { openUrl, toWireError, type Settings } from "../ipc";
 import { ANDROID_URL, KERNKRAFT_URL, SOURCE_URL } from "./links";
 import { errorText } from "../ops/error-text";
@@ -11,7 +13,7 @@ import { useSettingsDraft } from "./settings-draft";
 import { Group, Row, RowButton, Toggle } from "./settings-ui";
 import { VERSION_LABEL } from "./version";
 
-// About: the version label, what Kern does with the network (nothing: Kern has no network code,
+// About: the version label, What's new (every release's changes, from CHANGELOG.md), what Kern does with the network (nothing: Kern has no network code,
 // its dependencies are checked for none and its window allows no remote origin), the licence,
 // whose full text opens in a dialog, and links to kernkraft (the core Kern is built on: formats,
 // PDF, file operations), to Kern's own source and to the Android app. A link
@@ -57,6 +59,7 @@ function LicenceDialog(props: { close(): void }) {
 export function AboutSection(props: { settings: Settings }) {
   const [error, setError] = useState<string | null>(null);
   const [licence, setLicence] = useState(false);
+  const [releases, setReleases] = useState(false);
   const terminal = props.settings.terminal;
   const edit = useSettingsDraft((s) => s.edit);
 
@@ -73,12 +76,20 @@ export function AboutSection(props: { settings: Settings }) {
 
   return (
     <>
-      <Group rows={["version", "network", "licence", "kernkraft", "source", "android"]}>
+      <Group
+        rows={["version", "whats_new", "network", "licence", "kernkraft", "source", "android"]}
+      >
         <Row id="version" note="Alpha">
           <span className="kern-settings-meta" data-testid="about-version">
             {VERSION_LABEL}
           </span>
         </Row>
+        <RowButton
+          id="whats_new"
+          note="What changed in each release, newest first."
+          trail={<ChevronRight size={16} aria-hidden />}
+          onPress={() => setReleases(true)}
+        />
         <Row
           id="network"
           note="Kern opens no network connection. It has no accounts, no sync, no updates and no analytics: what it reads and writes stays on this computer."
@@ -128,6 +139,7 @@ export function AboutSection(props: { settings: Settings }) {
         </p>
       )}
       {licence && <LicenceDialog close={() => setLicence(false)} />}
+      {releases && <ReleasesDialog releases={RELEASES} close={() => setReleases(false)} />}
     </>
   );
 }

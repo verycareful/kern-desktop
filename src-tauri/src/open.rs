@@ -35,6 +35,8 @@ pub enum Gesture {
     Default,
     /// Ctrl+double-click, or "Open in new window".
     NewWindow,
+    /// "Open in Kern": a text file or PDF as a click opens it, never in another application.
+    Kern,
 }
 
 /// Where an open document lives. A tab belongs to the window that holds it:

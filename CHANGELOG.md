@@ -4,6 +4,49 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.2.0] - 2026-12-04 19:15 (IST)
+
+### Added
+
+- **Default apps**, in Settings under Files: Kern can be made the default application for every type it opens, or for one type at a time, and each default it replaced can be given back. Kern records the application it replaced for each type, and keeps a copy of `mimeapps.list` before it changes many types at once. After every change it reads the defaults back and names any type the change did not reach. The group replaces the Default file manager row.
+  - Kern opens folders, PDFs and text, but leaves to their own applications the types another kind of application is usually for: images, audio, video, 3D models, mail messages and chemical formats, and 58 text types such as web pages and calendar invites. Kern still opens one of those when asked to.
+  - The command line takes `--make-default` and `--restore-defaults`.
+- **Open in Kern**, in the right-click menu of the folder view, the folder tree, Pinned and Recent: opens a text file or PDF in Kern whatever application is the default for it. It is greyed out on any other file.
+- **What's new**: after an update, the first window shows every release since the version that ran before, without their Tests and Results sections. About in Settings has a What's new row that lists every release.
+- **The installer asks about settings when it updates.** One question, Change any settings?, and on Yes the questions of a fresh install, each starting on the current value; only the answers that differ are written. Both kinds of install now also ask for the order of the side panels and whether to show the folder menu. On a fresh install, the question about the folder default becomes one question: use Kern for everything it opens.
+- **Community**: GitHub Discussions are open, with forms for questions and ideas. The README has a Community section, and each release gets a thread in Announcements.
+- **Release pages** start with the command that installs that release.
+
+### Changed
+
+- **Which application opens a file from inside Kern.** A text file or PDF opened in Kern opens in Kern, unless you chose another application for exactly that type in your own `mimeapps.list`; then that one starts. A default set only by the distribution or the administrator does not count as your choice. Types another kind of application is usually for go to the system's default. An editor window opens every text file and PDF itself, and its menus have no Open with or Open in Kern. If the chosen application cannot be started, Kern says so and opens nothing.
+- **When a `mimeapps.list` cannot be read**, a file opened inside Kern opens in Kern, and Kern names the file and the line. Changing a default is refused until the file is mended, and Settings names each unreadable file.
+- **Settings marks what happens at once**: the Default apps group, the Single file types dialog and the Binds card say Happens at once, not at Save, and the bar at the bottom says that changes apply when you press Save, except where marked.
+- **The desktop entry claims 260 types**, from 334: the types other applications are for are left out.
+- **The uninstaller gives back the defaults Kern took.** If one could not be given back, it keeps Kern's record of them and says where.
+- **kernkraft 0.2.6.1**, from 0.2.5.0. It brings the fix for PDFs made by pdfLaTeX: with the `T1` font encoding they showed almost no text.
+- **pin-project-lite 0.2.19**, from 0.2.17, which was yanked.
+- **CI** runs on a push only to main; pull requests are checked as before.
+
+### Fixed
+
+- **Open with in an editor window failed**: it was not allowed to list the applications. Editor windows no longer offer it, since they open every text file and PDF themselves.
+
+### Removed
+
+- **The Default file manager row** in Settings, replaced by Default apps.
+
+### Tests
+
+- Rust: `default_apps.rs`, `handled.rs`, `inside_open.rs`, `inside_unreadable.rs`, `print_settings.rs` and `whats_new.rs` (new), and more cases in `apply_settings.rs`, `acl.rs`, `default_app.rs` and `filemanager1.rs`. Tests that open files run with the user's own directories hidden.
+- Frontend: the CHANGELOG conversion, the release choice and the What's new dialog, `kern-opens.test.ts` and `DefaultApps.test.tsx` (new), and more cases in the folder, tree, entry, Open with, Settings and Keys tests.
+- Playwright: the Default apps rows and dialog, and the What's new dialog as built.
+- Installer: the update walk, the new questions, and the uninstaller keeping the record.
+
+### Results
+
+- 3048 tests across 252 suites, all passed (356s, CachyOS x86-64, rustc 1.99.1, Python 3.14.10, Chromium through Playwright, and the real-app driver suite).
+
 ## [0.2.1.2] - 2026-12-01 21:23 (IST)
 
 ### Security
@@ -520,7 +563,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.1.2...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.2.0...HEAD
+[0.2.2.0]: https://github.com/verycareful/kern-desktop/compare/0.2.1.2...0.2.2.0
 [0.2.1.2]: https://github.com/verycareful/kern-desktop/compare/0.2.1.1...0.2.1.2
 [0.2.1.1]: https://github.com/verycareful/kern-desktop/compare/0.2.1.0...0.2.1.1
 [0.2.1.0]: https://github.com/verycareful/kern-desktop/compare/0.2.0.3...0.2.1.0

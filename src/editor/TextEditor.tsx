@@ -6,7 +6,7 @@ import { EditorView, drawSelection, keymap, lineNumbers, type ViewUpdate } from 
 import { history } from "@codemirror/commands";
 import { search } from "@codemirror/search";
 import { openDefault, settingsGet, toWireError, type Location, type WirePath } from "../ipc";
-import { openFiles } from "../files/open-entries";
+import { openInKern } from "../files/open-entries";
 import { useViewSettings } from "../files/view-settings";
 import { useOps } from "../ops/useOps";
 import { useTabs } from "../store/tabs";
@@ -124,7 +124,7 @@ export function TextEditor(props: {
     useTabs.getState().close(tabId);
     const detail = doc.readOnly?.detail ?? "this file is already open in another place";
     useOps.getState().notify(`${baseName(path)}: ${detail}, so it is shown there.`);
-    void openFiles([path], false).then((errors) =>
+    void openInKern([path]).then((errors) =>
       errors.forEach((e) => useOps.getState().notify(`${baseName(path)}: ${errorText(e)}`))
     );
     // Only the moment the refusal is known and the tab is clean decides.

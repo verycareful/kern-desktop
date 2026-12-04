@@ -2,23 +2,23 @@
 [![Tauri](https://img.shields.io/badge/Tauri-2-FFC131?style=flat-square&logo=tauri&logoColor=white)](https://tauri.app/)
 [![Rust](https://img.shields.io/badge/Rust-2021%20edition-000000?style=flat-square&logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![kernkraft](https://img.shields.io/badge/kernkraft-0.2.4.0-5A4FCF?style=flat-square)](https://github.com/verycareful/kernkraft)
+[![kernkraft](https://img.shields.io/badge/kernkraft-0.2.6.1-5A4FCF?style=flat-square)](https://github.com/verycareful/kernkraft)
 [![GTK](https://img.shields.io/badge/GTK-3-7FE719?style=flat-square&logo=gtk&logoColor=white)](https://www.gtk.org/)
 [![zbus](https://img.shields.io/badge/zbus-5-4A86CF?style=flat-square)](https://github.com/dbus2/zbus)
 [![React](https://img.shields.io/badge/React-19.1-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
 [![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vite.dev/)
 [![Zustand](https://img.shields.io/badge/Zustand-5-453F39?style=flat-square)](https://zustand.docs.pmnd.rs/)
 [![TanStack Virtual](https://img.shields.io/badge/TanStack%20Virtual-3.14-FF4154?style=flat-square)](https://tanstack.com/virtual)
-[![Lucide](https://img.shields.io/badge/Lucide-1.61-F56565?style=flat-square&logo=lucide&logoColor=white)](https://lucide.dev/)
+[![Lucide](https://img.shields.io/badge/Lucide-1.85-F56565?style=flat-square&logo=lucide&logoColor=white)](https://lucide.dev/)
 [![CodeMirror](https://img.shields.io/badge/CodeMirror-6-D30707?style=flat-square)](https://codemirror.net/)
 [![Outfit](https://img.shields.io/badge/Outfit-5.3-lightgrey?style=flat-square)](https://fontsource.org/fonts/outfit)
 [![Quicksand](https://img.shields.io/badge/Quicksand-5.3-lightgrey?style=flat-square)](https://fontsource.org/fonts/quicksand)
 [![IBM Plex Mono](https://img.shields.io/badge/IBM%20Plex%20Mono-5.3-lightgrey?style=flat-square)](https://fontsource.org/fonts/ibm-plex-mono)
 [![Sora](https://img.shields.io/badge/Sora-5.3-lightgrey?style=flat-square)](https://fontsource.org/fonts/sora)
-[![Vitest](https://img.shields.io/badge/Vitest-4-6E9F18?style=flat-square&logo=vitest&logoColor=white)](https://vitest.dev/)
-[![Playwright](https://img.shields.io/badge/Playwright-1.49-2EAD33?style=flat-square&logo=playwright&logoColor=white)](https://playwright.dev/)
+[![Vitest](https://img.shields.io/badge/Vitest-5-6E9F18?style=flat-square&logo=vitest&logoColor=white)](https://vitest.dev/)
+[![Playwright](https://img.shields.io/badge/Playwright-1.65-2EAD33?style=flat-square&logo=playwright&logoColor=white)](https://playwright.dev/)
 [![WebdriverIO](https://img.shields.io/badge/WebdriverIO-10.2-EA5906?style=flat-square&logo=webdriverio&logoColor=white)](https://webdriver.io/)
-[![ESLint](https://img.shields.io/badge/ESLint-9-4B32C3?style=flat-square&logo=eslint&logoColor=white)](https://eslint.org/)
+[![ESLint](https://img.shields.io/badge/ESLint-10-4B32C3?style=flat-square&logo=eslint&logoColor=white)](https://eslint.org/)
 [![Prettier](https://img.shields.io/badge/Prettier-3-F7B93E?style=flat-square&logo=prettier&logoColor=black)](https://prettier.io/)
 [![Python](https://img.shields.io/badge/Python-3-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![deb](https://img.shields.io/badge/deb-package-A81D33?style=flat-square&logo=debian&logoColor=white)](https://github.com/verycareful/kern-desktop/releases)
@@ -80,6 +80,15 @@ Kern Desktop is in alpha.
   The right-click menu of a folder keeps the most used entries on top and folds
   the rest into submenus; Settings > Files can fold every group or list
   everything at once.
+- **Which application opens a file.** An editor window opens every text file
+  and PDF itself. Elsewhere in Kern, a text file or PDF you open opens in Kern,
+  unless you chose another application for exactly that type; then that one
+  starts. Types that another kind of application is usually for, such as web
+  pages and calendar files, go to the system's default. Open in Kern, in the
+  right-click menu, opens the file in Kern whatever was chosen, and so do Open
+  in new window and a file handed to Kern from outside. When a `mimeapps.list`
+  of yours cannot be read, Kern opens the file itself, names the file and line,
+  and changes no default until it is mended.
 - **Text editor.** A text file opens in a tab with line numbers, find and
   replace, and undo. Saving keeps the file's line endings and byte order mark.
   If another program changed or deleted the file, Kern asks before it writes.
@@ -150,8 +159,11 @@ Kern Desktop is in alpha.
 - **Desktop integration.** Kern follows the system theme: colours, accent,
   fonts and corner radius from Hyprland, the desktop portal, GTK and
   fontconfig, each with its own switch in Settings. It installs a desktop
-  entry for folders, PDFs and every text type the system knows. You can make it the
-  default file manager, so other programs' "Show in folder" opens in Kern. A
+  entry for folders, PDFs, and text and code files; web pages, calendar files and
+  other text that another kind of app is for are left to those. You can make it the
+  default for folders, PDFs, text and code files, or single types, in Settings
+  or the installer. As the default file manager it also answers other programs'
+  "Show in folder". A
   second launch hands its files to the running instance over D-Bus.
 - **No network.** Kern opens no network connection, in its code, its
   dependencies or its packaging. CI checks the release binary for it.
@@ -167,19 +179,24 @@ curl -fsSL https://raw.githubusercontent.com/verycareful/kern-desktop/main/insta
 
 The installer shows what Kern is, then asks its questions with arrow-key
 menus: whether Kern is for you alone (no administrator password) or for
-everyone on the computer, every setting from the Settings window, whether
-Kern becomes the default file manager, and whether to start it. Nothing
-changes until the last question is answered. It downloads the latest release
-from GitHub and checks every file against the release's `SHA256SUMS` before
-installing anything. The installer is the only part that uses the network;
-Kern itself never does.
+everyone on the computer, the settings of the Settings window (all but the
+layout of the PDF view), whether to use Kern for everything it opens
+(folders, PDF, text and code files), and whether to start it. Nothing changes until the last question is answered. It
+downloads the latest release from GitHub and checks every file against the
+release's `SHA256SUMS` before installing anything. The installer is the only
+part that uses the network; Kern itself never does.
 
-Run it again when Kern is installed to update to a newer release (your
-settings, binds, pins and recents stay as they are) or to reinstall from
-scratch, choosing whether to keep your settings and whether to clear pins and
-recents. When you have set key or mouse binds, an install, update or reinstall
-also asks whether to keep or clear them. Anything the installer replaces or
-clears is moved to a `.backup-<time>` file beside it.
+Run it again when Kern is installed to update to a newer release or to
+reinstall from scratch. An update asks one thing: whether to change any
+settings. No keeps your settings, binds, pins and recents as they are. Yes
+asks the settings again, starting on your current ones, and writes only what
+you change; it then asks about your key and mouse binds, if you have set any.
+A reinstall asks whether to keep your settings, whether to clear pins and
+recents, and about the binds. Anything the installer replaces or clears is
+moved to a `.backup-<time>` file beside it.
+
+After an update, Kern shows what changed since the version you had. About in
+Settings shows it again.
 
 - `--defaults` installs for you alone with the default settings and asks
   nothing; on an installed Kern it updates when a newer release exists and
@@ -199,7 +216,8 @@ bash ~/.local/lib/kern/uninstall.sh   # or /opt/kern/uninstall.sh
 ```
 
 It asks whether to keep Kern's settings, binds, pins and recents or delete them, and
-gives the default file manager back to the one Kern replaced.
+gives the default applications Kern replaced back to the ones that had them.
+When it cannot give all of them back, the record of what Kern replaced is kept.
 
 ## Building
 
@@ -257,6 +275,15 @@ Kern Desktop numbers its versions `A.B.C.D`. Each release has a git tag with
 the bare number (`0.1.0.0`, no `v`), and the Version badge above shows the tag
 of the latest release. The [releases page](https://github.com/verycareful/kern-desktop/releases)
 carries the deb and the AppImage for each one.
+
+## Community
+
+[Discussions](https://github.com/verycareful/kern-desktop/discussions) is the
+place to ask how to do something, float an idea or just talk about Kern. Bigger
+pieces of work are posted in
+[Development](https://github.com/verycareful/kern-desktop/discussions/categories/development)
+while they are in progress. Bugs go to
+[Issues](https://github.com/verycareful/kern-desktop/issues).
 
 ## License
 

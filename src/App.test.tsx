@@ -61,6 +61,9 @@ vi.mock("./ipc", async () => ({
   confirmClose: () => Promise.resolve(),
   // The tabs kept for the next launch.
   sessionPut: () => Promise.resolve(),
+  // A record newer than any release: What's new stays shut.
+  whatsNewGet: () => Promise.resolve({ previous: "999.0.0.0" }),
+  whatsNewSeen: () => Promise.resolve(),
   // No windows from last time to offer.
   sessionClosedGet: () => Promise.resolve(0),
   layoutGet: () => Promise.resolve({ left_width: 280, left_open: true, tree_root: null }),

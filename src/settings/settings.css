@@ -190,6 +190,11 @@ h2.kern-settings-heading {
   margin: 0;
 }
 
+/* Between a group's title and its card. */
+.kern-settings-at-once {
+  margin: 0 0 10px;
+}
+
 .kern-settings-choices {
   display: inline-flex;
   flex: none;
@@ -564,4 +569,37 @@ h2.kern-settings-heading {
 .kern-bind-say {
   flex: 1 0 100%;
   margin: 0;
+}
+
+/* Default apps (DefaultApps.tsx): the application choice, and the list of single types. */
+.kern-settings-app {
+  flex: none;
+  width: min(220px, 40vw);
+}
+
+.kern-settings-types {
+  max-height: 55vh;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.kern-settings-types li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.kern-settings-types span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.kern-settings-types small {
+  color: var(--kern-text-dim);
 }

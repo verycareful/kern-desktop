@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { useContext, useId, type ReactNode } from "react";
+import { AT_ONCE } from "./at-once";
 import { SettingsQuery } from "./settings-query";
 import { ROWS, rowMatches, type RowId } from "./settings-search";
 
 // The pieces every category of the Settings window is made of: a group of rows in a card, a row
 // (its label, a note under it and its control on the right), an on/off switch and a row of
 // choices. A row the search does not find is left out, and so is a group none of whose rows it
-// finds.
+// finds. What acts when it is used, instead of waiting for Save, is marked with AT_ONCE.
 
-export function Group(props: { rows: readonly RowId[]; children: ReactNode }) {
+export function Group(props: {
+  rows: readonly RowId[];
+  /** Every control of the group acts at once: said under the group's title. */
+  atOnce?: boolean;
+  children: ReactNode;
+}) {
   const query = useContext(SettingsQuery);
   const shown = props.rows.filter((r) => rowMatches(r, query));
   if (shown.length === 0) return null;
@@ -17,6 +23,7 @@ export function Group(props: { rows: readonly RowId[]; children: ReactNode }) {
   return (
     <section className="kern-settings-group" aria-label={title}>
       <h3 className="kern-settings-group-title">{title}</h3>
+      {props.atOnce && <p className="kern-settings-hint kern-settings-at-once">{AT_ONCE}</p>}
       <div className="kern-settings-card">{props.children}</div>
     </section>
   );

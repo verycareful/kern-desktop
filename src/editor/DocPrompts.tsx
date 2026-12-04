@@ -218,7 +218,7 @@ export function SaveAsDialog(props: {
   /** Brings the window that has the target open to the front; the dialog stays for another name. */
   const show = async (target: WirePath) => {
     try {
-      const out = await openPaths([target], "inside");
+      const out = await openPaths([target], "inside", "kern");
       const failed = out.find((o) => o.error);
       if (alive.current && failed?.error) setError(errorText(failed.error));
     } catch (e) {

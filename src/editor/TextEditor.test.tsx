@@ -594,7 +594,7 @@ test("save_as_into_a_file_open_in_another_window_says_where_and_offers_to_show_i
   expect(screen.queryByTestId("replace-prompt")).toBeNull();
   fireEvent.click(within(note).getByRole("button", { name: "Show it there" }));
   await waitFor(() =>
-    expect(ipc.openPaths).toHaveBeenCalledWith([p("/home/a/other.txt")], "inside")
+    expect(ipc.openPaths).toHaveBeenCalledWith([p("/home/a/other.txt")], "inside", "kern")
   );
 });
 
@@ -605,7 +605,7 @@ test("a_clean_tab_for_a_file_open_elsewhere_closes_and_brings_that_place_forward
   ipc.openPaths.mockResolvedValue([{ path: FILE, action: "focus", location: null, error: null }]);
   render(<Window />);
   await waitFor(() => expect(useTabs.getState().tabs).toHaveLength(0));
-  expect(ipc.openPaths).toHaveBeenCalledExactlyOnceWith([FILE], "inside", "default");
+  expect(ipc.openPaths).toHaveBeenCalledExactlyOnceWith([FILE], "inside", "kern");
   expect(useOps.getState().notice?.text).toMatch(
     /notes\.txt: this file is already open in a tab of the main window, so it is shown there/
   );

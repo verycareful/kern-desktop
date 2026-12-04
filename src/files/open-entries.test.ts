@@ -9,7 +9,7 @@ const ipc = vi.hoisted(() => ({ openPaths: vi.fn(), recentTouch: vi.fn() }));
 vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
 
 import { useOps } from "../ops/useOps";
-import { openEntries, openFiles } from "./open-entries";
+import { openEntries, openFiles, openInKern } from "./open-entries";
 
 const p = (v: string): WirePath => ({ k: "Utf8", v });
 const outcome = (over: Partial<OpenOutcome>): OpenOutcome => ({
@@ -103,4 +103,11 @@ test("a_Recent_entry_that_cannot_be_written_is_said_and_is_not_an_open_error", a
   expect(useOps.getState().notice?.text).toBe(
     "photo.png could not be added to Recent: Io: disk full"
   );
+});
+
+test("open_in_kern_asks_for_kern_and_records_what_is_open_at_once", async () => {
+  ipc.openPaths.mockResolvedValue([outcome({ path: p("/d/open.md"), action: "focus" })]);
+  expect(await openInKern([p("/d/open.md")])).toEqual([]);
+  expect(ipc.openPaths).toHaveBeenCalledExactlyOnceWith([p("/d/open.md")], "inside", "kern");
+  expect(ipc.recentTouch).toHaveBeenCalledTimes(1);
 });

@@ -1,38 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import {
-  defaultFmStatus,
   displayPath,
-  fm1Status,
-  makeDefaultFm,
   pinsClear,
   recentsClear,
-  toWireError,
-  type DefaultFm,
-  type Fm1Status,
   type FolderMenu,
   type LayoutKind,
   type NewTabDefault,
   type TimeFormat,
   type Settings,
   type ViewMode,
-  type WireError,
 } from "../ipc";
 import { parseLocation } from "../files/path-input";
-import { errorText } from "../ops/error-text";
 import { useUserDirs } from "../shell/user-dirs-store";
 import { useSettingsDraft } from "./settings-draft";
 import { ClearList } from "./ClearList";
+import { DefaultApps } from "./DefaultApps";
 import { PanelOrder } from "./PanelOrder";
 import { Choices, Group, Row, Toggle } from "./settings-ui";
 
-// Files: the main window's layout, what a new tab opens and which of the
-// two new tabs Ctrl+T opens, list or grid and hidden items in a new folder view, the Terminal program, and whether Kern is the default file manager (default_fm.rs:
-// the inode/directory default, and the org.freedesktop.FileManager1 name other programs ask to
-// show folders). Making Kern the default is an action on the system, not a setting: it happens
-// when its button is pressed, not at Save. Clearing the pins or the recents is an action too,
-// asked about first: the lists are empty in every window at once and nothing brings them back.
+// Files: the main window's layout, what a new tab opens and which of the two new tabs Ctrl+T
+// opens, list or grid and hidden items in a new folder view, the Terminal program, the default
+// applications (DefaultApps.tsx) and clearing the pins or the recents. Clearing is an action, not
+// a setting: it is asked about first, happens at once in every window and nothing brings the
+// lists back.
 
 const VIEWS: readonly { value: ViewMode; label: string }[] = [
   { value: "list", label: "List" },
@@ -197,9 +189,6 @@ function NewTabFolder(props: { settings: Settings }) {
   );
 }
 
-type Load<T> =
-  { state: "loading" } | { state: "ready"; value: T } | { state: "failed"; error: WireError };
-
 function Terminal(props: { settings: Settings }) {
   const id = useId();
   const edit = useSettingsDraft((s) => s.edit);
@@ -226,94 +215,6 @@ function Terminal(props: { settings: Settings }) {
   );
 }
 
-function DefaultFileManager() {
-  const [fm, setFm] = useState<Load<DefaultFm>>({ state: "loading" });
-  const [bus, setBus] = useState<Load<Fm1Status>>({ state: "loading" });
-  const [making, setMaking] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let live = true;
-    defaultFmStatus().then(
-      (value) => live && setFm({ state: "ready", value }),
-      (e: unknown) => live && setFm({ state: "failed", error: toWireError(e) })
-    );
-    fm1Status().then(
-      (value) => live && setBus({ state: "ready", value }),
-      (e: unknown) => live && setBus({ state: "failed", error: toWireError(e) })
-    );
-    return () => {
-      live = false;
-    };
-  }, []);
-
-  const make = async () => {
-    setMaking(true);
-    setError(null);
-    try {
-      setFm({ state: "ready", value: await makeDefaultFm() });
-    } catch (e) {
-      setError(`Kern could not be made the default file manager: ${errorText(toWireError(e))}`);
-    } finally {
-      setMaking(false);
-    }
-  };
-
-  let status: string;
-  if (fm.state === "loading") status = "Looking up the default file manager…";
-  else if (fm.state === "failed") {
-    status = `The default file manager could not be found out: ${errorText(fm.error)}`;
-  } else if (fm.value.is_default) status = "Kern is the default file manager.";
-  else if (fm.value.current) status = `The default file manager is ${fm.value.current}.`;
-  else status = "No default file manager is set.";
-
-  let busText: string;
-  if (bus.state === "loading") busText = "";
-  else if (bus.state === "failed") {
-    busText = `Whether Kern answers requests to show folders could not be found out: ${errorText(bus.error)}`;
-  } else if (bus.value.owned) {
-    busText = "Kern answers other programs' requests to show folders (FileManager1).";
-  } else {
-    const who = bus.value.owner ? `${bus.value.owner} answers them` : "nothing answers them";
-    const why = bus.value.reason ? ` (${bus.value.reason})` : "";
-    busText = `Kern does not answer other programs' requests to show folders; ${who}${why}.`;
-  }
-
-  return (
-    <Row
-      id="default_fm"
-      wide
-      note={
-        <span role="status" data-testid="default-fm-status">
-          {status}
-        </span>
-      }
-    >
-      <div className="kern-settings-inline">
-        <button
-          type="button"
-          className="kern-button"
-          disabled={making || fm.state !== "ready" || fm.value.is_default}
-          onClick={() => void make()}
-        >
-          Make Kern the default file manager
-        </button>
-        <span className="kern-settings-hint">Happens at once, not at Save.</span>
-      </div>
-      {busText && (
-        <p className="kern-settings-hint" data-testid="fm1-status">
-          {busText}
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="kern-modal-error">
-          {error}
-        </p>
-      )}
-    </Row>
-  );
-}
-
 export function FilesSection(props: { settings: Settings }) {
   const { settings } = props;
   const edit = useSettingsDraft((s) => s.edit);
@@ -333,11 +234,7 @@ export function FilesSection(props: { settings: Settings }) {
         </Row>
       </Group>
       <Group rows={["panel_order", "editor_panel_order"]}>
-        <Row
-          id="panel_order"
-          wide
-          note="The three columns of the file manager, left to right. Applies at once in every window."
-        >
+        <Row id="panel_order" wide note="The three columns of the file manager, left to right.">
           <PanelOrder
             label="File manager panel order"
             order={settings.panel_order}
@@ -428,10 +325,10 @@ export function FilesSection(props: { settings: Settings }) {
           />
         </Row>
       </Group>
-      <Group rows={["terminal", "default_fm"]}>
+      <Group rows={["terminal"]}>
         <Terminal settings={settings} />
-        <DefaultFileManager />
       </Group>
+      <DefaultApps />
       <Group rows={["clear_pins", "clear_recents"]}>
         <ClearList
           id="clear_pins"

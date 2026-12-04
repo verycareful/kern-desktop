@@ -48,6 +48,12 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+test("the_binds_say_a_change_does_not_wait_for_save", () => {
+  render(<KeysSection settings={SETTINGS} />);
+  const binds = screen.getByRole("region", { name: "Binds" });
+  expect(within(binds).getByText("Happens at once, not at Save.")).toBeInTheDocument();
+});
+
 test("every_action_is_listed_under_its_area_with_the_binds_it_has", () => {
   render(<KeysSection settings={SETTINGS} />);
   expect(screen.getByRole("heading", { name: "Tabs" })).toBeInTheDocument();

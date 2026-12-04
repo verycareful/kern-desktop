@@ -3,22 +3,25 @@
 
 pub mod cli;
 pub mod clipboard;
-pub mod default_fm;
+pub mod default_apps;
 pub mod dnd;
 pub mod drop_rule;
 pub mod error_log;
 pub mod filemanager1;
 pub mod guard;
+pub mod handled;
 pub mod identity;
 pub mod instance;
 pub mod open;
 pub mod pick;
 pub mod prelaunch;
+pub mod print_settings;
 pub mod remove;
 pub mod restart;
 pub mod session;
 pub mod store;
 pub mod store_cmds;
+pub mod whats_new;
 pub mod windows;
 pub mod zoom;
 
@@ -91,6 +94,8 @@ pub fn run() {
         .on_page_load(windows::on_page_load)
         .setup(move |app| {
             app.manage(store_cmds::StoreState::from_env());
+            // First, so nothing this run moves or writes changes whether Kern has run before.
+            whats_new::record_first_launch(app.handle());
             app.manage(windows::WindowState::default());
             session::manage(app.handle());
             if let Err(e) = windows::announce_releases(app.handle()) {
@@ -151,6 +156,8 @@ pub fn run() {
             store_cmds::binds_clear,
             store_cmds::prune,
             store_cmds::store_errors_take,
+            whats_new::whats_new_get,
+            whats_new::whats_new_seen,
             error_log::log_error,
             identity::file_identity,
             identity::link_target,
@@ -179,8 +186,12 @@ pub fn run() {
             windows::confirm_close,
             filemanager1::fm1_status,
             filemanager1::show_in_folder,
-            default_fm::default_fm_status,
-            default_fm::make_default_fm,
+            default_apps::default_apps_overview,
+            default_apps::default_apps_types,
+            default_apps::default_apps_replaced,
+            default_apps::default_apps_set_group,
+            default_apps::default_apps_set_type,
+            default_apps::default_apps_record,
             clipboard::clip_set,
             clipboard::clip_get,
             clipboard::clip_clear_if,

@@ -86,7 +86,12 @@ test("standard_keeps_the_most_used_on_top_and_folds_the_rest", () => {
 test("standard_folds_what_the_top_does_not_hold_of_open_and_edit", () => {
   const folded = folderMenu("standard").filter((s) => s.fold);
   expect(ids([folded[0]!])).toEqual(
-    expect.arrayContaining(["folder.openNewWindow", "folder.openAsEditor", "folder.terminal"])
+    expect.arrayContaining([
+      "folder.openInKern",
+      "folder.openNewWindow",
+      "folder.openAsEditor",
+      "folder.terminal",
+    ])
   );
   expect(ids([folded[1]!])).toEqual(
     expect.arrayContaining(["folder.copyPath", "folder.undo", "folder.redo", "folder.delete"])

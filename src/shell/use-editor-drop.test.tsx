@@ -158,7 +158,7 @@ test("a_text_file_dropped_on_the_documents_opens_as_a_tab_of_this_window", async
     expect(ipc.openPaths).toHaveBeenCalledExactlyOnceWith(
       [p("/x/a.txt"), p("/x/b.txt")],
       "inside",
-      "default"
+      "kern"
     )
   );
   expect(ipc.dropStartOp).not.toHaveBeenCalled();
@@ -170,7 +170,7 @@ test("what_the_editor_cannot_open_is_named_and_left_alone", async () => {
   pointerOver("docs");
   await drop({ paths: [p("/x/a.txt"), p("/x/paper.pdf")] });
   await waitFor(() =>
-    expect(ipc.openPaths).toHaveBeenCalledExactlyOnceWith([p("/x/a.txt")], "inside", "default")
+    expect(ipc.openPaths).toHaveBeenCalledExactlyOnceWith([p("/x/a.txt")], "inside", "kern")
   );
   expect(await screen.findByText(/paper\.pdf is not a text file/)).toBeInTheDocument();
   ipc.openPaths.mockClear();

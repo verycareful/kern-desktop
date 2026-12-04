@@ -101,6 +101,8 @@ const NOT_FOR_EDITORS: Record<string, string[]> = {
     "documents",
     "launchApp",
     "setDefaultApp",
+    // Only beside setDefaultApp, in Open with.
+    "defaultAppsRecord",
     "thumbCancel",
     "thumbRequest",
     "trashList",

@@ -1,0 +1,62 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (c) 2026 Sricharan Suresh (github.com/verycareful) */
+
+/* What's new (src/changelog/ReleasesDialog.tsx): wide enough for a release note to read in
+   long lines, with room between them. */
+.kern-releases-dialog {
+  width: min(960px, calc(100vw - 32px));
+  max-width: none;
+}
+
+.kern-releases {
+  max-height: 70vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  user-select: text;
+  line-height: 1.55;
+  /* Keeps the text off the focus outline and clear of the scroll bar. */
+  padding: 4px 16px 4px 8px;
+}
+
+.kern-releases h3 {
+  margin: 4px 0 12px;
+  font-size: 1.1em;
+}
+
+.kern-releases section + section {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--kern-border);
+}
+
+.kern-releases h4,
+.kern-releases h5 {
+  margin: 20px 0 6px;
+  font-size: 1em;
+}
+
+.kern-releases h4 {
+  color: var(--kern-text-dim);
+}
+
+.kern-releases p,
+.kern-releases ul {
+  margin: 6px 0;
+}
+
+.kern-releases ul {
+  padding-left: 22px;
+}
+
+.kern-releases li {
+  margin: 8px 0;
+}
+
+.kern-releases li > ul {
+  margin-top: 6px;
+}
+
+.kern-releases code {
+  font-family: var(--kern-font-mono);
+  font-size: 0.9em;
+}

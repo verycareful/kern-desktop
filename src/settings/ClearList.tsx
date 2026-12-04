@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { toWireError } from "../ipc";
 import { errorText } from "../ops/error-text";
 import { Modal } from "../ops/Modal";
+import { AT_ONCE } from "./at-once";
 import { Row } from "./settings-ui";
 
 // A row whose button empties a list kept for the right panel, after the question is answered
@@ -52,7 +53,7 @@ export function ClearList(props: {
           >
             {props.button}
           </button>
-          <span className="kern-settings-hint">Happens at once, not at Save.</span>
+          <span className="kern-settings-hint">{AT_ONCE}</span>
         </div>
         {result?.ok && (
           <p role="status" className="kern-settings-hint">

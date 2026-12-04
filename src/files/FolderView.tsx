@@ -25,6 +25,7 @@ import {
   toWireError,
   type DragAction,
   type DropPayload,
+  type Gesture,
   type WireError,
   type WirePath,
 } from "../ipc";
@@ -61,7 +62,8 @@ import { LocationBar } from "./LocationBar";
 import { useFileOps } from "./use-file-ops";
 import { useItemDrag } from "./use-item-drag";
 import { useKeepKeyboard } from "./use-keep-keyboard";
-import { OPEN_CONFIRM_ABOVE, openEntries } from "./open-entries";
+import { kernMayOpen } from "./kern-opens";
+import { OPEN_CONFIRM_ABOVE, openEntries, openInKern } from "./open-entries";
 import {
   click,
   ctrlClick,
@@ -207,7 +209,7 @@ function LoadedFolder({ tab }: { tab: FolderTab }) {
   // After a click on the header, the breadcrumb or a view button the keyboard
   // belongs to the list again, once there is a list to take it.
   const focusSoon = useRef(false);
-  const [asking, setAsking] = useState<{ list: typeof entries; newWindow: boolean } | null>(null);
+  const [asking, setAsking] = useState<{ list: typeof entries; gesture: Gesture } | null>(null);
   const cancelAsking = useCallback(() => {
     focusSoon.current = true;
     setAsking(null);
@@ -288,10 +290,12 @@ function LoadedFolder({ tab }: { tab: FolderTab }) {
   );
 
   const open = useCallback(
-    async (list: typeof entries, newWindow: boolean) => {
-      const errors = await openEntries(list, newWindow, tab.id).catch((e: unknown) => [
-        toWireError(e),
-      ]);
+    async (list: typeof entries, gesture: Gesture) => {
+      const opening =
+        gesture === "kern"
+          ? openInKern(list.map((e) => e.path))
+          : openEntries(list, gesture === "new_window", tab.id);
+      const errors = await opening.catch((e: unknown) => [toWireError(e)]);
       if (alive.current) setOpenErrors(errors);
       errors.forEach((e) => logError("open", errorText(e)));
     },
@@ -312,9 +316,9 @@ function LoadedFolder({ tab }: { tab: FolderTab }) {
     }
   }, [folder.watchError]);
   const openOrAsk = useCallback(
-    (list: typeof entries, newWindow: boolean) => {
-      if (list.length > OPEN_CONFIRM_ABOVE) setAsking({ list, newWindow });
-      else void open(list, newWindow);
+    (list: typeof entries, gesture: Gesture) => {
+      if (list.length > OPEN_CONFIRM_ABOVE) setAsking({ list, gesture });
+      else void open(list, gesture);
     },
     [open]
   );
@@ -427,7 +431,15 @@ function LoadedFolder({ tab }: { tab: FolderTab }) {
         dispatch((s, n) => move(s, step(to), extend, n));
         setRevealTick((t) => t + 1);
       },
-      open: (newWindow) => openOrAsk(toOpen(), newWindow),
+      open: (newWindow) => openOrAsk(toOpen(), newWindow ? "new_window" : "default"),
+      canOpenInKern: () => {
+        const list = toOpen();
+        // One file is asked about; for several, the open says which of them Kern does not take.
+        return (
+          list.length > 0 && !list.some(isFolder) && (list.length > 1 || list.every(kernMayOpen))
+        );
+      },
+      openInKern: () => openOrAsk(toOpen(), "kern"),
       refresh,
       editLocation: () => setEditing(true),
       canSearch: () => latest.current.phase === "ready",
@@ -512,7 +524,7 @@ function LoadedFolder({ tab }: { tab: FolderTab }) {
       else {
         dispatch((s) => click(s, i));
         const entry = latest.current.entries[i];
-        if (singleClick && e.detail <= 1 && entry) openOrAsk([entry], false);
+        if (singleClick && e.detail <= 1 && entry) openOrAsk([entry], "default");
       }
     },
     [dispatch, openOrAsk, singleClick]
@@ -530,7 +542,7 @@ function LoadedFolder({ tab }: { tab: FolderTab }) {
       const entry = latest.current.entries[i];
       if (!entry) return;
       dispatch((s) => click(s, i));
-      openOrAsk([entry], e.ctrlKey || e.metaKey);
+      openOrAsk([entry], e.ctrlKey || e.metaKey ? "new_window" : "default");
     },
     [dispatch, openOrAsk, singleClick]
   );
@@ -771,9 +783,9 @@ function LoadedFolder({ tab }: { tab: FolderTab }) {
           scope={files}
           active={isActive}
           onConfirm={() => {
-            const { list, newWindow } = asking;
+            const { list, gesture } = asking;
             setAsking(null);
-            void open(list, newWindow);
+            void open(list, gesture);
           }}
           onCancel={cancelAsking}
         />
@@ -814,7 +826,7 @@ function LoadedFolder({ tab }: { tab: FolderTab }) {
           onOpen={(entry, newWindow) => {
             // A folder opened from the results is shown here, which ends the search.
             if (isFolder(entry) && !newWindow) navigate(entry.path);
-            else openOrAsk([entry], newWindow);
+            else openOrAsk([entry], newWindow ? "new_window" : "default");
           }}
         />
       ) : (

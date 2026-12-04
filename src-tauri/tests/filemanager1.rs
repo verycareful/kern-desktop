@@ -16,7 +16,6 @@ use std::time::Duration;
 
 use common::{env, wp};
 use kern_lib::cli::ArgError;
-use kern_lib::default_fm::{self, DEFAULT_FM_DESKTOP_ID};
 use kern_lib::filemanager1::{
     group_by_parent, run, serve, uris_to_paths, Call, Request, INTERFACE, OBJECT_PATH,
 };
@@ -455,95 +454,4 @@ fn properties_are_not_shown_over_a_main_window_whose_folder_did_not_open() {
     assert_eq!(errors.len(), 1, "{errors:?}");
     // No main window was made for a dialog with nothing behind it, and none was told to show it.
     assert!(!e.exists("main"));
-}
-
-// ---- default file manager ----
-
-struct Home {
-    _tmp: tempfile::TempDir,
-    base: kernkraft_fs::BaseDirs,
-    data: PathBuf,
-    config: PathBuf,
-}
-
-fn home() -> Home {
-    let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().canonicalize().unwrap();
-    let (data, config) = (root.join("data"), root.join("config"));
-    fs::create_dir_all(data.join("applications")).unwrap();
-    fs::create_dir_all(&config).unwrap();
-    let env = {
-        let (root, data, config) = (root.clone(), data.clone(), config.clone());
-        move |k: &str| -> Option<OsString> {
-            match k {
-                "HOME" => Some(root.clone().into_os_string()),
-                "XDG_DATA_HOME" => Some(data.clone().into_os_string()),
-                "XDG_CONFIG_HOME" => Some(config.clone().into_os_string()),
-                "XDG_DATA_DIRS" => Some(root.join("none").into_os_string()),
-                "XDG_CONFIG_DIRS" => Some(root.join("none").into_os_string()),
-                _ => None,
-            }
-        }
-    };
-    let base = kernkraft_fs::base_dirs_from(&env).unwrap();
-    Home {
-        _tmp: tmp,
-        base,
-        data,
-        config,
-    }
-}
-
-fn install(h: &Home, id: &str) {
-    fs::write(
-        h.data.join("applications").join(id),
-        format!("[Desktop Entry]\nType=Application\nName={id}\nExec=true %F\nMimeType=inode/directory;\n"),
-    )
-    .unwrap();
-}
-
-fn set_list(h: &Home, id: &str) {
-    fs::write(
-        h.config.join("mimeapps.list"),
-        format!("[Default Applications]\ninode/directory={id}\n"),
-    )
-    .unwrap();
-}
-
-#[test]
-fn default_fm_status_tells_who_is_default() {
-    let h = home();
-    let s = default_fm::status_in(&h.base).unwrap();
-    assert!(!s.is_default);
-    assert_eq!(s.current, None);
-
-    install(&h, "other.desktop");
-    set_list(&h, "other.desktop");
-    let s = default_fm::status_in(&h.base).unwrap();
-    assert!(!s.is_default);
-    assert_eq!(s.current.as_deref(), Some("other.desktop"));
-
-    install(&h, DEFAULT_FM_DESKTOP_ID);
-    set_list(&h, DEFAULT_FM_DESKTOP_ID);
-    let s = default_fm::status_in(&h.base).unwrap();
-    assert!(s.is_default);
-    assert_eq!(s.current.as_deref(), Some(DEFAULT_FM_DESKTOP_ID));
-}
-
-#[test]
-fn make_default_sets_then_rereads_and_refuses_when_kern_is_not_installed() {
-    let h = home();
-    let set = |id: &str, mime: &str| {
-        assert_eq!(mime, "inode/directory");
-        set_list(&h, id);
-        Ok(())
-    };
-    // Kern's desktop entry is not installed: nothing is run.
-    let err = default_fm::make_default_in(&h.base, &set).unwrap_err();
-    assert_eq!(err.kind, "UnknownApp");
-    assert!(!h.config.join("mimeapps.list").exists());
-
-    install(&h, DEFAULT_FM_DESKTOP_ID);
-    let s = default_fm::make_default_in(&h.base, &set).unwrap();
-    assert!(s.is_default);
 }

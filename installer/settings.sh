@@ -2,17 +2,22 @@
 # Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 
 # The settings walk. Every key of settings.json has a question here but
-# default_layout (the main window offers one layout), panel_order and
-# editor_panel_order (arranged in Settings once the windows are on screen); a
-# Rust test compares this list with the settings Kern defines; nothing in the
-# scripts reads it.
+# default_layout (the main window offers one layout) and the three of the PDF
+# view (set where a PDF is on screen); a Rust test compares this list with the
+# settings Kern defines, and another with what `kern --print-settings` prints.
 # shellcheck disable=SC2034
-SETTING_KEYS="theme_mode accent follow scan_roots scan_documents scan_downloads terminal word_wrap editor_zoom view_mode show_hidden interface_size new_tab_folder new_tab_default single_click_left single_click_right single_click_centre single_click_editor time_format error_log"
+SETTING_KEYS="theme_mode interface_size follow accent panel_order editor_panel_order new_tab_folder new_tab_default view_mode show_hidden single_click_left single_click_right single_click_centre single_click_editor time_format folder_menu terminal scan_documents scan_downloads scan_roots word_wrap editor_zoom error_log"
 
 # The questions follow the Settings window: its sections, its order and its
 # labels. The answers become one JSON object, which `kern --apply-settings`
 # checks and writes; a path goes in Kern's wire form, {"k":"Utf8","v":...},
 # or {"k":"Bytes","v":<base64>} for a name that is not UTF-8.
+#
+# A walk is either fresh, starting on Kern's defaults and writing every
+# answer, or an update's, starting on the current settings and writing only
+# what was changed. The current settings are what `kern --print-settings`
+# prints: key=value lines, each value in exactly the form written here, so
+# answers are compared as text and no JSON is read.
 
 # Settings offers these interface sizes (store.rs INTERFACE_SIZES); 90 is the
 # default (DEFAULT_INTERFACE_SIZE).
@@ -99,119 +104,248 @@ zoom_factor() {
     fi
 }
 
-# click_answer INDEX: y for the "Single click" choice (index 1), n for "Double click".
-click_answer() {
-    if (($1 == 1)); then printf 'y'; else printf 'n'; fi
+# The current settings (SETTINGS_NOW, empty for a fresh walk) and the answers.
+declare -A SETTINGS_NOW=()
+declare -A SETTINGS_ANSWERS=()
+SETTINGS_UPDATE=0
+
+# settings_load FILE: the lines of `kern --print-settings`. The four follow.*
+# lines are also put together as the follow object the walk writes.
+settings_load() {
+    local line
+    SETTINGS_NOW=()
+    while IFS= read -r line || [[ -n $line ]]; do
+        [[ $line == *=* ]] && SETTINGS_NOW[${line%%=*}]=${line#*=}
+    done <"$1"
+    if [[ -v 'SETTINGS_NOW[follow.colours]' ]]; then
+        SETTINGS_NOW[follow]=$(follow_json "${SETTINGS_NOW[follow.colours]}" "${SETTINGS_NOW[follow.accent]}" \
+            "${SETTINGS_NOW[follow.fonts]}" "${SETTINGS_NOW[follow.radius]}")
+    fi
 }
 
-# settings_walk FILE: asks every setting and writes the JSON object to FILE.
-settings_walk() {
-    local out=$1 pick text folder p
-    local theme size accent f_colours f_accent f_fonts f_radius
-    local tab_folder tab_default view hidden click_left click_right click_centre click_editor time_format terminal docs downloads wrap zoom error_log
-    local -a sizes=() zooms=() roots=()
-    local roots_json="" root
+follow_json() {
+    printf '{"colours":%s,"accent":%s,"fonts":%s,"radius":%s}' "$1" "$2" "$3" "$4"
+}
 
-    ui_say ""
-    ui_say "Appearance"
-    ui_menu pick 0 "Theme" System Light Dark
-    case $pick in 0) theme=system ;; 1) theme=light ;; 2) theme=dark ;; esac
-    for p in "${SETTINGS_SIZES[@]}"; do sizes+=("$p %"); done
-    ui_menu pick "$SETTINGS_SIZE_DEFAULT" "Interface size" "${sizes[@]}"
-    size=${SETTINGS_SIZES[pick]}
-    ui_yesno f_colours y "Follow the system: colours?"
-    ui_yesno f_accent y "Follow the system: accent colour?"
-    accent=${SETTINGS_ACCENTS[0]}
-    if [[ $f_accent == n ]]; then
-        local -a names=()
-        for p in "${SETTINGS_ACCENTS[@]}"; do names+=("${p^}"); done
-        ui_menu pick 0 "Accent colour" "${names[@]}"
-        accent=${SETTINGS_ACCENTS[pick]}
+# asks KEY: whether the walk asks about KEY. An update leaves out a setting the
+# new Kern did not print, which it could not read.
+asks() {
+    ((SETTINGS_UPDATE == 0)) || [[ -v SETTINGS_NOW[$1] ]]
+}
+
+# now KEY DEFAULT: the current value of KEY, or DEFAULT.
+now() {
+    if [[ -v SETTINGS_NOW[$1] ]]; then printf '%s' "${SETTINGS_NOW[$1]}"; else printf '%s' "$2"; fi
+}
+
+# ask_choice KEY DEFAULT TITLE VALUE LABEL...: a menu that starts on the
+# current value. A current value that is none of the choices is offered as it
+# is, so that Enter keeps it.
+ask_choice() {
+    local key=$1 current index=-1 pick title=$3
+    asks "$key" || return 0
+    current=$(now "$key" "$2")
+    shift 3
+    local -a values=() labels=()
+    while (($#)); do
+        [[ $1 == "$current" ]] && index=${#values[@]}
+        values+=("$1")
+        labels+=("$2")
+        shift 2
+    done
+    if ((index < 0)); then
+        index=${#values[@]}
+        values+=("$current")
+        labels+=("Keep $(unlisted_label "$key" "$current")")
     fi
-    ui_yesno f_fonts y "Follow the system: fonts?"
-    ui_yesno f_radius y "Follow the system: corner radius?"
+    ui_menu pick "$index" "$title" "${labels[@]}"
+    SETTINGS_ANSWERS[$key]=${values[pick]}
+}
 
-    ui_say ""
-    ui_say "Files"
-    ui_menu pick 0 "New tab folder" Home "Another folder"
-    tab_folder=null
+# How a current value that is not a choice reads: an editor zoom of 1.1 is
+# "110 %".
+unlisted_label() {
+    local whole frac
+    if [[ $1 == editor_zoom && $2 =~ ^([0-9]+)(\.([0-9]{1,2}))?$ ]]; then
+        whole=${BASH_REMATCH[1]}
+        frac="${BASH_REMATCH[3]}00"
+        printf '%d %%' $((10#$whole * 100 + 10#${frac:0:2}))
+    else
+        printf '%s' "$2"
+    fi
+}
+
+# ask_bool KEY DEFAULT QUESTION: a yes or no question, as true or false.
+ask_bool() {
+    local start=y answer
+    asks "$1" || return 0
+    [[ $(now "$1" "$2") == true ]] || start=n
+    ui_yesno answer "$start" "$3"
+    SETTINGS_ANSWERS[$1]=$(json_bool "$answer")
+}
+
+# ask_click KEY DEFAULT TITLE: true is a single click.
+ask_click() {
+    ask_choice "$1" "$2" "$3" false "Double click" true "Single click"
+}
+
+ask_terminal() {
+    local current pick text
+    asks terminal || return 0
+    current=$(now terminal null)
+    if [[ $current != null ]]; then
+        ui_menu pick 0 "Terminal (now: $(now show.terminal ""))" Keep "Another program" "Let Kern pick one"
+        case $pick in
+        0) SETTINGS_ANSWERS[terminal]=$current; return 0 ;;
+        2) SETTINGS_ANSWERS[terminal]=null; return 0 ;;
+        esac
+    fi
+    ui_text text "" "Terminal (one program; Enter lets Kern pick one)"
+    if [[ -z $text ]]; then
+        SETTINGS_ANSWERS[terminal]=null
+    else
+        SETTINGS_ANSWERS[terminal]=$(json_str "$text")
+    fi
+}
+
+ask_new_tab_folder() {
+    local current pick folder
+    asks new_tab_folder || return 0
+    current=$(now new_tab_folder null)
+    if [[ $current != null ]]; then
+        ui_menu pick 0 "New tab folder (now: $(now show.new_tab_folder ""))" Keep Home "Another folder"
+        if ((pick == 0)); then
+            SETTINGS_ANSWERS[new_tab_folder]=$current
+            return 0
+        fi
+        pick=$((pick - 1))
+    else
+        ui_menu pick 0 "New tab folder" Home "Another folder"
+    fi
+    SETTINGS_ANSWERS[new_tab_folder]=null
     if ((pick == 1)); then
         ask_folder folder "Folder for new tabs (Enter for Home)"
-        [[ -n $folder ]] && tab_folder=$(json_path "$folder")
+        [[ -n $folder ]] && SETTINGS_ANSWERS[new_tab_folder]=$(json_path "$folder")
     fi
-    ui_menu pick 0 "Ctrl+T opens" "New tab folder" "Current folder"
-    if ((pick == 0)); then tab_default=folder; else tab_default=current; fi
-    ui_menu pick 0 "View of new folder views" List Grid
-    if ((pick == 0)); then view=list; else view=grid; fi
-    ui_yesno hidden n "Show hidden items?"
-    ui_menu pick 1 "Left panel opens with" "Double click" "Single click"
-    click_left=$pick
-    ui_menu pick 0 "Right panel opens with" "Double click" "Single click"
-    click_right=$pick
-    ui_menu pick 0 "File manager list and grid open with" "Double click" "Single click"
-    click_centre=$pick
-    ui_menu pick 0 "Editor window file tree opens with" "Double click" "Single click"
-    click_editor=$pick
-    ui_menu pick 0 "Time of day in dates" "System default" "12-hour" "24-hour"
-    case $pick in
-    1) time_format=12 ;;
-    2) time_format=24 ;;
-    *) time_format=system ;;
-    esac
-    ui_text text "" "Terminal (one program; Enter lets Kern pick one)"
-    if [[ -z $text ]]; then terminal=null; else terminal=$(json_str "$text"); fi
+    return 0
+}
 
-    ui_say ""
-    ui_say "Library"
-    ui_yesno docs y "Walk Documents?"
-    ui_yesno downloads y "Walk Downloads?"
+# The Library's folders: each current one is kept or removed, then more are
+# added.
+ask_scan_roots() {
+    local i=0 pick folder json root joined=""
+    local -a roots=()
+    asks scan_roots || return 0
+    while [[ -v SETTINGS_NOW[scan_roots.$i] ]]; do
+        ui_menu pick 0 "Library folder $(now "show.scan_roots.$i" "")" Keep Remove
+        ((pick == 0)) && roots+=("${SETTINGS_NOW[scan_roots.$i]}")
+        i=$((i + 1))
+    done
     while true; do
         ask_folder folder "Add a folder for the Library to walk (Enter when done)"
         [[ -z $folder ]] && break
+        json=$(json_path "$folder")
         for root in "${roots[@]}"; do
-            [[ $root == "$folder" ]] && continue 2
+            [[ $root == "$json" ]] && continue 2
         done
-        roots+=("$folder")
+        roots+=("$json")
     done
     for root in "${roots[@]}"; do
-        [[ -n $roots_json ]] && roots_json+=","
-        roots_json+=$(json_path "$root")
+        [[ -n $joined ]] && joined+=","
+        joined+=$root
     done
+    SETTINGS_ANSWERS[scan_roots]="[$joined]"
+}
+
+# settings_walk FILE [CURRENT]: asks the settings and writes the JSON object to
+# FILE. With CURRENT (the lines of `kern --print-settings`) it is an update's
+# walk.
+settings_walk() {
+    local out=$1 p key first=1
+    local -a sizes=() zooms=() accents=()
+
+    SETTINGS_NOW=()
+    SETTINGS_ANSWERS=()
+    SETTINGS_UPDATE=0
+    if [[ -n ${2:-} ]]; then
+        SETTINGS_UPDATE=1
+        settings_load "$2"
+    fi
+
+    ui_say ""
+    ui_say "Appearance"
+    ask_choice theme_mode '"system"' Theme '"system"' System '"light"' Light '"dark"' Dark
+    for p in "${SETTINGS_SIZES[@]}"; do sizes+=("$p" "$p %"); done
+    ask_choice interface_size "${SETTINGS_SIZES[SETTINGS_SIZE_DEFAULT]}" "Interface size" "${sizes[@]}"
+    if asks follow; then
+        ask_bool follow.colours true "Follow the system: colours?"
+        ask_bool follow.accent true "Follow the system: accent colour?"
+    fi
+    for p in "${SETTINGS_ACCENTS[@]}"; do accents+=("\"$p\"" "${p^}"); done
+    if asks follow && [[ ${SETTINGS_ANSWERS[follow.accent]} == false ]]; then
+        ask_choice accent "\"${SETTINGS_ACCENTS[0]}\"" "Accent colour" "${accents[@]}"
+    elif ((SETTINGS_UPDATE == 0)); then
+        SETTINGS_ANSWERS[accent]="\"${SETTINGS_ACCENTS[0]}\""
+    fi
+    if asks follow; then
+        ask_bool follow.fonts true "Follow the system: fonts?"
+        ask_bool follow.radius true "Follow the system: corner radius?"
+        SETTINGS_ANSWERS[follow]=$(follow_json "${SETTINGS_ANSWERS[follow.colours]}" "${SETTINGS_ANSWERS[follow.accent]}" \
+            "${SETTINGS_ANSWERS[follow.fonts]}" "${SETTINGS_ANSWERS[follow.radius]}")
+    fi
+
+    ui_say ""
+    ui_say "Files"
+    ask_choice panel_order '["places","folder","pinned"]' "File manager panel order" \
+        '["places","folder","pinned"]' "Places, Files, Pinned and Recent" \
+        '["places","pinned","folder"]' "Places, Pinned and Recent, Files" \
+        '["folder","places","pinned"]' "Files, Places, Pinned and Recent" \
+        '["folder","pinned","places"]' "Files, Pinned and Recent, Places" \
+        '["pinned","places","folder"]' "Pinned and Recent, Places, Files" \
+        '["pinned","folder","places"]' "Pinned and Recent, Files, Places"
+    ask_choice editor_panel_order '["places","pinned"]' "Editor window panel order" \
+        '["places","pinned"]' "Places and folders, Editor, Pinned and Recent" \
+        '["pinned","places"]' "Pinned and Recent, Editor, Places and folders"
+    ask_new_tab_folder
+    ask_choice new_tab_default '"folder"' "Ctrl+T opens" '"folder"' "New tab folder" '"current"' "Current folder"
+    ask_choice view_mode '"list"' "View of new folder views" '"list"' List '"grid"' Grid
+    ask_bool show_hidden false "Show hidden items?"
+    ask_click single_click_left true "Left panel opens with"
+    ask_click single_click_right false "Right panel opens with"
+    ask_click single_click_centre false "File manager list and grid open with"
+    ask_click single_click_editor false "Editor window file tree opens with"
+    ask_choice time_format '"system"' "Time of day in dates" '"system"' "System default" '"12"' "12-hour" '"24"' "24-hour"
+    ask_choice folder_menu '"standard"' "Right-click menu of the file manager" \
+        '"standard"' Standard '"collapsed"' Collapsed '"expanded"' Expanded
+    ask_terminal
+
+    ui_say ""
+    ui_say "Library"
+    ask_bool scan_documents true "Walk Documents?"
+    ask_bool scan_downloads true "Walk Downloads?"
+    ask_scan_roots
 
     ui_say ""
     ui_say "Editor"
-    ui_yesno wrap n "Wrap long lines?"
-    for ((p = SETTINGS_ZOOM_MIN; p <= SETTINGS_ZOOM_MAX; p += SETTINGS_ZOOM_STEP)); do zooms+=("$p %"); done
-    ui_menu pick $(((SETTINGS_ZOOM_DEFAULT - SETTINGS_ZOOM_MIN) / SETTINGS_ZOOM_STEP)) "Text size" "${zooms[@]}"
-    zoom=$(zoom_factor $((SETTINGS_ZOOM_MIN + pick * SETTINGS_ZOOM_STEP)))
+    ask_bool word_wrap false "Wrap long lines?"
+    for ((p = SETTINGS_ZOOM_MIN; p <= SETTINGS_ZOOM_MAX; p += SETTINGS_ZOOM_STEP)); do
+        zooms+=("$(zoom_factor "$p")" "$p %")
+    done
+    ask_choice editor_zoom "$(zoom_factor "$SETTINGS_ZOOM_DEFAULT")" "Text size" "${zooms[@]}"
 
     ui_say ""
     ui_say "About"
-    ui_yesno error_log y "Write an error log?"
+    ask_bool error_log true "Write an error log?"
 
     {
         printf '{'
-        printf '"theme_mode":"%s",' "$theme"
-        printf '"interface_size":%d,' "$size"
-        printf '"follow":{"colours":%s,"accent":%s,"fonts":%s,"radius":%s},' \
-            "$(json_bool "$f_colours")" "$(json_bool "$f_accent")" "$(json_bool "$f_fonts")" "$(json_bool "$f_radius")"
-        printf '"accent":"%s",' "$accent"
-        printf '"new_tab_folder":%s,' "$tab_folder"
-        printf '"new_tab_default":"%s",' "$tab_default"
-        printf '"view_mode":"%s",' "$view"
-        printf '"show_hidden":%s,' "$(json_bool "$hidden")"
-        printf '"single_click_left":%s,' "$(json_bool "$(click_answer "$click_left")")"
-        printf '"single_click_right":%s,' "$(json_bool "$(click_answer "$click_right")")"
-        printf '"single_click_centre":%s,' "$(json_bool "$(click_answer "$click_centre")")"
-        printf '"single_click_editor":%s,' "$(json_bool "$(click_answer "$click_editor")")"
-        printf '"time_format":"%s",' "$time_format"
-        printf '"terminal":%s,' "$terminal"
-        printf '"scan_documents":%s,' "$(json_bool "$docs")"
-        printf '"scan_downloads":%s,' "$(json_bool "$downloads")"
-        printf '"scan_roots":[%s],' "$roots_json"
-        printf '"word_wrap":%s,' "$(json_bool "$wrap")"
-        printf '"error_log":%s,' "$(json_bool "$error_log")"
-        printf '"editor_zoom":%s' "$zoom"
+        for key in $SETTING_KEYS; do
+            [[ -v SETTINGS_ANSWERS[$key] ]] || continue
+            ((SETTINGS_UPDATE)) && [[ ${SETTINGS_ANSWERS[$key]} == "${SETTINGS_NOW[$key]-}" ]] && continue
+            ((first)) || printf ','
+            first=0
+            printf '"%s":%s' "$key" "${SETTINGS_ANSWERS[$key]}"
+        done
         printf '}\n'
     } >"$out"
 }

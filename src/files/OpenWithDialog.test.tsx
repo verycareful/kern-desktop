@@ -10,6 +10,7 @@ const ipc = vi.hoisted(() => ({
   allApps: vi.fn(),
   launchApp: vi.fn(),
   setDefaultApp: vi.fn(),
+  defaultAppsRecord: vi.fn(),
   settingsGet: vi.fn(),
   recentTouch: vi.fn(),
 }));
@@ -36,6 +37,7 @@ beforeEach(() => {
   });
   ipc.launchApp.mockResolvedValue(undefined);
   ipc.setDefaultApp.mockResolvedValue(undefined);
+  ipc.defaultAppsRecord.mockResolvedValue(undefined);
   ipc.settingsGet.mockResolvedValue({ terminal: null } as Settings);
   ipc.recentTouch.mockResolvedValue({ entries: [] });
 });
@@ -57,12 +59,32 @@ test("open_with_sets_default", async () => {
   );
 });
 
+// Kern checks the change first, whatever application takes the type: a list that cannot be
+// read would be written over unseen.
+test("a_change_kern_refuses_is_not_made_and_says_why", async () => {
+  ipc.defaultAppsRecord.mockRejectedValue({
+    kind: "UnreadableDefaults",
+    message: "/home/a/.config/mimeapps.list:3: malformed mimeapps.list line",
+    path: null,
+    details: null,
+  });
+  render(<OpenWithDialog entry={file} onClose={onClose} />);
+  fireEvent.click(await screen.findByLabelText("Text Editor"));
+  fireEvent.click(screen.getByLabelText("Always use it for text/markdown"));
+  fireEvent.click(screen.getByRole("button", { name: "Open" }));
+  expect(await screen.findByText(/mimeapps\.list:3: malformed/)).toBeInTheDocument();
+  expect(ipc.defaultAppsRecord).toHaveBeenCalledExactlyOnceWith("text/markdown", "gedit.desktop");
+  expect(ipc.setDefaultApp).not.toHaveBeenCalled();
+  expect(ipc.launchApp).not.toHaveBeenCalled();
+});
+
 test("without_always_the_default_is_left_alone", async () => {
   render(<OpenWithDialog entry={file} onClose={onClose} />);
   fireEvent.click(await screen.findByLabelText("Text Editor"));
   fireEvent.click(screen.getByRole("button", { name: "Open" }));
   await waitFor(() => expect(ipc.launchApp).toHaveBeenCalled());
   expect(ipc.setDefaultApp).not.toHaveBeenCalled();
+  expect(ipc.defaultAppsRecord).not.toHaveBeenCalled();
 });
 
 test("a_file_opened_with_an_application_goes_into_Recent", async () => {

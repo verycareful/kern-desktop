@@ -76,6 +76,21 @@ test("merge_joins_the_pdfs_in_the_order_listed_into_the_file_chosen", async () =
   expect(job).toBeGreaterThan(0);
 });
 
+// Kern's own output opens in Kern, whatever application is chosen for PDFs.
+test("open_it_opens_the_merged_file_in_kern_and_closes_the_dialog", async () => {
+  ipc.pdfMerge.mockResolvedValue(OUT);
+  ipc.openPaths.mockResolvedValue([{ path: OUT, error: null }]);
+  const onClose = vi.fn();
+  render(<MergeDialog doc={doc()} onClose={onClose} />);
+  await addFiles(A);
+  await chooseTarget();
+  fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+  await screen.findByTestId("pdf-job-done");
+  fireEvent.click(screen.getByRole("button", { name: "Open it" }));
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(ipc.openPaths).toHaveBeenCalledWith([OUT], "inside", "kern");
+});
+
 test("a_pdf_can_be_moved_down_and_taken_out", async () => {
   render(<MergeDialog doc={doc()} onClose={vi.fn()} />);
   await addFiles(A, B);

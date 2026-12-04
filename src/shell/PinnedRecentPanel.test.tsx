@@ -289,6 +289,49 @@ test("an_editor_pin_offers_its_folder_tab_and_a_folder_pin_the_editor", async ()
   expect(within(second).getByRole("menuitem", { name: /^Open as editor$/ })).toBeEnabled();
 });
 
+test("a_file_pin_offers_open_in_kern_and_a_folder_pin_does_not", async () => {
+  ipc.openPaths.mockResolvedValue([
+    { path: p("/home/t/a.txt"), action: "doc_tab", location: null, error: null },
+  ]);
+  await shown(["/home/t/a.txt", "/home/t/Docs"]);
+  const pinned = screen.getByTestId("pinned");
+  const labels = (menu: HTMLElement) =>
+    within(within(menu).getAllByRole("group")[0]!)
+      .getAllByRole("menuitem")
+      .map((m) => m.textContent?.trim());
+
+  fireEvent.keyDown((await within(pinned).findByText("Docs")).closest("button")!, {
+    key: "ContextMenu",
+  });
+  expect(labels(await screen.findByRole("menu"))).not.toContain("Open in Kern");
+  fireEvent.keyDown(window, { key: "Escape" });
+
+  fireEvent.keyDown(within(pinned).getByText("a.txt").closest("button")!, { key: "ContextMenu" });
+  const menu = await screen.findByRole("menu");
+  expect(labels(menu)).toEqual(["Open", "Open in Kern", "Open file location", "Open as editor"]);
+  fireEvent.click(within(menu).getByRole("menuitem", { name: /^Open in Kern$/ }));
+  await waitFor(() =>
+    expect(ipc.openPaths).toHaveBeenCalledExactlyOnceWith([p("/home/t/a.txt")], "inside", "kern")
+  );
+});
+
+// Open in an editor window is always Kern, so a second entry would do the same.
+test("an_editor_window_leaves_open_in_kern_out_of_the_entry_menu", async () => {
+  const w = window as { __TAURI_INTERNALS__?: unknown };
+  const kept = w.__TAURI_INTERNALS__;
+  w.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: "editor-1" } } };
+  try {
+    await shown(["/home/t/a.txt"]);
+    const pinned = screen.getByTestId("pinned");
+    fireEvent.keyDown(within(pinned).getByText("a.txt").closest("button")!, { key: "ContextMenu" });
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).queryByRole("menuitem", { name: /^Open in Kern$/ })).toBeNull();
+    expect(within(menu).getByRole("menuitem", { name: /^Open$/ })).toBeEnabled();
+  } finally {
+    w.__TAURI_INTERNALS__ = kept;
+  }
+});
+
 test("vanished_pin_pruned_on_focus", async () => {
   await shown(["/home/t/a.txt", "/home/t/gone.txt"]);
   expect(ipc.prune).toHaveBeenCalledTimes(1);

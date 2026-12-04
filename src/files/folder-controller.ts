@@ -21,6 +21,10 @@ export interface FolderController {
   canOpen(): boolean;
   /** Opens the selected items, or the outlined item when nothing is selected; `newWindow` is the Ctrl gesture (open in a window of its own). */
   open(newWindow: boolean): void;
+  /** True when what `open` would open is files that Kern may open: no folder among them. */
+  canOpenInKern(): boolean;
+  /** `open`'s files in Kern, whatever application is chosen for their types. */
+  openInKern(): void;
   refresh(): void;
   editLocation(): void;
   /** True when the folder is listed, so there is a tree to search. */

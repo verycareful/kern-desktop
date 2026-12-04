@@ -73,8 +73,12 @@ fn env(label: &str) -> Env {
             kern_lib::clipboard::clip_clear_if,
             kern_lib::dnd::drag_out,
             kern_lib::filemanager1::fm1_status,
-            kern_lib::default_fm::default_fm_status,
-            kern_lib::default_fm::make_default_fm,
+            kern_lib::default_apps::default_apps_overview,
+            kern_lib::default_apps::default_apps_types,
+            kern_lib::default_apps::default_apps_replaced,
+            kern_lib::default_apps::default_apps_set_group,
+            kern_lib::default_apps::default_apps_set_type,
+            kern_lib::default_apps::default_apps_record,
             kern_lib::dnd::dnd_target,
             kern_lib::dnd::drop_start_op,
             kern_lib::remove::remove_start_op,
@@ -291,8 +295,8 @@ fn granted(name: &str, windows: &str) -> (Vec<String>, Vec<String>) {
 
 /// Every command of Kern's own that only the main window (or a document window) needs, each
 /// refused to an editor window by its capability: moving a document Home, answering for a
-/// document window, drags out of the file manager, the default file manager, the stored layout.
-const NOT_FOR_EDITORS: [&str; 10] = [
+/// document window, drags out of the file manager, the default applications, the stored layout.
+const NOT_FOR_EDITORS: [&str; 14] = [
     "binds_set",
     "binds_clear",
     "detached",
@@ -300,8 +304,12 @@ const NOT_FOR_EDITORS: [&str; 10] = [
     "move_doc_to_main",
     "drag_out",
     "fm1_status",
-    "default_fm_status",
-    "make_default_fm",
+    "default_apps_overview",
+    "default_apps_types",
+    "default_apps_replaced",
+    "default_apps_set_group",
+    "default_apps_set_type",
+    "default_apps_record",
     "layout_set",
 ];
 
@@ -639,7 +647,7 @@ fn every_window_that_holds_documents_may_report_a_rename_and_a_stranger_may_not(
 /// (drags out, the clipboard of files, drops, the default file manager), moving a tab to a window
 /// or taking a document in, and the files of other places. It does write the settings, for a PDF's
 /// panels and page layout.
-const NOT_FOR_DOCUMENT_WINDOWS: [&str; 21] = [
+const NOT_FOR_DOCUMENT_WINDOWS: [&str; 25] = [
     "binds_set",
     "binds_clear",
     "layout_get",
@@ -659,8 +667,12 @@ const NOT_FOR_DOCUMENT_WINDOWS: [&str; 21] = [
     "clip_get",
     "clip_set",
     "fm1_status",
-    "default_fm_status",
-    "make_default_fm",
+    "default_apps_overview",
+    "default_apps_types",
+    "default_apps_replaced",
+    "default_apps_set_group",
+    "default_apps_set_type",
+    "default_apps_record",
 ];
 
 /// The kernkraft commands a document window's page does not send: every file operation, the

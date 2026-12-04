@@ -172,11 +172,29 @@ export const ROWS = {
     label: "Terminal",
     words: "console shell command",
   },
-  default_fm: {
+  default_folders: {
     category: "files",
-    group: "Programs",
-    label: "Default file manager",
-    words: "inode directory filemanager1 folders open",
+    group: "Default apps",
+    label: "Folders",
+    words: "default application file manager inode directory filemanager1 open",
+  },
+  default_pdf: {
+    category: "files",
+    group: "Default apps",
+    label: "PDF documents",
+    words: "default application viewer reader open with",
+  },
+  default_text: {
+    category: "files",
+    group: "Default apps",
+    label: "Text and code files",
+    words: "default application editor plain text source open with",
+  },
+  default_types: {
+    category: "files",
+    group: "Default apps",
+    label: "Single file types",
+    words: "default application mime type association open with markdown html csv",
   },
   clear_pins: {
     category: "files",
@@ -254,6 +272,12 @@ export const ROWS = {
     group: "Kern",
     label: "Nothing leaves this computer",
     words: "privacy network offline internet telemetry analytics accounts sync",
+  },
+  whats_new: {
+    category: "about",
+    group: "Kern",
+    label: "What's new",
+    words: "changelog release notes changes version history updates",
   },
   licence: {
     category: "about",

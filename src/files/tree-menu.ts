@@ -34,7 +34,15 @@ export function treeMenu(entry: WireEntry | null): MenuSection[] {
   }
   if (!isFolder(entry)) {
     return [
-      { actions: pick(["tree.open", ...folderTab, "tree.terminal"]) },
+      {
+        actions: pick([
+          "tree.open",
+          // Open in an editor window is always Kern.
+          ...(isMainWindow() ? ["tree.openInKern"] : []),
+          ...folderTab,
+          "tree.terminal",
+        ]),
+      },
       { actions: pick(EDIT) },
       { actions: pick(REMOVE) },
     ];
@@ -60,9 +68,11 @@ export function treeSortMenu(): MenuSection[] {
 
 /** Every action any form of the tree's menus lists. */
 export function everyTreeAction(): Action[] {
-  const all = [...CREATE, ...EDIT, ...REMOVE, "tree.paste", "tree.terminal", "tree.open"];
+  const all = [...CREATE, ...EDIT, ...REMOVE, "tree.paste", "tree.terminal"];
   return pick([
     ...all,
+    "tree.open",
+    "tree.openInKern",
     "tree.openInFileManager",
     "tree.openAsEditor",
     "tree.pinAsEditor",

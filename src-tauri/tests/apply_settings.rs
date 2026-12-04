@@ -164,9 +164,6 @@ fn installer_walk_covers_every_setting() {
     };
     let not_asked = [
         "default_layout",
-        "panel_order",
-        "editor_panel_order",
-        "folder_menu",
         "pdf_layout",
         "pdf_grid_across",
         "pdf_panels",
@@ -186,7 +183,7 @@ fn installer_walk_output_is_accepted() {
     let e = env();
     let folder = e.root.join("my \"odd\" \\ dir");
     fs::create_dir(&folder).unwrap();
-    let defaults = r#"{"theme_mode":"system","interface_size":90,"follow":{"colours":true,"accent":true,"fonts":true,"radius":true},"accent":"slate","new_tab_folder":null,"new_tab_default":"folder","view_mode":"list","show_hidden":false,"terminal":null,"scan_documents":true,"scan_downloads":true,"scan_roots":[],"word_wrap":false,"error_log":true,"time_format":"system","single_click_left":true,"single_click_right":false,"single_click_centre":false,"single_click_editor":false,"editor_zoom":1}"#;
+    let defaults = r#"{"theme_mode":"system","interface_size":90,"follow":{"colours":true,"accent":true,"fonts":true,"radius":true},"accent":"slate","new_tab_folder":null,"new_tab_default":"folder","view_mode":"list","show_hidden":false,"terminal":null,"scan_documents":true,"scan_downloads":true,"scan_roots":[],"word_wrap":false,"error_log":true,"time_format":"system","single_click_left":true,"single_click_right":false,"single_click_centre":false,"single_click_editor":false,"editor_zoom":1,"panel_order":["places","folder","pinned"],"editor_panel_order":["places","pinned"],"folder_menu":"standard"}"#;
     apply_settings(&e.store(), &e.patch(defaults)).unwrap();
     let chosen = json!({
         "theme_mode": "dark", "interface_size": 125,
@@ -197,7 +194,9 @@ fn installer_walk_output_is_accepted() {
         "terminal": "foot", "scan_documents": false, "scan_downloads": false,
         "scan_roots": [{"k": "Bytes", "v": "L3RtcC/m"}],
         "word_wrap": true, "error_log": false, "time_format": "24", "single_click_left": false, "single_click_right": true,
-        "single_click_centre": true, "single_click_editor": true, "editor_zoom": 1.25
+        "single_click_centre": true, "single_click_editor": true, "editor_zoom": 1.25,
+        "panel_order": ["pinned", "folder", "places"], "editor_panel_order": ["pinned", "places"],
+        "folder_menu": "collapsed"
     });
     apply_settings(&e.store(), &e.patch(&chosen.to_string())).unwrap();
     let v = read(&e.settings_file());

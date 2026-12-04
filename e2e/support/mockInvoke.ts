@@ -42,7 +42,13 @@ export type InvokeCall = { cmd: string; args: Record<string, unknown> };
  */
 export async function installTauriMocks(page: Page, handlers: MockResponses = {}): Promise<void> {
   // Every window reads its stored layout and binds once; a test that cares overrides them.
-  const literals: Record<string, unknown> = { layout_get: NO_LAYOUT, binds_get: { binds: {} } };
+  const literals: Record<string, unknown> = {
+    layout_get: NO_LAYOUT,
+    binds_get: { binds: {} },
+    // A record newer than any release: What's new stays shut.
+    whats_new_get: { previous: "999.0.0.0" },
+    whats_new_seen: null,
+  };
   const fns: Record<string, string> = {};
   for (const [name, value] of Object.entries(handlers)) {
     if (typeof value === "function") fns[name] = `(${value.toString()})`;

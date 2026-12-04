@@ -47,3 +47,15 @@ test("every_tree_action_is_in_some_form_of_the_menu", () => {
   expect(everyTreeAction().every((a) => a.when === "tree")).toBe(true);
   expect(new Set(everyTreeAction().map((a) => a.id)).size).toBe(everyTreeAction().length);
 });
+
+test("open_in_kern_is_offered_on_a_file_alone_after_open_and_not_in_an_editor_window", () => {
+  win.main = true;
+  const of = (e: Parameters<typeof treeMenu>[0]) =>
+    treeMenu(e).flatMap((s) => s.actions.map((a) => a.id));
+  expect(of(entry("a.txt", {}, "/home/a")).slice(0, 2)).toEqual(["tree.open", "tree.openInKern"]);
+  expect(of(folder)).not.toContain("tree.openInKern");
+  expect(of(null)).not.toContain("tree.openInKern");
+  // Open in an editor window is always Kern, so a second entry would do the same.
+  win.main = false;
+  expect(of(entry("a.txt", {}, "/home/a"))).not.toContain("tree.openInKern");
+});

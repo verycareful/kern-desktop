@@ -53,7 +53,8 @@ import { isEditorLayout, useLayout } from "../store/layout";
 import { treeMenuFolder, useTreeMenu } from "../files/tree-menu-store";
 import { useHitMenu } from "../files/hit-menu-store";
 import { terminalFolder } from "../files/tree-hover";
-import { openFiles, openFolderTab, showFileInFolder } from "../files/open-entries";
+import { kernMayOpen } from "../files/kern-opens";
+import { openFiles, openFolderTab, openInKern, showFileInFolder } from "../files/open-entries";
 import { isFolder } from "../files/file-type";
 import { useUserDirs } from "../shell/user-dirs-store";
 import { withModifiers } from "./binds";
@@ -426,6 +427,15 @@ const folderActions: Action[] = [
     enabled: (c) => controllerOf(c)?.canOpen() ?? false,
     run: (c) => controllerOf(c)?.open(false),
   },
+  {
+    id: "folder.openInKern",
+    label: "Open in Kern",
+    area: "Open",
+    keys: [],
+    when: "folder",
+    enabled: (c) => controllerOf(c)?.canOpenInKern() ?? false,
+    run: (c) => controllerOf(c)?.openInKern(),
+  },
   // F4 is Dolphin's key for the terminal.
   {
     id: "folder.terminal",
@@ -762,6 +772,23 @@ const treeActions: Action[] = [
       const e = treeEntry();
       if (!e) return;
       void openFiles([e.path], false).then((errors) => showOpenErrors(e.name, errors));
+    },
+  },
+  {
+    id: "tree.openInKern",
+    label: "Open in Kern",
+    area: "Open",
+    keys: [],
+    scope: "tree",
+    when: "tree",
+    enabled: () => {
+      const e = treeEntry();
+      return e !== null && !isFolder(e) && kernMayOpen(e);
+    },
+    run: () => {
+      const e = treeEntry();
+      if (!e) return;
+      void openInKern([e.path]).then((errors) => showOpenErrors(e.name, errors));
     },
   },
   // In a folder tab of the main window: the folder it was opened on, the folder of the file it
@@ -1234,6 +1261,21 @@ const pinnedActions: Action[] = [
     },
   },
   {
+    id: "entry.openInKern",
+    label: "Open in Kern",
+    area: "Pinned",
+    keys: [],
+    when: "entry",
+    enabled: () => {
+      const e = currentEntry();
+      return e !== null && kernMayOpen({ path: e.path, modified_ms: null });
+    },
+    run: () => {
+      const e = currentEntry();
+      if (e) void usePinnedRecent.getState().openInKern(e.path);
+    },
+  },
+  {
     id: "entry.pin",
     label: "Pin",
     area: "Pinned",
@@ -1441,6 +1483,22 @@ const hitActions: Action[] = [
     run: () => {
       const t = hitTarget();
       if (t && !isFolder(t.entry)) t.open(t.entry, true);
+    },
+  },
+  {
+    id: "hit.openInKern",
+    label: "Open in Kern",
+    area: "Open",
+    keys: [],
+    when: "hit",
+    enabled: () => {
+      const t = hitTarget();
+      return t !== null && !isFolder(t.entry) && kernMayOpen(t.entry);
+    },
+    run: () => {
+      const t = hitTarget();
+      if (!t) return;
+      void openInKern([t.entry.path]).then((errors) => showOpenErrors(t.entry.name, errors));
     },
   },
   // A folder goes to a folder tab of the main window, which is where a new-window open sends one.

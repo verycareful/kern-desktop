@@ -21,7 +21,8 @@ import {
   type WireError,
   type WirePath,
 } from "../ipc";
-import { openFiles } from "../files/open-entries";
+import { useKernOpens } from "../files/kern-opens";
+import { openFiles, openInKern } from "../files/open-entries";
 import { logError } from "../ops/error-log";
 import { errorText } from "../ops/error-text";
 import { baseName, namesText } from "../ops/labels";
@@ -108,6 +109,8 @@ export interface PinnedRecentState {
   shift(path: WirePath, by: -1 | 1): Promise<void>;
   /** A folder shows in the current folder tab; a file goes to the open command. */
   open(path: WirePath): Promise<void>;
+  /** Opens a pinned or recent file in Kern, whatever application is chosen for its type. */
+  openInKern(path: WirePath): Promise<void>;
   /** Opens an entry of a list: an editor folder (recent or pinned) as an editor window, anything else as `open`. */
   openEntry(list: EntryList, path: WirePath): Promise<void>;
   setCurrent(current: { list: EntryList; path: WirePath } | null): void;
@@ -206,6 +209,19 @@ export const usePinnedRecent = create<PinnedRecentState>()((set, get) => {
         }
       );
     }
+  };
+
+  /** Says what could not be opened of an entry, and prunes it if its target is gone. */
+  const opened = async (path: WirePath, errors: readonly WireError[]) => {
+    if (errors.length === 0) return;
+    for (const e of errors) {
+      const text = `${baseName(path)} could not be opened: ${errorText(e)}`;
+      logError("open", text);
+      get().notify(text);
+    }
+    // A prune that began before the failure may have found the target still there, so this
+    // one starts after it.
+    await get().prune(true);
   };
 
   /** Notices for the reports of pins.json and recents.json not shown yet, and for a failed take. */
@@ -394,22 +410,18 @@ export const usePinnedRecent = create<PinnedRecentState>()((set, get) => {
         showFolder(path);
         return;
       }
-      const errors = await openFiles([path], false);
-      if (errors.length === 0) return;
-      for (const e of errors) {
-        const text = `${baseName(path)} could not be opened: ${errorText(e)}`;
-        logError("open", text);
-        get().notify(text);
-      }
-      // An entry whose open failed is pruned, if its target is gone. A prune that
-      // began before the failure may have found it still there, so this one starts after it.
-      await get().prune(true);
+      await opened(path, await openFiles([path], false));
+    },
+    async openInKern(path) {
+      await opened(path, await openInKern([path]));
     },
     async openEntry(list, path) {
       if (opensAsEditor(get(), list, path)) await openAsEditor(path);
       else await get().open(path);
     },
     setCurrent(current) {
+      // An entry keeps no time of change, so each menu on it asks again whether Kern opens it.
+      if (current) useKernOpens.getState().forget(current.path);
       set({ current });
     },
     notify(text) {

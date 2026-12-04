@@ -69,6 +69,9 @@ from which folder` can, because it says what the change is for.
 Kern never opens a network connection, so a request that needs one is out of scope.
 For a question, or an idea you are not ready to turn into a request, use
 [Discussions](https://github.com/verycareful/kern-desktop/discussions).
+Bigger pieces of work in progress are posted in its
+[Development](https://github.com/verycareful/kern-desktop/discussions/categories/development)
+category.
 
 ## Labels
 

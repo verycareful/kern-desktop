@@ -53,10 +53,31 @@ pub enum Plan {
     Open(ParsedArgs),
     /// Merge the JSON object in this file into the settings, then exit.
     ApplySettings(PathBuf),
+    /// Record this version label as the one that last ran, when none is recorded, then
+    /// exit.
+    RecordPreviousVersion(String),
+    /// Print the current settings for the installer's walk, then exit.
+    PrintSettings,
+    /// Make Kern the default for every type it takes, then exit.
+    MakeDefault,
+    /// Give back the defaults Kern took the place of, then exit.
+    RestoreDefaults,
 }
 
 /// The option that applies a settings patch from a file.
 pub const APPLY_SETTINGS: &str = "--apply-settings";
+
+/// The option an update uses to say which version it replaced.
+pub const RECORD_PREVIOUS_VERSION: &str = "--record-previous-version";
+
+/// The option an update reads the current settings with.
+pub const PRINT_SETTINGS: &str = "--print-settings";
+
+/// The option that makes Kern the default for every type it takes.
+pub const MAKE_DEFAULT: &str = "--make-default";
+
+/// The option the uninstaller gives the earlier defaults back with.
+pub const RESTORE_DEFAULTS: &str = "--restore-defaults";
 
 /// Decides what a command line asks for. Every argument but the first `--`
 /// gives a path or an error, so a command line that gives neither had no
@@ -68,6 +89,27 @@ pub fn plan(argv: &[OsString], cwd: &Path) -> Plan {
     {
         return apply_settings_plan(argv, cwd);
     }
+    if argv
+        .first()
+        .is_some_and(|a| a.as_bytes() == RECORD_PREVIOUS_VERSION.as_bytes())
+    {
+        return record_previous_version_plan(argv);
+    }
+    for (option, planned) in [
+        (PRINT_SETTINGS, Plan::PrintSettings),
+        (MAKE_DEFAULT, Plan::MakeDefault),
+        (RESTORE_DEFAULTS, Plan::RestoreDefaults),
+    ] {
+        if argv
+            .first()
+            .is_some_and(|a| a.as_bytes() == option.as_bytes())
+        {
+            return match argv {
+                [_] => planned,
+                _ => refused(&argv[0], &format!("{option} takes no argument")),
+            };
+        }
+    }
     let parsed = parse_args_report(argv, cwd);
     if parsed.paths.is_empty() && parsed.errors.is_empty() {
         Plan::Home
@@ -76,30 +118,41 @@ pub fn plan(argv: &[OsString], cwd: &Path) -> Plan {
     }
 }
 
+/// `--record-previous-version` takes exactly one version label.
+fn record_previous_version_plan(argv: &[OsString]) -> Plan {
+    match argv {
+        [_, label] => match label.to_str() {
+            Some(label) => Plan::RecordPreviousVersion(label.to_owned()),
+            None => refused(label, "not a version label"),
+        },
+        [first] => refused(first, "--record-previous-version needs a version label"),
+        _ => refused(
+            &argv[0],
+            "--record-previous-version takes exactly one version label",
+        ),
+    }
+}
+
+/// A launch that only reports `reason` about `arg`.
+fn refused(arg: &OsString, reason: &str) -> Plan {
+    Plan::Open(ParsedArgs {
+        paths: Vec::new(),
+        errors: vec![ArgError {
+            arg: arg.clone(),
+            reason: reason.to_owned(),
+        }],
+    })
+}
+
 /// `--apply-settings` takes exactly one file, a path like any argument.
 fn apply_settings_plan(argv: &[OsString], cwd: &Path) -> Plan {
-    let refuse = |reason: &str| {
-        Plan::Open(ParsedArgs {
-            paths: Vec::new(),
-            errors: vec![ArgError {
-                arg: argv[0].clone(),
-                reason: reason.to_owned(),
-            }],
-        })
-    };
     match argv {
         [_, file] => match one(file, cwd) {
             Ok(p) => Plan::ApplySettings(p),
-            Err(reason) => Plan::Open(ParsedArgs {
-                paths: Vec::new(),
-                errors: vec![ArgError {
-                    arg: file.clone(),
-                    reason,
-                }],
-            }),
+            Err(reason) => refused(file, &reason),
         },
-        [_] => refuse("--apply-settings needs the settings file"),
-        _ => refuse("--apply-settings takes exactly one file"),
+        [first] => refused(first, "--apply-settings needs the settings file"),
+        _ => refused(&argv[0], "--apply-settings takes exactly one file"),
     }
 }
 

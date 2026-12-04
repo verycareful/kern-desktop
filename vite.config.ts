@@ -3,6 +3,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
+import { convertChangelog } from "./src/changelog/convert";
 
 // The @fontsource stylesheets list a woff fallback after each woff2 source.
 // WebKitGTK supports woff2, so the fallback is removed before Vite resolves
@@ -36,12 +37,27 @@ export function woff2Only(): Plugin {
   };
 }
 
+// `CHANGELOG.md?releases` is the changelog as data for What's new (src/changelog), converted
+// here so the application holds no Markdown parser. A construct the converter does not
+// know fails the build.
+export function changelogReleases(): Plugin {
+  return {
+    name: "kern-changelog-releases",
+    enforce: "pre",
+    transform(code, id) {
+      if (!id.endsWith("CHANGELOG.md?releases")) return null;
+      const releases = JSON.stringify(convertChangelog(code));
+      return { code: `export default ${releases};`, map: null, moduleType: "js" };
+    },
+  };
+}
+
 // Tauri expects a fixed port and a dev server that leaves src-tauri alone. The
 // dev server also leaves a top-level local/ folder alone: nothing in it is part
 // of the page, and a file written there while the app runs would otherwise
 // reload the window.
 export default defineConfig({
-  plugins: [react(), woff2Only()],
+  plugins: [react(), woff2Only(), changelogReleases()],
   clearScreen: false,
   // The CSP's font-src is 'self', which excludes data: URIs, so no font file
   // may be inlined into the CSS however small it is.

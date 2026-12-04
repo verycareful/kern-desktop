@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Float an idea before it is a feature request. Half-formed is fine.
+        Kern never opens a network connection, so ideas that need one (sync, update checks, cloud storage, telemetry) are out of scope.
+        Security problems go through [SECURITY.md](https://github.com/verycareful/kern-desktop/blob/main/SECURITY.md), not here.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you were trying to do, and where Kern stopped you or got in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: Optional. How you picture it working.

@@ -22,6 +22,7 @@ function pick(ids: readonly string[]): Action[] {
 const EVERY = [
   "hit.open",
   "hit.openNewWindow",
+  "hit.openInKern",
   "hit.openWith",
   "hit.openInFileManager",
   "hit.openAsEditor",
@@ -34,7 +35,8 @@ const EVERY = [
 
 /**
  * The menu for the hit it is opened on; only what applies to it is listed. A file has Open in new
- * window and Open with, a folder Open in file manager and Open as editor. Open in file manager and
+ * window and, outside an editor window, Open in Kern and Open with: an editor window opens what
+ * Kern can in Kern. A folder has Open in file manager and Open as editor. Open in file manager and
  * Open file location are left out of the main window in the editor layout, which holds no folder
  * tabs to show a folder in, and Properties is left out of an editor window, which has no
  * Properties dialog.
@@ -44,7 +46,7 @@ export function hitMenu(entry: WireEntry): MenuSection[] {
   const folderTabs = !(main && isEditorLayout());
   const opens = isFolder(entry)
     ? [...(folderTabs ? ["hit.openInFileManager"] : []), "hit.openAsEditor"]
-    : ["hit.openNewWindow", "hit.openWith"];
+    : ["hit.openNewWindow", ...(main ? ["hit.openInKern", "hit.openWith"] : [])];
   const pins = usePinnedRecent.getState().pins ?? [];
   const pinned = pins.some((p) => pathKey(p) === pathKey(entry.path));
   return [

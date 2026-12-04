@@ -16,5 +16,5 @@
   },
   // vitest.config.ts is left out: vitest 3 bundles vite 7, whose plugin types
   // do not match the vite 8 types @vitejs/plugin-react is built against.
-  "include": ["vite.config.ts", "playwright.config.ts"]
+  "include": ["vite.config.ts", "playwright.config.ts", "src/changelog/convert.ts"]
 }

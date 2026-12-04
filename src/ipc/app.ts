@@ -5,8 +5,8 @@ import type { WirePath } from "./wire-path";
 import type { Density, Follow, KernAccent, OpId, ThemeMode } from "./kernkraft";
 
 // One typed function per command of Kern's own backend (src-tauri/src:
-// store_cmds.rs, windows.rs, session.rs, filemanager1.rs, default_fm.rs,
-// clipboard.rs, dnd.rs), and one type per wire type it uses. These commands are not in a
+// store_cmds.rs, windows.rs, session.rs, filemanager1.rs, default_apps.rs,
+// clipboard.rs, dnd.rs, whats_new.rs), and one type per wire type it uses. These commands are not in a
 // plugin, so they are invoked by their bare names.
 
 // ---- settings, pins and recents (store.rs, store_cmds.rs) ----
@@ -236,7 +236,7 @@ export const linkTarget = (path: WirePath) => invoke<WirePath>("link_target", { 
 // ---- windows and opening (windows.rs, open.rs) ----
 
 export type Origin = "inside" | "outside";
-export type Gesture = "default" | "new_window";
+export type Gesture = "default" | "new_window" | "kern";
 
 /** Where a document is open: a tab of a window (the main window or an editor window), or a window of its own. */
 export type Location =
@@ -421,17 +421,69 @@ export interface Fm1Status {
   reason: string | null;
 }
 
-export interface DefaultFm {
-  is_default: boolean;
-  /** The desktop file ID of the current default, if there is one. */
-  current: string | null;
-}
-
 export const fm1Status = () => invoke<Fm1Status>("fm1_status");
 /** Shows each path selected in a folder tab of the main window; resolves to the problems met. */
 export const showInFolder = (paths: WirePath[]) => invoke<WireError[]>("show_in_folder", { paths });
-export const defaultFmStatus = () => invoke<DefaultFm>("default_fm_status");
-export const makeDefaultFm = () => invoke<DefaultFm>("make_default_fm");
+// ---- default applications (default_apps.rs) ----
+
+export type DefaultAppsGroup = "folders" | "pdf" | "text";
+export interface DefaultApp {
+  /** The desktop file ID. */
+  id: string;
+  name: string;
+}
+export interface DefaultAppsSlot {
+  current: DefaultApp | null;
+  /** Some type of the group opens in another application than `current`. */
+  mixed: boolean;
+  choices: DefaultApp[];
+}
+/** An association file that could not be read, so what is shown leaves it out. */
+export interface UnreadableList {
+  /** The file, the line where there is one, and what is wrong. */
+  why: string;
+  /** One of the person's own: no default is changed while it cannot be read. */
+  own: boolean;
+}
+export type DefaultAppsOverview = Record<DefaultAppsGroup, DefaultAppsSlot> & {
+  unreadable: UnreadableList[];
+};
+export interface DefaultAppsTypes {
+  unreadable: UnreadableList[];
+  apps: DefaultApp[];
+  rows: {
+    mime: string;
+    current: string | null;
+    handled: boolean;
+    choices: string[];
+  }[];
+}
+export interface DefaultAppsChanged {
+  /** The types for which another default still stands. */
+  not_taken: string[];
+}
+
+export const defaultAppsOverview = () => invoke<DefaultAppsOverview>("default_apps_overview");
+export const defaultAppsTypes = () => invoke<DefaultAppsTypes>("default_apps_types");
+export const defaultAppsReplaced = (group: DefaultAppsGroup, id: string) =>
+  invoke<number>("default_apps_replaced", { group, id });
+export const defaultAppsSetGroup = (group: DefaultAppsGroup, id: string) =>
+  invoke<DefaultAppsChanged>("default_apps_set_group", { group, id });
+export const defaultAppsSetType = (mime: string, id: string) =>
+  invoke<DefaultAppsChanged>("default_apps_set_type", { mime, id });
+/** Before Kern is made the default of `mime` another way, so it can be given back. */
+export const defaultAppsRecord = (mime: string, id: string) =>
+  invoke<void>("default_apps_record", { mime, id });
+
+// ---- what's new (whats_new.rs) ----
+
+/** The newest version whose changes were shown; null for a user from before it was kept. */
+export interface WhatsNew {
+  previous: string | null;
+}
+
+export const whatsNewGet = () => invoke<WhatsNew>("whats_new_get");
+export const whatsNewSeen = (version: string) => invoke<void>("whats_new_seen", { version });
 
 // ---- clipboard and drag-and-drop (clipboard.rs, dnd.rs) ----
 

@@ -350,7 +350,13 @@ test("entry_actions_follow_the_entry_the_menu_was_opened_on", () => {
       .flatMap((s) => s.actions)
       .filter((a) => isEnabled(a, ctx))
       .map((a) => a.id);
-  const always = ["entry.open", "entry.location", "entry.copyPath", "entry.properties"];
+  const always = [
+    "entry.open",
+    "entry.openInKern",
+    "entry.location",
+    "entry.copyPath",
+    "entry.properties",
+  ];
   usePinnedRecent.setState({ pins: [p("/a"), p("/b")], current: null });
   try {
     expect(enabled()).toEqual([]);

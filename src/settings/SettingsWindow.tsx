@@ -31,7 +31,8 @@ import "./settings.css";
 
 // The Settings window: a sidebar of categories with a search box, the category's rows beside it,
 // and a bar at the foot with Save. A change made here is only shown until Save stores it
-// (settings-draft.ts); Revert drops it, Ctrl+S saves (anywhere in the window). Closing with changes not saved asks Save,
+// (settings-draft.ts), except in the controls marked as happening at once (binds, default
+// applications, clearing a list); Revert drops it, Ctrl+S saves (anywhere in the window). Closing with changes not saved asks Save,
 // Close without saving or Cancel. A saved change that applies only at start offers Restart Kern,
 // which closes every window through its own question and starts Kern again (restart.rs).
 //
@@ -95,14 +96,10 @@ function UnsavedPrompt(props: { saving: boolean; answer(choice: CloseChoice): vo
   );
 }
 
-/** What the bar says while nothing waits to be saved, by where the window is. */
-const IDLE_TEXT = "Changes apply when you press Save.";
-const KEYS_IDLE_TEXT =
-  "Binds are saved as you change them. Other changes apply when you press Save.";
+/** What the bar says while nothing waits to be saved. The marks are AT_ONCE (at-once.ts). */
+const IDLE_TEXT = "Changes apply when you press Save, except where marked.";
 
-// `keys` is true while Keys and mouse is on show alone: its binds are stored the moment they are
-// changed, not by Save, so the bar does not tell the person to press Save for them.
-function SaveBar(props: { keys: boolean }) {
+function SaveBar() {
   const dirty = useSettingsDraft(isDirty);
   const saving = useSettingsDraft((s) => s.saving);
   const problem = useSettingsDraft((s) => s.problem);
@@ -120,7 +117,7 @@ function SaveBar(props: { keys: boolean }) {
   if (saving) status = "Saving…";
   else if (dirty) status = "Changes not saved yet.";
   else if (restartNeeded) status = "Saved. Kern applies some of it when it starts again.";
-  else status = props.keys ? KEYS_IDLE_TEXT : IDLE_TEXT;
+  else status = IDLE_TEXT;
   return (
     <footer className="kern-settings-bar" aria-label="Save the settings">
       <p role="status" className="kern-settings-bar-status" data-testid="settings-status">
@@ -391,7 +388,7 @@ export function SettingsWindow() {
               ))}
           </SettingsQuery.Provider>
         </main>
-        <SaveBar keys={found === null && category === "keys"} />
+        <SaveBar />
       </div>
       {noticesShown({ notice, earlier }).length > 0 && (
         <ul className="kern-settings-notices" aria-label="Messages">

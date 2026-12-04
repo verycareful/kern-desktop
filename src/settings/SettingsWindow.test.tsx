@@ -76,10 +76,18 @@ function answer(cmd: string, args: Record<string, unknown>): unknown {
       return { css: ":root{}", tokens: { scheme: "light" }, fallbacks: [], problems: [] };
     case "user_dirs":
       return { home: { k: "Utf8", v: "/home/a" }, dirs: [] };
-    case "default_fm_status":
-      return { is_default: false, current: "dolphin.desktop" };
-    case "make_default_fm":
-      return { is_default: true, current: "io.github.verycareful.kern.desktop" };
+    case "default_apps_overview": {
+      const files = { id: "files.desktop", name: "Files" };
+      const kern = { id: "io.github.verycareful.kern.desktop", name: "Kern" };
+      const slot = { current: files, mixed: false, choices: [files, kern] };
+      return { folders: slot, pdf: slot, text: slot, unreadable: [] };
+    }
+    case "default_apps_set_group":
+      return { not_taken: [] };
+    case "default_apps_replaced":
+      return 0;
+    case "default_apps_types":
+      return { apps: [], rows: [], unreadable: [] };
     case "fm1_status":
       return { owned: true, owner: null, reason: null };
     case "pins_clear":
@@ -174,13 +182,19 @@ test("every_command_the_settings_window_sends_is_granted_to_it", async () => {
   // Appearance, saved: the settings and the theme.
   fireEvent.click(pressed("Theme", "Dark"));
   await save();
-  // Files: the default file manager is made at once.
+  // Files: a default application is set at once, and the single types are listed.
   nav("Files");
-  // Enabled once the current default has been looked up.
-  const make = await screen.findByRole("button", { name: "Make Kern the default file manager" });
-  await waitFor(() => expect(make).toBeEnabled());
-  fireEvent.click(make);
-  await waitFor(() => expect(sent("make_default_fm")).toHaveLength(1));
+  const folders = await screen.findByRole("combobox", { name: "Folders" });
+  await waitFor(() => expect(folders).toBeEnabled());
+  fireEvent.change(folders, { target: { value: "io.github.verycareful.kern.desktop" } });
+  await waitFor(() => expect(sent("default_apps_set_group")).toHaveLength(1));
+  const text = screen.getByRole("combobox", { name: "Text and code files" });
+  await waitFor(() => expect(text).toBeEnabled());
+  fireEvent.change(text, { target: { value: "io.github.verycareful.kern.desktop" } });
+  await waitFor(() => expect(sent("default_apps_set_group")).toHaveLength(2));
+  fireEvent.click(screen.getByRole("button", { name: "Single file types" }));
+  const types = await screen.findByRole("dialog", { name: "Single file types" });
+  fireEvent.click(within(types).getByRole("button", { name: "Close" }));
   // The pins and the recents are cleared at once, after the question.
   for (const [button, cmd] of [
     ["Clear pins", "pins_clear"],
@@ -234,7 +248,10 @@ test("every_command_the_settings_window_sends_is_granted_to_it", async () => {
     `${KERNKRAFT}theme_set_prefs`,
     `${KERNKRAFT}user_dirs`,
     `${KERNKRAFT}open_url`,
-    "make_default_fm",
+    "default_apps_overview",
+    "default_apps_set_group",
+    "default_apps_replaced",
+    "default_apps_types",
     "pins_clear",
     "recents_clear",
     "binds_get",
@@ -270,9 +287,7 @@ test("a_change_shows_at_once_and_is_stored_only_by_save_with_just_what_changed",
   expect(sent(`${KERNKRAFT}theme_set_prefs`).map((s) => s.args)).toEqual([
     { follow: SETTINGS.follow, user: { mode: "dark", accent: "slate", density: "cozy" } },
   ]);
-  expect(screen.getByTestId("settings-status")).toHaveTextContent(
-    "Changes apply when you press Save."
-  );
+  expect(screen.getByTestId("settings-status")).toHaveTextContent(IDLE);
   expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 });
 
@@ -405,35 +420,32 @@ test("the_key_stops_saving_when_the_window_is_gone", async () => {
   expect(sent("settings_set")).toHaveLength(0);
 });
 
-test("the_bar_says_the_binds_are_saved_as_they_change_in_keys_and_mouse_and_press_save_elsewhere", async () => {
+const IDLE = "Changes apply when you press Save, except where marked.";
+const AT_ONCE = "Happens at once, not at Save.";
+
+test("the_bar_says_the_same_in_every_category_and_in_a_search", async () => {
   await mount();
   const bar = () => screen.getByTestId("settings-status");
-  expect(bar()).toHaveTextContent("Changes apply when you press Save.");
-  nav("Keys and mouse");
-  expect(bar()).toHaveTextContent("Binds are saved as you change them.");
-  expect(bar()).toHaveTextContent("Other changes apply when you press Save.");
-  expect(bar()).not.toHaveTextContent(/^Changes apply when you press Save\.$/);
-  // What is waiting to be saved is said as ever, whichever category is on show.
-  nav("Appearance");
-  fireEvent.click(pressed("Theme", "Dark"));
-  nav("Keys and mouse");
-  expect(bar()).toHaveTextContent("Changes not saved yet.");
-  await save();
-  expect(bar()).toHaveTextContent("Binds are saved as you change them.");
-  nav("Files");
-  expect(bar()).toHaveTextContent("Changes apply when you press Save.");
+  expect(bar().textContent).toBe(IDLE);
+  for (const category of ["Files", "Keys and mouse", "About"]) {
+    nav(category);
+    expect(bar().textContent).toBe(IDLE);
+  }
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), {
+    target: { value: "shortcut" },
+  });
+  await screen.findByRole("region", { name: "Binds" });
+  expect(bar().textContent).toBe(IDLE);
+  // The binds and Reset all binds, both found.
+  expect(screen.getAllByText(AT_ONCE)).toHaveLength(2);
 });
 
-test("the_bar_keeps_its_usual_text_while_a_search_shows_rows_from_several_categories", async () => {
+test("the_panel_order_note_does_not_claim_to_apply_before_save", async () => {
   await mount();
-  nav("Keys and mouse");
-  fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), {
-    target: { value: "theme" },
-  });
-  await screen.findByRole("group", { name: "Theme" });
-  expect(screen.getByTestId("settings-status")).toHaveTextContent(
-    "Changes apply when you press Save."
-  );
+  nav("Files");
+  expect(
+    screen.getByText("The three columns of the file manager, left to right.")
+  ).toBeInTheDocument();
 });
 
 test("closing_with_changes_not_saved_asks_and_cancel_keeps_the_window", async () => {
@@ -716,6 +728,17 @@ test("about_shows_the_licence_in_a_dialog_and_each_link_opens_its_address", asyn
   );
   fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
   expect(screen.queryByTestId("licence-dialog")).not.toBeInTheDocument();
+});
+
+test("about_s_what_s_new_row_shows_every_release", async () => {
+  await mount();
+  nav("About");
+  fireEvent.click(screen.getByRole("button", { name: "What's new" }));
+  const dialog = await screen.findByRole("dialog", { name: "What's new in Kern" });
+  expect(within(dialog).getByRole("heading", { name: /^0\.1\.0\.0 / })).toBeInTheDocument();
+  expect(within(dialog).getByRole("heading", { name: /^0\.2\.1\.2 / })).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
 test("the_error_log_switch_is_on_by_default_says_where_the_file_is_and_is_saved_at_save", async () => {

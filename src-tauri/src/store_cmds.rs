@@ -83,7 +83,7 @@ impl StoreState {
 
 /// Runs `f` on the blocking pool, as file access must not hold a Tauri
 /// worker.
-async fn blocking<T, F>(f: F) -> Result<T, WireError>
+pub(crate) async fn blocking<T, F>(f: F) -> Result<T, WireError>
 where
     T: Send + 'static,
     F: FnOnce() -> Result<T, WireError> + Send + 'static,

@@ -101,7 +101,7 @@ export function RangeDialog(props: {
     const first = written[0];
     if (!first) return;
     try {
-      const out = await openPaths([first], "inside");
+      const out = await openPaths([first], "inside", "kern");
       const failed = out.find((o) => o.error);
       if (failed?.error) setProblem(errorText(failed.error));
       else onClose();

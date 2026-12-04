@@ -2179,7 +2179,7 @@ dependencies = [
 
 [[package]]
 name = "kern"
-version = "0.2.1+2"
+version = "0.2.2+0"
 dependencies = [
  "gtk",
  "kernkraft-bus",
@@ -2202,8 +2202,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-bus"
-version = "0.2.5+0"
-source = "git+https://github.com/verycareful/kernkraft?tag=0.2.5.0#2fbe3325f44371687f03bacba1223b72b78b8bf4"
+version = "0.2.6+1"
+source = "git+https://github.com/verycareful/kernkraft?tag=0.2.6.1#fa1339100cbae53bf0948662756588647ea949dc"
 dependencies = [
  "thiserror 2.0.21",
  "zbus",
@@ -2211,8 +2211,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-font"
-version = "0.2.5+0"
-source = "git+https://github.com/verycareful/kernkraft?tag=0.2.5.0#2fbe3325f44371687f03bacba1223b72b78b8bf4"
+version = "0.2.6+1"
+source = "git+https://github.com/verycareful/kernkraft?tag=0.2.6.1#fa1339100cbae53bf0948662756588647ea949dc"
 dependencies = [
  "kernkraft-fs",
  "read-fonts 0.41.0",
@@ -2223,8 +2223,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-fs"
-version = "0.2.5+0"
-source = "git+https://github.com/verycareful/kernkraft?tag=0.2.5.0#2fbe3325f44371687f03bacba1223b72b78b8bf4"
+version = "0.2.6+1"
+source = "git+https://github.com/verycareful/kernkraft?tag=0.2.6.1#fa1339100cbae53bf0948662756588647ea949dc"
 dependencies = [
  "jiff",
  "percent-encoding",
@@ -2235,8 +2235,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-pdf"
-version = "0.2.5+0"
-source = "git+https://github.com/verycareful/kernkraft?tag=0.2.5.0#2fbe3325f44371687f03bacba1223b72b78b8bf4"
+version = "0.2.6+1"
+source = "git+https://github.com/verycareful/kernkraft?tag=0.2.6.1#fa1339100cbae53bf0948662756588647ea949dc"
 dependencies = [
  "aes",
  "cbc",
@@ -2261,8 +2261,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-pdf-engine"
-version = "0.2.5+0"
-source = "git+https://github.com/verycareful/kernkraft?tag=0.2.5.0#2fbe3325f44371687f03bacba1223b72b78b8bf4"
+version = "0.2.6+1"
+source = "git+https://github.com/verycareful/kernkraft?tag=0.2.6.1#fa1339100cbae53bf0948662756588647ea949dc"
 dependencies = [
  "getrandom 0.3.4",
  "kernkraft-font",
@@ -2274,8 +2274,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-tauri"
-version = "0.2.5+0"
-source = "git+https://github.com/verycareful/kernkraft?tag=0.2.5.0#2fbe3325f44371687f03bacba1223b72b78b8bf4"
+version = "0.2.6+1"
+source = "git+https://github.com/verycareful/kernkraft?tag=0.2.6.1#fa1339100cbae53bf0948662756588647ea949dc"
 dependencies = [
  "base64 0.22.1",
  "inotify",
@@ -2298,8 +2298,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-text"
-version = "0.2.5+0"
-source = "git+https://github.com/verycareful/kernkraft?tag=0.2.5.0#2fbe3325f44371687f03bacba1223b72b78b8bf4"
+version = "0.2.6+1"
+source = "git+https://github.com/verycareful/kernkraft?tag=0.2.6.1#fa1339100cbae53bf0948662756588647ea949dc"
 dependencies = [
  "kernkraft-fs",
  "rustix",
@@ -2308,8 +2308,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-theme"
-version = "0.2.5+0"
-source = "git+https://github.com/verycareful/kernkraft?tag=0.2.5.0#2fbe3325f44371687f03bacba1223b72b78b8bf4"
+version = "0.2.6+1"
+source = "git+https://github.com/verycareful/kernkraft?tag=0.2.6.1#fa1339100cbae53bf0948662756588647ea949dc"
 dependencies = [
  "inotify",
  "kernkraft-bus",
@@ -2322,8 +2322,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-thumb"
-version = "0.2.5+0"
-source = "git+https://github.com/verycareful/kernkraft?tag=0.2.5.0#2fbe3325f44371687f03bacba1223b72b78b8bf4"
+version = "0.2.6+1"
+source = "git+https://github.com/verycareful/kernkraft?tag=0.2.6.1#fa1339100cbae53bf0948662756588647ea949dc"
 dependencies = [
  "image",
  "kernkraft-fs",
@@ -2337,8 +2337,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-volumes"
-version = "0.2.5+0"
-source = "git+https://github.com/verycareful/kernkraft?tag=0.2.5.0#2fbe3325f44371687f03bacba1223b72b78b8bf4"
+version = "0.2.6+1"
+source = "git+https://github.com/verycareful/kernkraft?tag=0.2.6.1#fa1339100cbae53bf0948662756588647ea949dc"
 dependencies = [
  "kernkraft-bus",
  "rustix",
@@ -2349,8 +2349,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-xdg-apps"
-version = "0.2.5+0"
-source = "git+https://github.com/verycareful/kernkraft?tag=0.2.5.0#2fbe3325f44371687f03bacba1223b72b78b8bf4"
+version = "0.2.6+1"
+source = "git+https://github.com/verycareful/kernkraft?tag=0.2.6.1#fa1339100cbae53bf0948662756588647ea949dc"
 dependencies = [
  "kernkraft-fs",
  "percent-encoding",
@@ -2993,9 +2993,9 @@ checksum = "5be167a7af36ee22fe3115051bc51f6e6c7054c9348e28deb4f49bd6f705a315"
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "piper"

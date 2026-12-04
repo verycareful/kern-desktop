@@ -3,12 +3,15 @@
 
 //! Persistent settings, binds, pins and recents.
 //!
-//! Seven JSON files: `settings.json` and `binds.json` (the keys and mouse buttons bound to
+//! Nine JSON files: `settings.json` and `binds.json` (the keys and mouse buttons bound to
 //! actions) under `$XDG_CONFIG_HOME/kern/`, and
 //! `pins.json`, `recents.json`, `layout.json` (how the main window is laid
 //! out: its column widths and tree root), `session.json` (the windows open
-//! and their tabs) and `closed-session.json` (the windows of the last run,
-//! set aside at launch) under `$XDG_STATE_HOME/kern/` (XDG Base
+//! and their tabs), `closed-session.json` (the windows of the last run,
+//! set aside at launch), `last-run.json` (the newest version of Kern whose
+//! changes the user has been shown, `whats_new.rs`) and
+//! `previous-defaults.json` (the default applications Kern took the place of,
+//! `default_apps.rs`) under `$XDG_STATE_HOME/kern/` (XDG Base
 //! Directory Specification 0.8, `$XDG_CONFIG_HOME` and `$XDG_STATE_HOME`,
 //! resolved by `kernkraft_fs::base_dirs_from`). Every write goes through
 //! `kernkraft_fs::write_bytes_atomic`, so a crash leaves the old file or the
@@ -34,6 +37,7 @@
 //!
 //! Paths are stored as [`WirePath`], so a name that is not UTF-8 survives.
 
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io::{self, ErrorKind};
@@ -47,6 +51,7 @@ use kernkraft_fs::{rename_noreplace, write_bytes_atomic, BaseDirs, Expect, FsErr
 use kernkraft_tauri::{WireError, WireItemError, WirePath};
 
 use crate::open::DocFormat;
+use crate::whats_new::{check_label, compare_labels};
 use kernkraft_theme::{Density, Follow, KernAccent, Mode};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -437,6 +442,26 @@ pub struct Recents {
     pub extra: Map<String, Value>,
 }
 
+/// `last-run.json`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LastRun {
+    /// A version label, or none when nothing has been recorded.
+    pub version: Option<String>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// `previous-defaults.json`: for each type Kern was made the default of, the application
+/// chosen for it before, or none.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PreviousDefaults {
+    pub types: BTreeMap<String, Option<String>>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
 /// `binds.json`: the keys and mouse buttons the user has bound to actions, apart from the settings so
 /// that clearing one leaves the other.
 ///
@@ -716,6 +741,8 @@ macro_rules! stored_by_serde {
 stored_by_serde!(Pins);
 stored_by_serde!(Recents);
 stored_by_serde!(Binds);
+stored_by_serde!(LastRun);
+stored_by_serde!(PreviousDefaults);
 
 /// Reads `key` of `obj` into `slot`. A value that does not parse, or that
 /// `check` refuses, is a problem: the raw value goes to `keep` and `slot`
@@ -1307,6 +1334,27 @@ impl<T: Stored> JsonFile<T> {
         }
     }
 
+    /// Like [`JsonFile::load`], writing and moving nothing.
+    fn peek(&self) -> Result<T, WireError> {
+        let _held = lock(&self.guard);
+        let bytes = match fs::read(&self.path) {
+            Ok(b) => b,
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(T::default()),
+            Err(e) => return Err(io_err(&self.path, &e)),
+        };
+        serde_json::from_slice::<Value>(&bytes)
+            .map_err(|e| e.to_string())
+            .and_then(T::parse)
+            .map(|(value, _)| value)
+            .map_err(|reason| {
+                werr(
+                    "Corrupt",
+                    format!("{}: {reason}", self.path.display()),
+                    Some(&self.path),
+                )
+            })
+    }
+
     fn save(&self, value: &T) -> Result<(), WireError> {
         let dir = self.path.parent().unwrap_or_else(|| Path::new("/"));
         fs::create_dir_all(dir).map_err(|e| io_err(dir, &e))?;
@@ -1374,6 +1422,8 @@ pub struct Store {
     layout: JsonFile<WindowLayout>,
     session: JsonFile<Session>,
     closed: JsonFile<Session>,
+    last_run: JsonFile<LastRun>,
+    previous_defaults: JsonFile<PreviousDefaults>,
 }
 
 impl Store {
@@ -1388,6 +1438,8 @@ impl Store {
             layout: JsonFile::new(state_dir.join("layout.json")),
             session: JsonFile::new(state_dir.join("session.json")),
             closed: JsonFile::new(state_dir.join("closed-session.json")),
+            last_run: JsonFile::new(state_dir.join("last-run.json")),
+            previous_defaults: JsonFile::new(state_dir.join("previous-defaults.json")),
         }
     }
 
@@ -1404,6 +1456,89 @@ impl Store {
             Err(e) if e.kind() == ErrorKind::NotFound => remove_if_there(&self.closed.path),
             Err(e) => Err(io_err(&self.session.path, &e)),
         }
+    }
+
+    /// Whether Kern has run for this user before: any file only a running Kern writes is
+    /// there. `settings.json` does not count, since the installer writes it before Kern
+    /// first runs. Asked at launch, before this run writes any of them.
+    pub fn has_run_before(&self) -> Result<bool, WireError> {
+        let written_by_runs = [
+            &self.session.path,
+            &self.closed.path,
+            &self.layout.path,
+            &self.pins.path,
+            &self.recents.path,
+        ];
+        for path in written_by_runs {
+            if path.try_exists().map_err(|e| io_err(path, &e))? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// The applications Kern took the place of.
+    pub fn previous_defaults_get(&self) -> Result<Loaded<PreviousDefaults>, WireError> {
+        self.previous_defaults.get()
+    }
+
+    /// Records what was chosen for each type before Kern takes it, over an older record.
+    pub fn previous_defaults_record(
+        &self,
+        types: Vec<(String, Option<String>)>,
+    ) -> Result<Loaded<PreviousDefaults>, WireError> {
+        self.previous_defaults.update(|record| {
+            let mut changed = false;
+            for (mime, app) in types {
+                changed |= record.types.insert(mime, app.clone()) != Some(app);
+            }
+            Ok(changed)
+        })
+    }
+
+    /// Drops the records of `types`, which have been given back.
+    pub fn previous_defaults_forget(
+        &self,
+        types: &[String],
+    ) -> Result<Loaded<PreviousDefaults>, WireError> {
+        self.previous_defaults.update(|record| {
+            let before = record.types.len();
+            record.types.retain(|mime, _| !types.contains(mime));
+            Ok(record.types.len() != before)
+        })
+    }
+
+    /// The recorded version.
+    pub fn last_run_get(&self) -> Result<Loaded<LastRun>, WireError> {
+        self.last_run.get()
+    }
+
+    /// Records `version` when nothing is recorded yet.
+    pub fn last_run_set_missing(&self, version: &str) -> Result<Loaded<LastRun>, WireError> {
+        check_label(version)?;
+        self.last_run.update(|record| {
+            if record.version.is_some() {
+                return Ok(false);
+            }
+            record.version = Some(version.to_owned());
+            Ok(true)
+        })
+    }
+
+    /// Records `version` when it is newer than what is recorded. A downgrade keeps the
+    /// higher label, so what was shown once is not shown again on the way back up.
+    pub fn last_run_raise(&self, version: &str) -> Result<Loaded<LastRun>, WireError> {
+        check_label(version)?;
+        self.last_run.update(|record| {
+            let newer = record
+                .version
+                .as_deref()
+                .is_none_or(|old| compare_labels(version, old) == Ordering::Greater);
+            if newer {
+                record.version = Some(version.to_owned());
+            }
+            Ok(newer)
+        })
     }
 
     /// The windows of the last run, set aside at launch.
@@ -1450,6 +1585,13 @@ impl Store {
 
     pub fn settings_get(&self) -> Result<Loaded<Settings>, WireError> {
         self.settings.get()
+    }
+
+    /// The settings for a caller that must change nothing: a file that is not a settings
+    /// document is an error and stays where it is, where [`Store::settings_get`] would
+    /// move it aside.
+    pub fn settings_peek(&self) -> Result<Settings, WireError> {
+        self.settings.peek()
     }
 
     /// Merges `patch` (field name to new value) into the settings. A field

@@ -18,24 +18,6 @@ REL_APPIMAGE=""
 REL_DEB=""
 REL_UNINSTALL=""
 
-# version_gt A B: true when label A is newer than label B, comparing part by
-# part as numbers; a missing part counts as 0.
-version_gt() {
-    local -a a b
-    local i n x y
-    IFS=. read -r -a a <<<"$1"
-    IFS=. read -r -a b <<<"$2"
-    n=${#a[@]}
-    ((${#b[@]} > n)) && n=${#b[@]}
-    for ((i = 0; i < n; i++)); do
-        x=$((10#${a[i]:-0}))
-        y=$((10#${b[i]:-0}))
-        ((x > y)) && return 0
-        ((x < y)) && return 1
-    done
-    return 1
-}
-
 # The tag of the latest release, from where /releases/latest redirects to:
 # no API call, so no rate limit.
 release_latest_tag() {

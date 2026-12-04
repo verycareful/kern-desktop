@@ -32,9 +32,11 @@ on:
         required: true
         type: string
 
-# Creating a release writes to the repository; nothing else needs a token.
+# Creating a release writes to the repository, and its announcement thread
+# writes to Discussions; nothing else needs a token.
 permissions:
   contents: write
+  discussions: write
 
 jobs:
   plan:
@@ -127,6 +129,22 @@ jobs:
             python3 -I scripts/changelog_section.py "$TAG" CHANGELOG.md \
               > release-notes.md
           fi
+          # The install command heads the page. It is not in CHANGELOG.md, whose
+          # text Kern shows inside the application.
+          {
+            echo '## Install or update'
+            echo
+            echo '```bash'
+            echo "curl -fsSL https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/install.sh | bash"
+            echo '```'
+            echo
+            echo "This installs the latest release, also when run from an older release's page."
+            echo
+            echo '---'
+            echo
+            cat release-notes.md
+          } > page.md
+          mv page.md release-notes.md
           echo "notes that will be published:"
           cat release-notes.md
 
@@ -184,3 +202,17 @@ jobs:
             --notes-file release-notes.md \
             --verify-tag \
             assets/*
+
+      # A thread for the release in the Discussions category named
+      # Announcements, which has to exist under that name. It is a step of its
+      # own, after publishing, so that a failure here turns the run red and
+      # leaves the release and its assets in place. GitHub ignores the field
+      # when the release already has a thread.
+      - name: Open the announcement thread
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          id=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --jq .id)
+          gh api --method PATCH "repos/${GITHUB_REPOSITORY}/releases/${id}" \
+            -f discussion_category_name=Announcements

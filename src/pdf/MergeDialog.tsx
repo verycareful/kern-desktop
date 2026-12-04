@@ -93,7 +93,7 @@ export function MergeDialog(props: { doc: PdfDoc; onClose(): void }) {
     const first = job.view.phase === "done" ? job.view.paths[0] : undefined;
     if (!first) return;
     try {
-      const out = await openPaths([first], "inside");
+      const out = await openPaths([first], "inside", "kern");
       const failed = out.find((o) => o.error);
       if (failed?.error) setProblem(errorText(failed.error));
       else onClose();

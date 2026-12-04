@@ -400,6 +400,7 @@ test("the_tree_menu_lists_what_applies_to_a_folder_a_file_and_the_empty_part", a
   fireEvent.keyDown(window, { key: "Escape" });
   expect(labels(await treeMenuOn(/^notes/))).toEqual([
     "Open",
+    "Open in Kern",
     "Open terminal here",
     "CutCtrl+X",
     "CopyCtrl+C",

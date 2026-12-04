@@ -148,7 +148,7 @@ export function KeysSection(_props: { settings: Settings }) {
         </div>
       )}
       {!loaded && !loadError && <p role="status">Reading your binds…</p>}
-      <Group rows={["keys_list"]}>
+      <Group rows={["keys_list"]} atOnce>
         <Row
           id="keys_list"
           wide

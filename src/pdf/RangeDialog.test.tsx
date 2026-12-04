@@ -211,7 +211,7 @@ test("open_it_opens_the_extracted_file_and_closes_the_dialog", async () => {
   await screen.findByTestId("pdf-job-done");
   fireEvent.click(screen.getByRole("button", { name: "Open it" }));
   await waitFor(() => expect(onClose).toHaveBeenCalled());
-  expect(ipc.openPaths).toHaveBeenCalledWith([OUT], "inside");
+  expect(ipc.openPaths).toHaveBeenCalledWith([OUT], "inside", "kern");
 });
 
 test("a_closed_chooser_changes_nothing", async () => {

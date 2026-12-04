@@ -85,6 +85,7 @@ fn xdg() -> &'static Xdg {
         std::env::set_var("XDG_CONFIG_DIRS", &empty);
         std::env::remove_var("XDG_CURRENT_DESKTOP");
         std::env::remove_var("TERMINAL");
+        common::own_xdg();
         Xdg { log, _dir: dir }
     })
 }

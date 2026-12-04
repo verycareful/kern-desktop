@@ -39,7 +39,6 @@ vi.mock("../ipc", async (orig) => ({
   settingsGet: async () => (await import("../settings/test-settings")).SETTINGS,
   bindsGet: () => Promise.resolve({ binds: {} }),
   layoutGet: async () => (await import("../settings/test-settings")).NO_LAYOUT,
-  defaultFmStatus: () => Promise.resolve({ is_default: true, current: null }),
   fm1Status: () => Promise.resolve({ owned: true, owner: null, reason: null }),
   recentTouch: () => Promise.resolve({ entries: [] }),
   docOpened: () => Promise.resolve(),
