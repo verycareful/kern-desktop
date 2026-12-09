@@ -1,8 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { useEffect, useMemo, useRef, useState } from "react";
-import { pdfCancelJob, pdfRender, pdfRenderSize, toWireError, type WireError } from "../ipc";
+import {
+  pdfCancelJob,
+  pdfRender,
+  pdfRenderSize,
+  toWireError,
+  type PdfLeftOut,
+  type WireError,
+} from "../ipc";
 import { errorText } from "../ops/error-text";
+import { leftOutText, mergeLeftOut } from "./left-out";
 import { nextJobId } from "./jobs";
 import { markPainted } from "./page-paint";
 import { paintPixels } from "./pixels";
@@ -38,6 +46,9 @@ export function PageCanvas(props: {
   );
   const canvases = useRef<(HTMLCanvasElement | null)[]>([]);
   const [failure, setFailure] = useState<WireError | null>(null);
+  // What the page's last whole drawing left out. It is replaced once every tile of a new drawing
+  // is in, so the note does not blink while a zoom or an edit draws the page again.
+  const [leftOut, setLeftOut] = useState<PdfLeftOut[]>([]);
   const drawing = visible && handle !== undefined;
   // The revision at which this page last changed: a page no edit touched is not drawn again.
   const pageRevision = doc.pageRevisions[page] ?? 0;
@@ -51,9 +62,13 @@ export function PageCanvas(props: {
     // The page is on screen at this revision once every tile of it is (or has failed, which is
     // shown in its place), so a tool that put something on show itself can take it away.
     let tilesLeft = plan.tiles.length;
+    let found: PdfLeftOut[] = [];
     const tileDone = () => {
       tilesLeft -= 1;
-      if (live && tilesLeft === 0) markPainted(handle, page, pageRevision);
+      if (live && tilesLeft === 0) {
+        setLeftOut(found);
+        markPainted(handle, page, pageRevision);
+      }
     };
 
     const drawTile = async (index: number) => {
@@ -64,10 +79,11 @@ export function PageCanvas(props: {
       try {
         const picture = await pdfRenderSize(handle, page, tile.region, tile.widthPx);
         if (!live) return;
-        const bytes = await pdfRender(handle, page, tile.region, tile.widthPx, job);
+        const drawn = await pdfRender(handle, page, tile.region, tile.widthPx, job);
         if (!live) return;
         const canvas = canvases.current[index];
-        if (canvas) paintPixels(canvas, picture.width, picture.height, bytes);
+        if (canvas) paintPixels(canvas, picture.width, picture.height, drawn.pixels);
+        found = mergeLeftOut(found, drawn.leftOut);
       } catch (e) {
         // A page that left the view or a tab that closed has no use for its picture, and the
         // render it cancelled answers Cancelled; anything else on a live page is shown.
@@ -106,6 +122,11 @@ export function PageCanvas(props: {
             }}
           />
         ))}
+      {drawing && !failure && leftOut.length > 0 && (
+        <p className="kern-pdf-page-left-out" role="status" data-testid={`pdf-left-out-${page}`}>
+          {leftOutText(leftOut)}
+        </p>
+      )}
       {failure && (
         <p className="kern-pdf-page-error" role="alert">
           Page {page + 1} could not be drawn: {errorText(failure)}

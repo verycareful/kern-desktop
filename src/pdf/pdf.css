@@ -132,6 +132,23 @@
   text-align: center;
 }
 
+/* What a render left out, over the top edge of the page it is about. Clicks pass through to the
+   page below it. */
+.kern-pdf-page-left-out {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--kern-text);
+  background: var(--kern-accent-soft);
+  border-bottom: 1px solid var(--kern-border);
+  pointer-events: none;
+}
+
 /* The pages with the two panels around them. */
 .kern-pdf-dock {
   flex: 1;

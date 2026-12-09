@@ -4,6 +4,29 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.3.0] - 2026-12-09 13:43 (IST)
+
+### Added
+
+- **A PDF page says when text on it is not shown.** A note across the top of the page names the fonts: no font for `F1` when the PDF does not carry the font and no font on the system can stand in for it, or `F2` has no shape for some characters when the font lacks them. The names are the ones the page gives its fonts. The note covers the whole page, however many pieces the page is drawn in, and is replaced only once the page has been drawn again, so it does not flicker on a zoom or an edit. Clicks pass through it. Thumbnails show no note.
+
+### Changed
+
+- **kernkraft 0.2.7.0**, from 0.2.6.1. A drawn page now comes with the list of text that was left out of it, and Kern reads the picture and the list together, refusing an answer of any other shape.
+
+### Security
+
+- **serde_json 1.0.157**, from 1.0.154, for RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659.
+- **serde 1.0.230**, from 1.0.229, which was yanked.
+
+### Tests
+
+- Frontend: reading a drawn page's answer, including twelve broken answers; the wording of the note and the joining of the lists (`left-out.test.ts`, new); the note on the page, across pieces, after a redraw, under a failure and off screen; and no note on a thumbnail.
+
+### Results
+
+- 3078 tests across 257 suites, all passed (228s, CachyOS x86-64, rustc 1.99.1, Python 3.14.10, Chromium through Playwright, and the real-app driver suite).
+
 ## [0.2.2.0] - 2026-12-04 19:15 (IST)
 
 ### Added
@@ -563,7 +586,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.2.0...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.0...HEAD
+[0.2.3.0]: https://github.com/verycareful/kern-desktop/compare/0.2.2.0...0.2.3.0
 [0.2.2.0]: https://github.com/verycareful/kern-desktop/compare/0.2.1.2...0.2.2.0
 [0.2.1.2]: https://github.com/verycareful/kern-desktop/compare/0.2.1.1...0.2.1.2
 [0.2.1.1]: https://github.com/verycareful/kern-desktop/compare/0.2.1.0...0.2.1.1

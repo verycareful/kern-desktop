@@ -22,12 +22,27 @@ import {
   pdfSplit,
   pdfText,
   pdfUndo,
+  readRenderFrame,
   toWirePage,
 } from "./pdf";
 import type { WirePath } from "./wire-path";
 
 const PATH: WirePath = { k: "Utf8", v: "/home/a/book.pdf" };
 const cmd = (name: string) => `plugin:kernkraft-tauri|${name}`;
+
+/** A `pdf_render` frame as kernkraft-tauri writes it: LE u32 length, the JSON answer, the pixels. */
+function frame(answer: unknown, pixels: number[]): Uint8Array {
+  const json = new TextEncoder().encode(JSON.stringify(answer));
+  return lengthThen(json.length, [...json, ...pixels]);
+}
+
+/** A frame whose length is `length` whatever follows it. */
+function lengthThen(length: number, rest: number[]): Uint8Array {
+  const out = new Uint8Array(4 + rest.length);
+  new DataView(out.buffer).setUint32(0, length, true);
+  out.set(rest, 4);
+  return out;
+}
 
 beforeEach(() => {
   bridge.mockReset();
@@ -158,9 +173,14 @@ describe("the commands", () => {
     expect(opened).toEqual({ handle: 3, pages: 2, revision: 0, stamp: "s1:x" });
   });
 
-  test("pdfRender_returns_the_bytes_as_a_Uint8Array", async () => {
-    const bytes = new Uint8Array([1, 2, 3, 255]);
-    bridge.mockResolvedValue(bytes.buffer);
+  test("pdfRender_reads_the_size_the_text_left_out_and_the_pixels_from_the_frame", async () => {
+    const leftOut = [
+      { kind: "font_unavailable", font: "F1" },
+      { kind: "glyph_missing", font: "F2" },
+    ];
+    bridge.mockResolvedValue(
+      frame({ width: 1, height: 1, bytes: 4, left_out: leftOut }, [1, 2, 3, 255]).buffer
+    );
     const picture = await pdfRender(7, 0, null, 100, 9);
     expect(bridge).toHaveBeenCalledWith(cmd("pdf_render"), {
       handle: 7,
@@ -169,13 +189,63 @@ describe("the commands", () => {
       widthPx: 100,
       job: 9,
     });
-    expect(picture).toBeInstanceOf(Uint8Array);
-    expect(Array.from(picture)).toEqual([1, 2, 3, 255]);
+    expect(picture.width).toBe(1);
+    expect(picture.height).toBe(1);
+    expect(picture.leftOut).toEqual(leftOut);
+    expect(picture.pixels).toBeInstanceOf(Uint8Array);
+    expect(Array.from(picture.pixels)).toEqual([1, 2, 3, 255]);
+  });
+
+  test("pdfRender_reads_an_empty_list_when_nothing_was_left_out", async () => {
+    bridge.mockResolvedValue(
+      frame({ width: 1, height: 1, bytes: 4, left_out: [] }, [9, 9, 9, 255]).buffer
+    );
+    const picture = await pdfRender(7, 0, null, 100);
+    expect(picture.leftOut).toEqual([]);
   });
 
   test("pdfRender_refuses_an_answer_that_is_not_bytes", async () => {
     bridge.mockResolvedValue({ width: 1 });
     await expect(pdfRender(7, 0, null, 100)).rejects.toMatchObject({ kind: "Ipc" });
+  });
+
+  test("readRenderFrame_finds_the_frame_inside_a_view_that_does_not_start_its_buffer", () => {
+    const whole = frame({ width: 1, height: 1, bytes: 4, left_out: [] }, [5, 6, 7, 255]);
+    const padded = new Uint8Array(whole.length + 3);
+    padded.set(whole, 3);
+    const picture = readRenderFrame(padded.subarray(3));
+    expect(Array.from(picture.pixels)).toEqual([5, 6, 7, 255]);
+  });
+
+  test.each([
+    ["shorter than its length", new Uint8Array([1, 0])],
+    ["an answer past its end", lengthThen(100, [123, 125])],
+    ["an answer that is not JSON", lengthThen(3, [1, 2, 3])],
+    ["an answer that is not UTF-8", lengthThen(4, [0x22, 0xff, 0xfe, 0x22])],
+    ["an answer that is not an object", frame([1, 2], [])],
+    ["no byte count", frame({ width: 1, height: 1, left_out: [] }, [])],
+    ["a width that is not a count", frame({ width: -1, height: 1, bytes: 0, left_out: [] }, [])],
+    ["no list of the text left out", frame({ width: 0, height: 0, bytes: 0 }, [])],
+    [
+      "an unknown kind of left out text",
+      frame({ width: 0, height: 0, bytes: 0, left_out: [{ kind: "image", font: "F1" }] }, []),
+    ],
+    [
+      "a left out entry with no font",
+      frame({ width: 0, height: 0, bytes: 0, left_out: [{ kind: "glyph_missing" }] }, []),
+    ],
+    [
+      "fewer pixels than its answer says",
+      frame({ width: 1, height: 1, bytes: 4, left_out: [] }, [1, 2, 3]),
+    ],
+    [
+      "more pixels than its answer says",
+      frame({ width: 1, height: 1, bytes: 4, left_out: [] }, [1, 2, 3, 4, 5]),
+    ],
+  ])("readRenderFrame_refuses_a_frame_with_%s", (_what, broken) => {
+    expect(() => readRenderFrame(broken)).toThrow(
+      expect.objectContaining({ kind: "Ipc", message: expect.stringContaining("broken frame") })
+    );
   });
 
   test("pdfSearch_answers_the_matches_and_sends_the_flags", async () => {

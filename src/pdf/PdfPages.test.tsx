@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { PdfPageInfo } from "../ipc";
+import type { PdfPageInfo, PdfPicture } from "../ipc";
 
 const ipc = vi.hoisted(() => ({
   pdfPageInfo: vi.fn(),
@@ -14,6 +14,9 @@ const ipc = vi.hoisted(() => ({
   settingsSet: vi.fn(),
 }));
 vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
+
+/** A `pdfRender` answer of these pixels; the size the component paints at comes from `pdfRenderSize`. */
+const drawn = (pixels: Uint8Array): PdfPicture => ({ width: 0, height: 0, leftOut: [], pixels });
 
 import { useViewSettings } from "../files/view-settings";
 import { PAGE_GAP, PAGE_MARGIN, CSS_PX_PER_PT } from "./page-geometry";
@@ -108,8 +111,8 @@ beforeEach(() => {
     height: 2,
     bytes: widthPx * 8,
   }));
-  ipc.pdfRender.mockImplementation(
-    async (_h, _p, _r, widthPx: number) => new Uint8Array(widthPx * 8)
+  ipc.pdfRender.mockImplementation(async (_h, _p, _r, widthPx: number) =>
+    drawn(new Uint8Array(widthPx * 8))
   );
   ipc.pdfCancelJob.mockResolvedValue({ running: true });
   vi.stubGlobal(

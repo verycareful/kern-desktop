@@ -277,7 +277,8 @@ const ThumbItem = memo(function ThumbItem(props: {
       try {
         const picture = await pdfRenderSize(handle, page, WHOLE_PAGE, widthPx);
         if (!live) return;
-        const bytes = await pdfRender(handle, page, WHOLE_PAGE, widthPx, job);
+        // What the render left out is said on the page itself, not on its thumbnail.
+        const { pixels: bytes } = await pdfRender(handle, page, WHOLE_PAGE, widthPx, job);
         if (!live) return;
         paintPixels(target, picture.width, picture.height, bytes);
         thumbCache.set(key, { width: picture.width, height: picture.height, bytes });

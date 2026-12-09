@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { PdfPicture } from "../ipc";
 
 const ipc = vi.hoisted(() => ({
   pdfRenderSize: vi.fn(),
@@ -9,6 +10,14 @@ const ipc = vi.hoisted(() => ({
   pdfCancelJob: vi.fn(),
 }));
 vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
+
+/** A `pdfRender` answer of these pixels; the size the component paints at comes from `pdfRenderSize`. */
+const rendered = (pixels: Uint8Array, leftOut: PdfPicture["leftOut"] = []): PdfPicture => ({
+  width: 0,
+  height: 0,
+  leftOut,
+  pixels,
+});
 
 import { useTabs } from "../store/tabs";
 import { usePageSelection } from "./page-selection";
@@ -56,8 +65,8 @@ beforeEach(() => {
     height: 2,
     bytes: widthPx * 8,
   }));
-  ipc.pdfRender.mockImplementation(
-    async (_h, _p, _r, widthPx: number) => new Uint8Array(widthPx * 8)
+  ipc.pdfRender.mockImplementation(async (_h, _p, _r, widthPx: number) =>
+    rendered(new Uint8Array(widthPx * 8))
   );
   ipc.pdfCancelJob.mockResolvedValue({ running: true });
   vi.stubGlobal(
@@ -130,8 +139,8 @@ test("renders_thumbnails_lazily_for_visible_items_only", async () => {
 });
 
 test("a_thumbnail_that_scrolls_away_mid_draw_is_cancelled_and_its_canvas_dropped", async () => {
-  let release: (bytes: Uint8Array) => void = () => undefined;
-  ipc.pdfRender.mockImplementation(() => new Promise<Uint8Array>((resolve) => (release = resolve)));
+  let release: (answer: PdfPicture) => void = () => undefined;
+  ipc.pdfRender.mockImplementation(() => new Promise<PdfPicture>((resolve) => (release = resolve)));
   strip();
   reach([0]);
   await waitFor(() => expect(ipc.pdfRender).toHaveBeenCalledTimes(1));
@@ -140,7 +149,7 @@ test("a_thumbnail_that_scrolls_away_mid_draw_is_cancelled_and_its_canvas_dropped
   await waitFor(() => expect(ipc.pdfCancelJob).toHaveBeenCalledWith(job));
   expect(document.querySelectorAll("canvas")).toHaveLength(0);
   // The answer that arrives afterwards is not kept.
-  await act(async () => release(new Uint8Array(THUMB_WIDTH * 8)));
+  await act(async () => release(rendered(new Uint8Array(THUMB_WIDTH * 8))));
   expect(thumbCache.size).toBe(0);
 });
 
@@ -435,4 +444,15 @@ test("a_drag_is_not_started_when_the_pages_cannot_be_changed", () => {
   fireEvent.pointerMove(window, { clientX: 60, clientY: 340 });
   fireEvent.pointerUp(window, { clientX: 60, clientY: 340 });
   expect(reorderPages).not.toHaveBeenCalled();
+});
+
+test("a_thumbnail_says_nothing_of_text_its_render_left_out", async () => {
+  ipc.pdfRender.mockImplementation(async (_h, _p, _r, widthPx: number) =>
+    rendered(new Uint8Array(widthPx * 8), [{ kind: "font_unavailable", font: "F1" }])
+  );
+  strip();
+  reach([0]);
+  await waitFor(() => expect(thumbCache.size).toBe(1));
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(screen.queryByText(/not shown/)).toBeNull();
 });

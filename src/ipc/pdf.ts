@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import { invoke, invokeBytes } from "./invoke";
+import { invoke, invokeBytes, toWireError } from "./invoke";
 import type { TextExpect, WireStamp } from "./kernkraft";
 import type { WirePath } from "./wire-path";
 
@@ -239,6 +239,24 @@ export interface PdfRenderSize {
   bytes: number;
 }
 
+/**
+ * Text a render did not draw. `font_unavailable`: the font has no program and no system face
+ * stands in for it, so none of its text is drawn. `glyph_missing`: the font lacks some glyphs.
+ * `font` is the name the page's resources give the font (`F1`).
+ */
+export interface PdfLeftOut {
+  kind: "font_unavailable" | "glyph_missing";
+  font: string;
+}
+
+/** One render: straight RGBA8 rows from the top, `width * height * 4` bytes, and what it left out. */
+export interface PdfPicture {
+  width: number;
+  height: number;
+  leftOut: PdfLeftOut[];
+  pixels: Uint8Array;
+}
+
 export interface PdfJobProgress {
   running: boolean;
   done: number;
@@ -392,21 +410,74 @@ export const pdfRenderSize = (
     widthPx,
   });
 
-/** Straight RGBA8 rows from the top: `width * height * 4` bytes of the size `pdfRenderSize` gave. */
-export const pdfRender = (
+/** Draws the page and reads the frame `pdf_render` answers (see `readRenderFrame`). */
+export const pdfRender = async (
   handle: PdfHandle,
   page: number,
   region: Region | null,
   widthPx: number,
   job?: JobId
-) =>
-  invokeBytes(cmd("pdf_render"), {
-    handle,
-    page: toWirePage(page),
-    region,
-    widthPx,
-    job,
-  });
+): Promise<PdfPicture> =>
+  readRenderFrame(
+    await invokeBytes(cmd("pdf_render"), {
+      handle,
+      page: toWirePage(page),
+      region,
+      widthPx,
+      job,
+    })
+  );
+
+/**
+ * Reads the frame of `pdf_render`: a 32-bit little-endian length, that many bytes of JSON
+ * (`width`, `height`, `bytes`, `left_out`), then exactly `bytes` bytes of pixels. A frame of any
+ * other shape is a broken bridge and rejects with an `Ipc` error.
+ */
+export function readRenderFrame(frame: Uint8Array): PdfPicture {
+  const broken = (what: string) => toWireError(`pdf_render answered a broken frame: ${what}`);
+  if (frame.length < FRAME_LENGTH_BYTES) throw broken("it is shorter than its length");
+  const view = new DataView(frame.buffer, frame.byteOffset, frame.length);
+  const answerLength = view.getUint32(0, true);
+  const pixelsStart = FRAME_LENGTH_BYTES + answerLength;
+  if (pixelsStart > frame.length) throw broken("the answer runs past its end");
+  let answer: unknown;
+  try {
+    answer = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(
+        frame.subarray(FRAME_LENGTH_BYTES, pixelsStart)
+      )
+    );
+  } catch (e) {
+    throw broken(`the answer is not JSON (${e instanceof Error ? e.message : String(e)})`);
+  }
+  if (typeof answer !== "object" || answer === null) throw broken("the answer is not an object");
+  const { width, height, bytes, left_out: leftOut } = answer as Record<string, unknown>;
+  if (!isCount(width) || !isCount(height) || !isCount(bytes)) {
+    throw broken("the answer has no width, height or byte count");
+  }
+  if (!Array.isArray(leftOut) || !leftOut.every(isLeftOut)) {
+    throw broken("the answer has no list of the text left out");
+  }
+  const pixels = frame.subarray(pixelsStart);
+  if (pixels.length !== bytes) {
+    throw broken(`it holds ${pixels.length} bytes of pixels, not the ${bytes} its answer says`);
+  }
+  return { width, height, leftOut, pixels };
+}
+
+/** Bytes of the length that opens a `pdf_render` frame. */
+const FRAME_LENGTH_BYTES = 4;
+
+const isCount = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+
+const LEFT_OUT_KINDS: readonly string[] = ["font_unavailable", "glyph_missing"];
+
+const isLeftOut = (value: unknown): value is PdfLeftOut => {
+  if (typeof value !== "object" || value === null) return false;
+  const { kind, font } = value as Record<string, unknown>;
+  return typeof kind === "string" && LEFT_OUT_KINDS.includes(kind) && typeof font === "string";
+};
 
 // ---- files, not documents ----
 
