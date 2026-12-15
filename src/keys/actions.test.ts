@@ -242,7 +242,7 @@ test("a_document_tab_leaves_undo_to_its_editor", () => {
   useOps.getState().reset();
 });
 
-test("ctrl_d_pins_the_selection_and_nothing_else", () => {
+test("ctrl_d_pins_the_selection_else_the_folder_on_show", () => {
   expect(getAction("folder.pin").keys).toContain("Ctrl+D");
   useTabs.getState().openFolder(p("/a"), false);
   const tab = useTabs.getState().tabs[0]!;
@@ -250,16 +250,20 @@ test("ctrl_d_pins_the_selection_and_nothing_else", () => {
   const original = usePinnedRecent.getState().pinPaths;
   usePinnedRecent.setState({ pinPaths });
   let selection: WirePath[] = [];
+  let listed = false;
   const off = registerFolder(tab.id, {
-    hasSelection: () => selection.length > 0,
-    selectedPaths: () => selection,
+    canPin: () => selection.length > 0 || listed,
+    pinTargets: () => (selection.length > 0 ? selection : [p("/a")]),
   } as Partial<FolderController> as FolderController);
   try {
-    // An outlined item alone is not a selection: nothing to pin.
+    // A folder not listed yet, with nothing selected, has nothing to pin.
     expect(runAction(getAction("folder.pin"), currentContext())).toBe(false);
+    listed = true;
+    expect(runAction(getAction("folder.pin"), currentContext())).toBe(true);
+    expect(pinPaths).toHaveBeenLastCalledWith([p("/a")]);
     selection = [p("/a/x"), p("/a/y")];
     expect(runAction(getAction("folder.pin"), currentContext())).toBe(true);
-    expect(pinPaths).toHaveBeenCalledExactlyOnceWith([p("/a/x"), p("/a/y")]);
+    expect(pinPaths).toHaveBeenLastCalledWith([p("/a/x"), p("/a/y")]);
   } finally {
     off();
     usePinnedRecent.setState({ pinPaths: original });

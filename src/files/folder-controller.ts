@@ -64,6 +64,10 @@ export interface FolderController {
   openAsEditor(): void;
   /** The folder Open as editor opens: the one selected folder, or else the folder on show. */
   editorRoot(): WirePath;
+  /** True when Pin has something to pin: a selection, or else the folder on show once it is listed. */
+  canPin(): boolean;
+  /** What Pin pins: the selected items, or else the folder on show. */
+  pinTargets(): WirePath[];
 }
 
 const controllers = new Map<string, FolderController>();

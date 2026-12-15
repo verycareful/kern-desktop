@@ -147,6 +147,22 @@ test("open_as_editor_opens_the_one_selected_folder_else_the_folder_on_show", asy
   expect(closed.result.current.canOpenAsEditor()).toBe(false);
 });
 
+test("pin_pins_the_selection_else_the_folder_on_show", () => {
+  const { result } = tools();
+  expect(result.current.canPin()).toBe(true);
+  expect(result.current.pinTargets()).toEqual([p("/d")]);
+  selection = [entry("a.txt"), dir("sub")];
+  expect(result.current.pinTargets()).toEqual([p("/d/a.txt"), p("/d/sub")]);
+  // A folder that is not listed has nothing to pin but a selection.
+  let picked: ReturnType<typeof entry>[] = [];
+  const closed = renderHook(() =>
+    useFolderTools({ folder: p("/d"), listed: () => false, selected: () => picked })
+  );
+  expect(closed.result.current.canPin()).toBe(false);
+  picked = [entry("a.txt")];
+  expect(closed.result.current.canPin()).toBe(true);
+});
+
 test("an_editor_window_that_cannot_be_opened_is_said_in_the_status_bar", async () => {
   ipc.openEditor.mockRejectedValue({
     kind: "NotAFolder",

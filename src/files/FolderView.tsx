@@ -466,6 +466,8 @@ function LoadedFolder({ tab }: { tab: FolderTab }) {
       canOpenAsEditor: tools.canOpenAsEditor,
       openAsEditor: tools.openAsEditor,
       editorRoot: tools.editorRoot,
+      canPin: tools.canPin,
+      pinTargets: tools.pinTargets,
     });
   }, [
     tab.id,
