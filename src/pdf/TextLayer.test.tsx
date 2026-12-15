@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { Profiler } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { PdfPageText, Rect } from "../ipc/pdf";
 
@@ -206,4 +207,28 @@ test("a_page_that_leaves_the_view_drops_its_text_unless_it_holds_the_selection",
   // Once the selection ends, the text goes.
   act(() => usePdfSelection.getState().clear(TAB));
   expect(screen.queryByText("hello")).toBeNull();
+});
+
+test("dragging_a_selection_on_one_page_renders_no_other_page", async () => {
+  const doc = testDoc({ handle: HANDLE, pages: 2, pageRevisions: [0, 0] });
+  const renders = { 0: 0, 1: 0 };
+  const count = (id: string) => (renders[Number(id) as 0 | 1] += 1);
+  render(
+    <>
+      {[0, 1].map((page) => (
+        <Profiler key={page} id={String(page)} onRender={count}>
+          <TextLayer tabId={TAB} doc={doc} page={page} visible current />
+        </Profiler>
+      ))}
+    </>
+  );
+  await screen.findAllByText("hello");
+  renders[0] = renders[1] = 0;
+  const el = screen.getByTestId("pdf-text-0");
+  fireEvent.pointerDown(el, { button: 0, pointerId: 1, ...at(0) });
+  for (const i of [1, 2, 3, 4]) fireEvent.pointerMove(el, { pointerId: 1, ...at(i) });
+  fireEvent.pointerUp(el, { pointerId: 1, ...at(4) });
+  expect(usePdfSelection.getState().byTab[TAB]?.to).toEqual({ line: 0, unit: 4 });
+  expect(renders[0]).toBeGreaterThan(0);
+  expect(renders[1]).toBe(0);
 });
