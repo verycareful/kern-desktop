@@ -283,11 +283,39 @@ impl OpenRegistry {
         self.put(path, location, true);
     }
 
+    /// [`insert`](Self::insert), only if the registry's generation is still
+    /// `generation`: a decision taken on a look at the registry is written
+    /// only on the registry it looked at. The compare and the write are one
+    /// step under the registry's lock, so no writer can land between them.
+    /// Answers whether it wrote; when it did not, nothing changed.
+    pub fn insert_if(&self, generation: u64, path: &Path, location: Location) -> bool {
+        self.put_if(Some(generation), path, location, false)
+    }
+
+    /// [`reserve`](Self::reserve), on the terms of [`insert_if`](Self::insert_if).
+    pub fn reserve_if(&self, generation: u64, path: &Path, location: Location) -> bool {
+        self.put_if(Some(generation), path, location, true)
+    }
+
     fn put(&self, path: &Path, location: Location, reserved: bool) {
+        self.put_if(None, path, location, reserved);
+    }
+
+    fn put_if(
+        &self,
+        generation: Option<u64>,
+        path: &Path,
+        location: Location,
+        reserved: bool,
+    ) -> bool {
         let mut book = self.lock();
+        if generation.is_some_and(|g| g != book.generation) {
+            return false;
+        }
         book.generation += 1;
         book.map
             .insert(path.to_path_buf(), Entry { location, reserved });
+        true
     }
 
     /// Calls `f` after every change that lets a path go (a tab closing, a
