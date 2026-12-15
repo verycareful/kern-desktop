@@ -96,18 +96,150 @@ test("the_current_match_is_brought_into_view_and_stepping_moves_it", async () =>
   off();
 });
 
-test("an_edit_searches_the_document_again", async () => {
-  ipc.pdfSearch.mockResolvedValue([]);
-  const { rerender } = renderHook(
-    ({ revision }) => useFindSearch(TAB, testDoc({ pages: 1, revision })),
-    {
-      initialProps: { revision: 0 },
-    }
+// A document of `pages` pages at `revision`, where the pages of `changed` last changed at it.
+const edited = (pages: number, revision: number, changed: number[] = []) =>
+  testDoc({
+    pages,
+    revision,
+    pageRevisions: Array.from({ length: pages }, (_, page) =>
+      changed.includes(page) ? revision : 0
+    ),
+  });
+const searchedPages = () => ipc.pdfSearch.mock.calls.map((c) => c[1] as number);
+
+test("an_edit_searches_again_only_the_page_it_changed_and_keeps_the_others", async () => {
+  ipc.pdfSearch.mockImplementation(async (_h, page: number) =>
+    page === 3 || page === 7 ? [hit(0.3)] : []
   );
+  const { rerender } = renderHook(({ doc }) => useFindSearch(TAB, doc), {
+    initialProps: { doc: edited(10, 0) },
+  });
   act(() => find().open(TAB, "word"));
-  await waitFor(() => expect(ipc.pdfSearch).toHaveBeenCalledTimes(1));
-  rerender({ revision: 1 });
-  await waitFor(() => expect(ipc.pdfSearch).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(mine()?.searching).toBe(false));
+  expect(ipc.pdfSearch).toHaveBeenCalledTimes(10);
+  ipc.pdfSearch.mockClear();
+  ipc.pdfSearch.mockResolvedValue([hit(0.3), hit(0.5)]);
+  rerender({ doc: edited(10, 1, [3]) });
+  await waitFor(() => expect(mine()?.hits[3]).toHaveLength(2));
+  await waitFor(() => expect(mine()?.searching).toBe(false));
+  expect(searchedPages()).toEqual([3]);
+  expect(mine()?.hits[7]).toEqual([hit(0.3)]);
+});
+
+test("the_matches_stay_shown_while_the_changed_page_is_read_again", async () => {
+  ipc.pdfSearch.mockResolvedValue([hit(0.3)]);
+  const { rerender } = renderHook(({ doc }) => useFindSearch(TAB, doc), {
+    initialProps: { doc: edited(3, 0) },
+  });
+  act(() => find().open(TAB, "word"));
+  await waitFor(() => expect(mine()?.searching).toBe(false));
+  ipc.pdfSearch.mockImplementation(() => new Promise<PdfSearchMatch[]>(() => undefined));
+  rerender({ doc: edited(3, 1, [1]) });
+  await waitFor(() => expect(mine()?.searching).toBe(true));
+  expect(Object.keys(mine()?.hits ?? {})).toEqual(["0", "1", "2"]);
+});
+
+test("the_current_match_on_a_page_the_edit_did_not_change_stays", async () => {
+  ipc.pdfSearch.mockImplementation(async (_h, page: number) => (page === 4 ? [] : [hit(0.3)]));
+  const { rerender } = renderHook(({ doc }) => useFindSearch(TAB, doc), {
+    initialProps: { doc: edited(6, 0) },
+  });
+  act(() => find().open(TAB, "word"));
+  await waitFor(() => expect(mine()?.searching).toBe(false));
+  act(() => find().step(TAB, 1));
+  act(() => find().step(TAB, 1));
+  expect(mine()?.current).toEqual({ page: 2, index: 0 });
+  rerender({ doc: edited(6, 1, [4]) });
+  await waitFor(() => expect(ipc.pdfSearch).toHaveBeenCalledTimes(7));
+  await waitFor(() => expect(mine()?.searching).toBe(false));
+  expect(mine()?.current).toEqual({ page: 2, index: 0 });
+});
+
+test("a_current_match_on_a_changed_page_keeps_its_place_or_goes_to_the_next_match", async () => {
+  // Page 1 holds three matches, page 2 one.
+  const three = [hit(0.1), hit(0.2), hit(0.3)];
+  ipc.pdfSearch.mockImplementation(async (_h, page: number) =>
+    page === 1 ? three : page === 2 ? [hit(0.6)] : []
+  );
+  const { rerender } = renderHook(({ doc }) => useFindSearch(TAB, doc), {
+    initialProps: { doc: edited(3, 0) },
+  });
+  act(() => find().open(TAB, "word"));
+  await waitFor(() => expect(mine()?.searching).toBe(false));
+  act(() => find().step(TAB, 1));
+  expect(mine()?.current).toEqual({ page: 1, index: 1 });
+  // The second match is fixed: the one after it takes its place on the page.
+  ipc.pdfSearch.mockImplementation(async (_h, page: number) =>
+    page === 1 ? [hit(0.1), hit(0.3)] : []
+  );
+  rerender({ doc: edited(3, 1, [1]) });
+  await waitFor(() => expect(mine()?.hits[1]).toHaveLength(2));
+  expect(mine()?.current).toEqual({ page: 1, index: 1 });
+  // The last match of the page is fixed too: the next match is on the next page.
+  ipc.pdfSearch.mockImplementation(async (_h, page: number) => (page === 1 ? [hit(0.1)] : []));
+  rerender({ doc: edited(3, 2, [1]) });
+  await waitFor(() => expect(mine()?.hits[1]).toHaveLength(1));
+  expect(mine()?.current).toEqual({ page: 2, index: 0 });
+});
+
+test("an_edit_that_changes_the_number_of_pages_searches_every_page_again", async () => {
+  ipc.pdfSearch.mockResolvedValue([hit(0.3)]);
+  const { rerender } = renderHook(({ doc }) => useFindSearch(TAB, doc), {
+    initialProps: { doc: edited(4, 0) },
+  });
+  act(() => find().open(TAB, "word"));
+  await waitFor(() => expect(mine()?.searching).toBe(false));
+  ipc.pdfSearch.mockClear();
+  rerender({ doc: edited(3, 1, []) });
+  await waitFor(() => expect(ipc.pdfSearch).toHaveBeenCalledTimes(3));
+  await waitFor(() => expect(mine()?.searching).toBe(false));
+  expect(Object.keys(mine()?.hits ?? {})).toEqual(["0", "1", "2"]);
+});
+
+test("an_edit_during_the_search_reads_the_pages_it_had_not_read_and_the_changed_one", async () => {
+  const releases: ((m: PdfSearchMatch[]) => void)[] = [];
+  ipc.pdfSearch.mockImplementation(
+    () => new Promise<PdfSearchMatch[]>((resolve) => releases.push(resolve))
+  );
+  const { rerender } = renderHook(({ doc }) => useFindSearch(TAB, doc), {
+    initialProps: { doc: edited(4, 0) },
+  });
+  act(() => find().open(TAB, "word"));
+  await waitFor(() => expect(releases).toHaveLength(1));
+  await act(async () => releases[0]?.([hit(0.3)]));
+  await waitFor(() => expect(releases).toHaveLength(2));
+  // Page 0 is read; page 1 is being read when page 0 changes.
+  ipc.pdfSearch.mockClear();
+  ipc.pdfSearch.mockResolvedValue([]);
+  rerender({ doc: edited(4, 1, [0]) });
+  await waitFor(() => expect(mine()?.searching).toBe(false));
+  expect(searchedPages()).toEqual([0, 1, 2, 3]);
+});
+
+test("a_new_question_after_an_edit_searches_every_page", async () => {
+  ipc.pdfSearch.mockResolvedValue([hit(0.3)]);
+  const { rerender } = renderHook(({ doc }) => useFindSearch(TAB, doc), {
+    initialProps: { doc: edited(3, 0) },
+  });
+  act(() => find().open(TAB, "word"));
+  await waitFor(() => expect(mine()?.searching).toBe(false));
+  rerender({ doc: edited(3, 1, [1]) });
+  await waitFor(() => expect(ipc.pdfSearch).toHaveBeenCalledTimes(4));
+  ipc.pdfSearch.mockClear();
+  act(() => find().setQuery(TAB, "other"));
+  await waitFor(() => expect(ipc.pdfSearch).toHaveBeenCalledTimes(3));
+  expect(ipc.pdfSearch.mock.calls.every((c) => c[2] === "other")).toBe(true);
+});
+
+test("the_bar_opened_again_searches_every_page", async () => {
+  ipc.pdfSearch.mockResolvedValue([hit(0.3)]);
+  renderHook(() => useFindSearch(TAB, edited(2, 0)));
+  act(() => find().open(TAB, "word"));
+  await waitFor(() => expect(mine()?.searching).toBe(false));
+  act(() => find().close(TAB));
+  act(() => find().open(TAB));
+  await waitFor(() => expect(ipc.pdfSearch).toHaveBeenCalledTimes(4));
+  await waitFor(() => expect(Object.keys(mine()?.hits ?? {})).toHaveLength(2));
 });
 
 test("a_failed_search_says_why_and_keeps_what_it_found", async () => {

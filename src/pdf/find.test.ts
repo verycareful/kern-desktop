@@ -50,6 +50,19 @@ test("the_search_begins_at_the_page_in_view_and_goes_round_to_the_pages_before_i
   expect(pages).toEqual([2, 3, 0, 1]);
 });
 
+test("a_search_of_some_pages_reads_only_those_in_the_order_from_the_page_in_view", async () => {
+  const pages: number[] = [];
+  await findAll(
+    testDoc({ pages: 6 }),
+    "x",
+    { caseSensitive: false, wholeWord: false, from: 3, only: [0, 4, 1] },
+    (page) => pages.push(page),
+    1
+  );
+  expect(pages).toEqual([4, 0, 1]);
+  expect(ipc.pdfSearch.mock.calls.map((c) => c[1])).toEqual([4, 0, 1]);
+});
+
 test("an_empty_query_reads_nothing", async () => {
   const onPage = vi.fn();
   await findAll(testDoc({ pages: 3 }), "  ", { caseSensitive: false, wholeWord: false }, onPage, 1);
