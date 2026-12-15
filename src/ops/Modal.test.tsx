@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useLayoutEffect } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { Modal } from "./Modal";
 
@@ -151,4 +152,32 @@ test("when_the_upper_dialog_closes_the_lower_one_holds_the_keyboard_again", () =
   view.rerender(<Both upper={false} />);
   press(document.body, "Escape");
   expect(lowerEscape).toHaveBeenCalledTimes(1);
+});
+
+test("the_dialog_holds_the_focus_and_the_keys_as_soon_as_it_is_committed", () => {
+  // A component committed beside the dialog runs its layout effect after the dialog's own and
+  // before any passive effect: what it sees is what a key pressed as the dialog opens meets.
+  const opener = document.body.appendChild(document.createElement("button"));
+  opener.focus();
+  const seen: { inside: boolean; held: boolean; reached: boolean }[] = [];
+  function Probe() {
+    useLayoutEffect(() => {
+      const inside = !!document.activeElement?.closest("[role=dialog]");
+      seen.push({ inside, ...press(opener, "Delete") });
+    }, []);
+    return null;
+  }
+  const { unmount } = render(
+    <>
+      <Modal role="dialog" label="One">
+        <button>Inside</button>
+      </Modal>
+      <Probe />
+    </>
+  );
+  expect(seen).toEqual([{ inside: true, held: true, reached: false }]);
+  expect(screen.getByText("Inside")).toHaveFocus();
+  unmount();
+  expect(opener).toHaveFocus();
+  opener.remove();
 });

@@ -3,7 +3,6 @@
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
-  useEffect,
   useLayoutEffect,
   useRef,
 } from "react";
@@ -39,7 +38,10 @@ export function Modal(props: {
   });
   const initial = props.initialFocus;
 
-  useEffect(() => {
+  // A layout effect runs as the dialog is committed, before the browser paints or delivers the
+  // next event, so no key can reach the page behind between the dialog appearing and its focus
+  // and guard being in place.
+  useLayoutEffect(() => {
     const opener = document.activeElement;
     const me = openModal();
     const first = initial?.current ?? root.current?.querySelector<HTMLElement>(FOCUSABLE);
