@@ -642,11 +642,16 @@
   grid-area: 2 / 1 / 3 / 3;
 }
 
+/* The results clip what they hold to their own box. Where the interface is zoomed by a fraction
+   (90 and 125 %) the scroller is a layer whose own clip is snapped outward into the device pixel
+   row above it, in the gap under the status line; without this clip the rows scrolling under the
+   header show in that row. */
 .kern-search-results {
   display: flex;
   min-height: 0;
   flex: 1;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .kern-hits {
