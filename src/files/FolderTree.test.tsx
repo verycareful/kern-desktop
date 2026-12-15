@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Profiler } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { DirEvent, WireEntry, WireError, WirePath } from "../ipc";
 import { clearCut, setCut } from "../ops/cut-store";
@@ -692,6 +693,39 @@ async function manyFolders(count: number) {
 /** The folders below the root that were listed, each time one was. */
 const openedBelowRoot = () =>
   ipc.listDir.mock.calls.filter(([q]) => (q as WirePath).v !== "/r").length;
+
+test("expand_all_draws_the_tree_once_a_frame_and_not_once_an_answer", async () => {
+  const many = Array.from({ length: 120 }, (_, i) =>
+    folder("/r", `f${String(i).padStart(4, "0")}`)
+  );
+  disk = { "/r": many };
+  for (const f of many) disk[`/r/${f.name}`] = [file(`/r/${f.name}`, "x.txt")];
+  let draws = 0;
+  const handle: { current: FolderTreeHandle | null } = { current: null };
+  render(
+    <Profiler id="tree" onRender={() => (draws += 1)}>
+      <FolderTree root={ROOT} hidden={false} treeId="t" handle={handle} />
+    </Profiler>
+  );
+  await waitFor(() => expect(names()).toContain("f0000"));
+  // From here each listing and watch waits until the test lets it answer, one at a time.
+  const waiting: (() => void)[] = [];
+  const held = <T,>(value: T) => new Promise<T>((r) => waiting.push(() => r(value)));
+  ipc.listDir.mockImplementation((path: WirePath) => held([...(disk[path.v] ?? [])].reverse()));
+  ipc.watchDir.mockImplementation(() => held(undefined));
+  draws = 0;
+  act(() => handle.current!.expandAll());
+  let answered = 0;
+  while (answered < 240) {
+    await waitFor(() => expect(waiting.length).toBeGreaterThan(0));
+    await act(async () => waiting.shift()!());
+    answered += 1;
+  }
+  await waitFor(() => expect(screen.getAllByText("x.txt").length).toBeGreaterThan(0));
+  expect(waiting).toHaveLength(0);
+  // Drawn one answer at a time, that would be 240 drawings or more.
+  expect(draws).toBeLessThan(60);
+});
 
 test("expand_all_stops_at_its_limit_and_says_so", async () => {
   // One more folder than the limit, each in the root.
