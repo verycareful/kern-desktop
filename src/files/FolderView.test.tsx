@@ -6,6 +6,7 @@ import type { OpenOutcome, Settings, WireEntry, WireError, WirePath } from "../i
 import { currentContext, getAction, runAction } from "../keys/actions";
 import { useShortcuts } from "../keys/useShortcuts";
 import { activeTab, useTabs, type FolderTab } from "../store/tabs";
+import { folderController } from "./folder-controller";
 import { useFolderStatus } from "./folder-status";
 import { useFolderUi } from "./folder-ui";
 import { useViewSettings } from "./view-settings";
@@ -25,6 +26,7 @@ const ipc = vi.hoisted(() => ({
   thumbRequest: vi.fn(),
   thumbCancel: vi.fn(),
   userDirs: vi.fn(),
+  entryOf: vi.fn(),
 }));
 vi.mock("../ipc", async (orig) => ({
   ...(await orig<typeof import("../ipc")>()),
@@ -97,6 +99,9 @@ beforeEach(() => {
   ipc.thumbRequest.mockResolvedValue(undefined);
   ipc.thumbCancel.mockResolvedValue(undefined);
   ipc.userDirs.mockResolvedValue({ home: p("/home/u"), dirs: [] });
+  ipc.entryOf.mockImplementation((path: WirePath) =>
+    Promise.resolve(dir(path.v.split("/").pop()!, { path }))
+  );
   useViewSettings.setState({ loaded: false, singleClickCentre: false, error: null });
   useFolderUi.setState({ sort: {} });
   useFolderStatus.setState({ byTab: {} });
@@ -389,6 +394,26 @@ test("a_listing_error_replaces_the_list", async () => {
   expect(screen.queryByTestId("folder-list")).toBeNull();
 });
 
+test("a_folder_that_can_be_neither_listed_nor_watched_shows_only_the_read_error", async () => {
+  const notDir = (what: string) => ({
+    kind: "Io",
+    message: `${what}: /d: Not a directory (os error 20)`,
+    path: null,
+    details: null,
+  });
+  ipc.listDir.mockRejectedValue(notDir("list"));
+  ipc.watchDir.mockRejectedValue(notDir("watching"));
+  const tab = openTab();
+  render(<Host tab={tab} />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("This folder could not be read");
+  await waitFor(() => expect(ipc.watchDir).toHaveBeenCalled());
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  expect(screen.queryByText(/will not appear by themselves/)).toBeNull();
+});
+
 test("a_vanished_folder_shows_the_banner_and_goes_to_the_ancestor", async () => {
   let removed = false;
   ipc.listDir.mockImplementation((path: WirePath) =>
@@ -506,22 +531,58 @@ test("escape_closes_the_location_bar_and_gives_the_keyboard_to_the_list", async 
   expect(screen.getByTestId("folder-list")).toHaveFocus();
 });
 
-test("a_missing_location_is_navigated_to_and_shown_as_gone_by_the_view", async () => {
+test("a_missing_location_is_refused_in_the_bar_and_the_tab_stays", async () => {
   await mount([], "/d");
   fireEvent.keyDown(window, { key: "l", ctrlKey: true });
   const input = await screen.findByRole("textbox", { name: /location/i });
   ipc.listDir.mockClear();
-  ipc.listDir.mockImplementation((path: WirePath) =>
-    path.v === "/"
-      ? Promise.resolve([])
-      : Promise.reject({ kind: "NotFound", message: "nope", path: null, details: null })
-  );
+  ipc.entryOf.mockRejectedValue({
+    kind: "NotFound",
+    message: "/nope: No such file or directory",
+    path: null,
+    details: null,
+  });
   fireEvent.change(input, { target: { value: "/nope" } });
   fireEvent.keyDown(input, { key: "Enter" });
-  expect(await screen.findByTestId("gone-banner")).toHaveTextContent("/nope");
-  expect((activeTab(useTabs.getState()) as FolderTab).path).toEqual(p("/nope"));
-  // The bar did not list the folder to check it: the view's own listing is the only one.
-  expect(ipc.listDir.mock.calls.filter((c) => (c[0] as WirePath).v === "/nope")).toHaveLength(1);
+  expect(await screen.findByRole("alert")).toHaveTextContent("NotFound: /nope");
+  expect(input).toHaveFocus();
+  expect((activeTab(useTabs.getState()) as FolderTab).path).toEqual(p("/d"));
+  expect(screen.queryByTestId("gone-banner")).toBeNull();
+  expect(ipc.listDir).not.toHaveBeenCalled();
+});
+
+test("a_file_typed_in_the_location_bar_is_shown_selected_in_its_folder", async () => {
+  await mount([], "/d");
+  fireEvent.keyDown(window, { key: "l", ctrlKey: true });
+  const input = await screen.findByRole("textbox", { name: /location/i });
+  const spec = entry("spec.pdf", { mime: "application/pdf" }, "/docs");
+  ipc.entryOf.mockResolvedValue(spec);
+  ipc.listDir.mockResolvedValue([dir("a", { path: p("/docs/a") }), spec]);
+  fireEvent.change(input, { target: { value: "/docs/spec.pdf" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  await waitFor(() =>
+    expect((activeTab(useTabs.getState()) as FolderTab).path).toEqual(p("/docs"))
+  );
+  const tab = activeTab(useTabs.getState()) as FolderTab;
+  await waitFor(() =>
+    expect(folderController(tab.id)!.selectedPaths()).toEqual([p("/docs/spec.pdf")])
+  );
+  expect(ipc.openPaths).not.toHaveBeenCalled();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a_file_typed_in_the_location_bar_from_its_own_folder_is_selected_there", async () => {
+  await mount([entry("a"), entry("b")], "/d");
+  const tab = activeTab(useTabs.getState()) as FolderTab;
+  fireEvent.keyDown(window, { key: "l", ctrlKey: true });
+  const input = await screen.findByRole("textbox", { name: /location/i });
+  ipc.entryOf.mockResolvedValue(entry("b"));
+  fireEvent.change(input, { target: { value: "/d/b" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  await waitFor(() => expect(folderController(tab.id)!.selectedPaths()).toEqual([p("/d/b")]));
+  const now = activeTab(useTabs.getState()) as FolderTab;
+  expect(now.path).toEqual(p("/d"));
+  expect(now.history).toHaveLength(1);
 });
 
 test("an_unchanged_location_keeps_the_original_path", async () => {
