@@ -1328,7 +1328,10 @@ fn a_move_onto_an_open_document_leaves_both_registered_and_names_the_one_not_mov
     reg.insert(Path::new("/x/a.txt"), tab("main", "t2"));
     let out = reg.retarget(Path::new("/w/a.txt"), Path::new("/x/a.txt"));
     assert!(out.moved.is_empty());
-    assert_eq!(out.kept, vec![PathBuf::from("/w/a.txt")]);
+    assert_eq!(
+        out.kept,
+        vec![moved("/w/a.txt", "/x/a.txt", tab("main", "t1"))]
+    );
     assert_eq!(at(&reg, "/w/a.txt"), Some(tab("main", "t1")));
     assert_eq!(at(&reg, "/x/a.txt"), Some(tab("main", "t2")));
 }
@@ -1344,7 +1347,10 @@ fn a_folder_move_with_one_collision_moves_the_rest_and_names_the_one_kept() {
         out.moved,
         vec![moved("/w/dir/a.txt", "/x/dir/a.txt", tab("main", "t1"))]
     );
-    assert_eq!(out.kept, vec![PathBuf::from("/w/dir/b.txt")]);
+    assert_eq!(
+        out.kept,
+        vec![moved("/w/dir/b.txt", "/x/dir/b.txt", tab("main", "t2"))]
+    );
     assert_eq!(at(&reg, "/w/dir/b.txt"), Some(tab("main", "t2")));
     assert_eq!(at(&reg, "/x/dir/b.txt"), Some(tab("main", "t3")));
 }

@@ -212,8 +212,9 @@ pub struct Moved {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Retargeted {
     pub moved: Vec<Moved>,
-    /// The documents not moved because their new path is already open.
-    pub kept: Vec<PathBuf>,
+    /// The documents not moved because their new path is already open: where each was meant to
+    /// go, and the place that still holds it at its old path.
+    pub kept: Vec<Moved>,
 }
 
 #[derive(Default)]
@@ -409,7 +410,13 @@ impl OpenRegistry {
         let mut out = Retargeted::default();
         for (old, new) in found {
             if book.map.contains_key(&new) {
-                out.kept.push(old);
+                if let Some(entry) = book.map.get(&old) {
+                    out.kept.push(Moved {
+                        from: old,
+                        to: new,
+                        location: entry.location.clone(),
+                    });
+                }
                 continue;
             }
             if let Some(entry) = book.map.remove(&old) {

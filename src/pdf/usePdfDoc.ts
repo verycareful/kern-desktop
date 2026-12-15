@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   EVENT_DOC_MOVED,
+  EVENT_DOC_MOVED_ONTO_OPEN,
   entryOf,
   on,
   pathKey,
@@ -24,6 +25,7 @@ import {
   type WireStamp,
 } from "../ipc";
 import { sameEntry } from "../editor/same-entry";
+import { giveWayToOpenTab, movedOntoOpen } from "../editor/moved-onto-open";
 import { tabPlace } from "../editor/useTextDoc";
 import { errorText } from "../ops/error-text";
 import { baseName } from "../ops/labels";
@@ -520,6 +522,36 @@ export function usePdfDoc(tabId: string, path: WirePath, opts: PdfDocOptions = {
       moving: state.moving,
     };
   });
+
+  // ---- moved onto a file another place has open (see editor/moved-onto-open.ts) ----
+  // The read-only state stays until Save As gives the document a path of its own.
+  useEffect(() => {
+    if (!ready) return;
+    let alive = true;
+    let unlisten: UnlistenFn | null = null;
+    on(EVENT_DOC_MOVED_ONTO_OPEN, (ev) => {
+      if (pathKey(latestPath.current) !== pathKey(ev.from)) return;
+      if (!facts.current.modified) {
+        giveWayToOpenTab(tabId, ev.from, ev.to);
+        return;
+      }
+      const held = movedOntoOpen(ev.from, ev.to);
+      setState((s) => ({ ...s, readOnly: held }));
+    }).then(
+      (off) => {
+        if (alive) unlisten = off;
+        else off();
+      },
+      (e: unknown) =>
+        say(
+          `${baseName(latestPath.current)} will not say when it is moved onto an open file: ${errorText(toWireError(e))}`
+        )
+    );
+    return () => {
+      alive = false;
+      unlisten?.();
+    };
+  }, [ready, tabId]);
   const here = opts.location ?? tabPlace(tabId);
   const writing = usePdfSave({
     tabId,

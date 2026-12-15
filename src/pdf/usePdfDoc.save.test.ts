@@ -5,6 +5,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import {
   EVENT_DIR_CHANGED,
   EVENT_DOC_MOVED,
+  EVENT_DOC_MOVED_ONTO_OPEN,
   type PdfEditAnswer,
   type WireEntry,
   type WireError,
@@ -29,6 +30,7 @@ const ipc = vi.hoisted(() => ({
   entryOf: vi.fn(),
   watchDir: vi.fn(),
   unwatchDir: vi.fn(),
+  openPaths: vi.fn(),
 }));
 vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
 vi.mock("./system-fonts", () => ({ ensureSystemFonts: () => Promise.resolve() }));
@@ -213,6 +215,37 @@ test("a_read_only_document_is_not_saved_in_place", async () => {
   expect(ipc.pdfSave).not.toHaveBeenCalled();
   expect(useOps.getState().notice?.text).toMatch(/read-only here\. Use Save As/);
   expect(result.current.readOnly).toBeNull();
+});
+
+// ---- moved onto a file another tab has open ----
+
+test("an_edited_document_moved_onto_an_open_file_stays_read_only_and_is_not_saved_in_place", async () => {
+  const { result } = await edited();
+  await waitFor(() => expect(handlers[EVENT_DOC_MOVED_ONTO_OPEN]).toBeDefined());
+  await emit(EVENT_DOC_MOVED_ONTO_OPEN, { from: FILE, to: OTHER });
+  expect(result.current.readOnly).toEqual({
+    kind: "MovedOntoOpen",
+    detail: "book.pdf was moved onto novel.pdf, which is open in another tab.",
+  });
+  expect(tab()).toMatchObject({ path: FILE, dirty: true });
+  await act(() => result.current.save());
+  expect(ipc.pdfSave).not.toHaveBeenCalled();
+  expect(ipc.openPaths).not.toHaveBeenCalled();
+});
+
+test("an_unedited_document_moved_onto_an_open_file_closes_and_brings_that_tab_forward", async () => {
+  ipc.openPaths.mockResolvedValue([{ path: OTHER, action: "focus", location: null, error: null }]);
+  const { result } = mount();
+  await waitFor(() => expect(result.current.phase).toBe("ready"));
+  await waitFor(() => expect(handlers[EVENT_DOC_MOVED_ONTO_OPEN]).toBeDefined());
+  await emit(EVENT_DOC_MOVED_ONTO_OPEN, { from: FILE, to: OTHER });
+  expect(tab()).toBeUndefined();
+  await waitFor(() =>
+    expect(ipc.openPaths).toHaveBeenCalledExactlyOnceWith([OTHER], "inside", "kern")
+  );
+  expect(useOps.getState().notice?.text).toBe(
+    "book.pdf was moved onto novel.pdf, which is open in another tab: it is shown there."
+  );
 });
 
 // ---- the file changed under the app ----

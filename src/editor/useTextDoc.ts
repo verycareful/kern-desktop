@@ -6,6 +6,7 @@ import {
   EVENT_DIR_CHANGED,
   EVENT_DIR_GONE,
   EVENT_DOC_MOVED,
+  EVENT_DOC_MOVED_ONTO_OPEN,
   EVENT_DOC_RELEASED,
   docClosed,
   docOpenElsewhere,
@@ -43,6 +44,8 @@ import { registerDoc } from "./doc-controller";
 import { sameEntry } from "./same-entry";
 import { useDocStatus } from "./doc-status";
 import type { HandedDoc } from "./handed-doc";
+import { giveWayToOpenTab, movedOntoOpen } from "./moved-onto-open";
+import { MOVED_ONTO_OPEN } from "./read-only-text";
 
 // One open text document. The hook owns what
 // the editor must not lose: the file as it was opened or last saved (stamp,
@@ -668,6 +671,26 @@ export function useTextDoc(tabId: string, path: WirePath, opts: TextDocOptions =
           `${baseName(latestPlace.current.path)} will not follow a rename or a move: ${errorText(toWireError(e))}`
         )
     );
+    // Moved onto a file another place has open: see moved-onto-open.ts. The read-only state holds
+    // whatever a reload finds, until Save As puts the text in a file of its own.
+    on(EVENT_DOC_MOVED_ONTO_OPEN, (ev) => {
+      if (pathKey(latestPlace.current.path) !== pathKey(ev.from)) return;
+      if (!st.current.dirty) {
+        giveWayToOpenTab(tabId, ev.from, ev.to);
+        return;
+      }
+      heldElsewhere.current = movedOntoOpen(ev.from, ev.to);
+      patch({ readOnly: heldElsewhere.current });
+    }).then(
+      (off) => {
+        if (alive) unlisten.push(off);
+        else off();
+      },
+      (e: unknown) =>
+        say(
+          `${baseName(latestPlace.current.path)} will not say when it is moved onto an open file: ${errorText(toWireError(e))}`
+        )
+    );
     return () => {
       alive = false;
       unlisten.forEach((u) => u());
@@ -1017,6 +1040,8 @@ export function useTextDoc(tabId: string, path: WirePath, opts: TextDocOptions =
           file.current = facts;
           saved.current = snap;
           ownedKey.current = pathKey(facts.path);
+          // The text is in a file of its own now: a file moved onto an open one no longer holds it.
+          if (heldElsewhere.current?.kind === MOVED_ONTO_OPEN) heldElsewhere.current = null;
           const now = current.current;
           patch({
             saving: false,

@@ -23,7 +23,7 @@ import {
 } from "../ipc";
 import { logError } from "./error-log";
 import { errorText } from "./error-text";
-import { baseName, opLabels } from "./labels";
+import { opLabels } from "./labels";
 import { needsAttention, type Outcome } from "./outcome";
 import { runOp, type RunningOp } from "./run-op";
 
@@ -250,12 +250,9 @@ export const useOps = create<OpsState>()((set, get) => ({
   async documentsMoved(pairs) {
     if (pairs.length === 0) return;
     try {
-      const { kept } = await docMoved(pairs);
-      for (const path of kept) {
-        get().notify(
-          `${baseName(path)} was moved, but its tab was not: the new place is open in another tab.`
-        );
-      }
+      // A document that could not follow (its new path is open in another place) is told so by
+      // the backend in its own window, and its tab says what became of it.
+      await docMoved(pairs);
     } catch (e) {
       get().notify(
         `Tabs open on the renamed files may not follow them: ${errorText(toWireError(e))}`

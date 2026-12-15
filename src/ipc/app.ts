@@ -337,7 +337,7 @@ export interface MovedPair {
  * Tells the backend that files were renamed or moved inside Kern. Every open document at a `from`,
  * or under it for a folder, is registered under its new path and its window is told
  * (`EVENT_DOC_MOVED`). `kept` lists the documents not moved because their new path is open
- * already; their tabs still show the old file.
+ * already; their windows are told that instead (`EVENT_DOC_MOVED_ONTO_OPEN`).
  */
 export const docMoved = (pairs: MovedPair[]) =>
   invoke<{ kept: WirePath[] }>("doc_moved", { pairs });
