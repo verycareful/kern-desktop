@@ -57,3 +57,15 @@ test("an_icon_button_is_34px", () => {
   expect(icon).toMatch(/width:\s*34px/);
   expect(icon).toMatch(/height:\s*34px/);
 });
+
+test("a_pressed_icon_draws_its_ring_as_a_border_inside_its_34px", () => {
+  const icon = css.match(/\.kern-pdf-tool\[data-collapsed="true"\]\s*\{([^}]*)\}/)?.[1] ?? "";
+  expect(icon).toMatch(/box-sizing:\s*border-box/);
+  expect(icon).toMatch(/border:\s*1px solid transparent/);
+  const pressed =
+    css.match(
+      /\.kern-pdf-tool\[data-collapsed="true"\]\[aria-pressed="true"\]\s*\{([^}]*)\}/
+    )?.[1] ?? "";
+  expect(pressed).toMatch(/border-color:\s*var\(--kern-accent\)/);
+  expect(pressed).toMatch(/box-shadow:\s*none/);
+});
