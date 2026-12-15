@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 
-//! Command-line arguments as paths, and the one option.
+//! Command-line arguments as paths, and the options.
 //!
-//! `--apply-settings FILE`, as the first argument with exactly one more,
-//! merges the JSON object in FILE into the settings and exits, with no window
-//! (the installer uses it). Anywhere else it is an ordinary argument, and
-//! after the first `--` a path, so a file of that name still opens.
+//! `--version` and `--help`, each alone, print and exit. `--apply-settings FILE`,
+//! as the first argument with exactly one more, merges the JSON object in FILE
+//! into the settings and exits, with no window (the installer uses it); the
+//! other options of the installer and of updates are read the same way.
+//! Before the first `--`, any other argument that starts with `-` is refused,
+//! so a mistyped option is never opened as a file; after it every argument is
+//! a path, so a file of any name still opens (as does `./-name`).
 //!
 //! The arguments are the ones after the program name, as raw bytes: a file
 //! name need not be UTF-8 and must reach the router unchanged. The desktop
@@ -62,7 +65,32 @@ pub enum Plan {
     MakeDefault,
     /// Give back the defaults Kern took the place of, then exit.
     RestoreDefaults,
+    /// Print the version label, then exit.
+    Version,
+    /// Print [`HELP_TEXT`], then exit.
+    Help,
+    /// The command line is not one Kern takes: say why, then exit.
+    Usage(String),
 }
+
+/// The option that prints the version label.
+pub const VERSION: &str = "--version";
+
+/// The option that prints [`HELP_TEXT`].
+pub const HELP: &str = "--help";
+
+/// What `kern --help` prints.
+pub const HELP_TEXT: &str = "\
+Usage: kern [PATH]...
+Opens each PATH in Kern: a folder in a folder tab, a text file or a PDF in the
+editor, and any other file in its default application. With no PATH, Kern opens
+your Home folder, or brings forward the window that is open.
+
+Options:
+  --help     Print this help and exit.
+  --version  Print the version and exit.
+  --         Take every argument after it as a path, also one that starts with -.
+";
 
 /// The option that applies a settings patch from a file.
 pub const APPLY_SETTINGS: &str = "--apply-settings";
@@ -110,12 +138,44 @@ pub fn plan(argv: &[OsString], cwd: &Path) -> Plan {
             };
         }
     }
+    if let Some(planned) = option_plan(argv) {
+        return planned;
+    }
     let parsed = parse_args_report(argv, cwd);
     if parsed.paths.is_empty() && parsed.errors.is_empty() {
         Plan::Home
     } else {
         Plan::Open(parsed)
     }
+}
+
+/// The options that are taken only as the first argument (see [`plan`]).
+const FIRST_ONLY: [&str; 5] = [
+    APPLY_SETTINGS,
+    RECORD_PREVIOUS_VERSION,
+    PRINT_SETTINGS,
+    MAKE_DEFAULT,
+    RESTORE_DEFAULTS,
+];
+
+/// The plan for the first argument before `--` that starts with `-`, if there is one:
+/// `--version` or `--help` given alone, or why the command line is refused.
+fn option_plan(argv: &[OsString]) -> Option<Plan> {
+    let arg = argv
+        .iter()
+        .take_while(|a| a.as_bytes() != b"--")
+        .find(|a| a.as_bytes().starts_with(b"-"))?;
+    let words = arg.to_string_lossy();
+    let alone = argv.len() == 1;
+    Some(match words.as_ref() {
+        VERSION if alone => Plan::Version,
+        HELP if alone => Plan::Help,
+        VERSION | HELP => Plan::Usage(format!("{words} takes no other argument")),
+        option if FIRST_ONLY.contains(&option) => {
+            Plan::Usage(format!("{option} must be the first argument"))
+        }
+        _ => Plan::Usage(format!("unknown option {words}")),
+    })
 }
 
 /// `--record-previous-version` takes exactly one version label.

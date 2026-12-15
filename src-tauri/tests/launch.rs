@@ -36,6 +36,25 @@ fn forwarded_launch_with_unknown_cwd_opens_absolute_and_reports_relative() {
     assert_eq!(q[0]["payload"]["kind"], json!("BadArgument"));
 }
 
+// A launching process refuses an unknown option itself; one forwarded anyway opens nothing.
+#[test]
+fn forwarded_unknown_option_opens_nothing_and_is_reported() {
+    let e = env(Duration::from_secs(5));
+    let f = e.text("a.txt");
+    let inv = Invocation {
+        argv: vec![f.into_os_string(), OsString::from("--bogus")],
+        cwd: e.files.clone(),
+        activation_token: String::new(),
+    };
+    tauri::async_runtime::block_on(handle_launch(&e.handle, inv, None));
+    assert!(e.handle.get_webview_window("doc-1").is_none());
+    let q = e.take("main");
+    assert_eq!(q.len(), 1, "{q:?}");
+    assert_eq!(q[0]["event"], json!(EVENT_OPEN_ERROR));
+    assert_eq!(q[0]["payload"]["kind"], json!("BadArgument"));
+    assert_eq!(q[0]["payload"]["message"], json!("unknown option --bogus"));
+}
+
 #[test]
 fn forwarded_non_utf8_path_reaches_the_window_with_its_bytes() {
     let e = env(Duration::from_secs(5));

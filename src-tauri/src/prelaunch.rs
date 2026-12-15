@@ -11,9 +11,11 @@
 //! forward to the running instance. A folder is a window, and so is a
 //! file kernkraft's MIME database says the editor opens as text.
 //!
-//! `--apply-settings FILE`, `--record-previous-version LABEL`, `--print-settings`,
-//! `--make-default` and `--restore-defaults` are also finished here: each does its
-//! work and exits without a window or the bus name.
+//! `--version`, `--help`, `--apply-settings FILE`, `--record-previous-version LABEL`,
+//! `--print-settings`, `--make-default` and `--restore-defaults` are also finished
+//! here: each does its work and exits without a window or the bus name. So is a
+//! command line with an option Kern does not take, which is never sent on to the
+//! running Kern as paths.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -29,6 +31,7 @@ use crate::instance::Invocation;
 use crate::open::PDF_MIME;
 use crate::print_settings::settings_lines;
 use crate::store::{CorruptReport, Store};
+use crate::whats_new::VERSION_LABEL;
 
 /// What one argument asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -48,6 +51,9 @@ pub enum Class {
 pub fn needs_window(arg_count: usize, classes: &[Class]) -> bool {
     arg_count == 0 || classes.iter().any(|c| matches!(c, Class::Window))
 }
+
+/// The process status of a command line Kern does not take.
+pub const USAGE_STATUS: i32 = 2;
 
 /// The process status of a launch without a window: 0 when everything
 /// started, else 1.
@@ -84,6 +90,19 @@ pub fn run(inv: &Invocation) -> Option<i32> {
         Plan::MakeDefault => return Some(make_default_launch()),
         Plan::RestoreDefaults => return Some(restore_defaults_launch()),
         Plan::RecordPreviousVersion(label) => return Some(record_previous_version_launch(&label)),
+        Plan::Version => {
+            println!("kern {VERSION_LABEL}");
+            return Some(0);
+        }
+        Plan::Help => {
+            print!("{}", cli::HELP_TEXT);
+            return Some(0);
+        }
+        Plan::Usage(reason) => {
+            eprintln!("kern: {reason}");
+            eprintln!("Run kern --help to see the options.");
+            return Some(USAGE_STATUS);
+        }
     };
     let base = base_dirs();
     let db: Result<MimeDb, String> = match &base {
