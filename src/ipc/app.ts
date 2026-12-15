@@ -131,6 +131,10 @@ export interface CorruptReport {
 export interface PruneReport {
   pins_removed: WirePath[];
   recents_removed: WirePath[];
+  /** The pins were left as they were: they changed every time they were looked at. */
+  pins_skipped: boolean;
+  /** As pins_skipped, for the recents. */
+  recents_skipped: boolean;
   errors: WireItemError[];
   corrupt: CorruptReport[];
   pins: Pins;

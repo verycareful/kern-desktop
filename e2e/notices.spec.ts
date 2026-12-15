@@ -88,6 +88,8 @@ test("a_one_line_notice_has_its_text_centred_beside_its_dismiss_button", async (
     prune: {
       pins_removed: [],
       recents_removed: [],
+      pins_skipped: false,
+      recents_skipped: false,
       corrupt: [],
       pins: { entries: [] },
       recents: { entries: [] },

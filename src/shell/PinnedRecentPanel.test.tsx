@@ -37,6 +37,8 @@ function report(pins: string[], recents: [string, number][] = [], removed: strin
   return {
     pins_removed: removed.map(p),
     recents_removed: [],
+    pins_skipped: false,
+    recents_skipped: false,
     errors: [],
     corrupt: [],
     pins: { entries: pins.map(p) },
@@ -342,6 +344,24 @@ test("vanished_pin_pruned_on_focus", async () => {
   await waitFor(() => expect(pinRows()).toEqual(["a.txt"]));
   expect(ipc.prune).toHaveBeenCalledTimes(2);
   expect(screen.getByText("Removed from Pinned, since it no longer exists: gone.txt")).toBeTruthy();
+});
+
+test("a_prune_that_left_the_lists_alone_says_so", async () => {
+  await shown(["/home/t/a.txt"]);
+  ipc.prune.mockResolvedValue({
+    ...report(["/home/t/a.txt"]),
+    pins_skipped: true,
+    recents_skipped: true,
+  });
+  act(() => {
+    window.dispatchEvent(new Event("focus"));
+  });
+  expect(
+    await screen.findByText(
+      "Pinned and Recent could not be checked for places that no longer exist, since they kept changing. Kern checks again when its window next comes forward."
+    )
+  ).toBeTruthy();
+  expect(pinRows()).toEqual(["a.txt"]);
 });
 
 test("a_failed_open_is_shown_and_prunes", async () => {

@@ -44,6 +44,7 @@ use std::io::{self, ErrorKind};
 use std::marker::PhantomData;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -623,6 +624,11 @@ pub struct Loaded<T> {
 pub struct PruneReport {
     pub pins_removed: Vec<WirePath>,
     pub recents_removed: Vec<WirePath>,
+    /// The pins were left as they were: they changed every time they were
+    /// judged ([`PRUNE_TRIES`] times), so no judgement was still current.
+    pub pins_skipped: bool,
+    /// As `pins_skipped`, for the recents.
+    pub recents_skipped: bool,
     pub errors: Vec<WireItemError>,
     /// Store problems found on the way (see [`CorruptReport`]).
     pub corrupt: Vec<CorruptReport>,
@@ -1273,6 +1279,10 @@ struct JsonFile<T> {
     /// value) and keeps the ones still unreadable, whose raw value is written
     /// back as it was. Only touched under `guard`.
     reported: Mutex<HashSet<String>>,
+    /// Counts the changes to the file: every write, and a corrupt file moved
+    /// aside. Read under `guard` with the value, it says whether the file is
+    /// still as it was read (see [`JsonFile::update_if`]).
+    changes: AtomicU64,
     marker: PhantomData<fn() -> T>,
 }
 
@@ -1282,6 +1292,7 @@ impl<T: Stored> JsonFile<T> {
             path,
             guard: Mutex::new(()),
             reported: Mutex::new(HashSet::new()),
+            changes: AtomicU64::new(0),
             marker: PhantomData,
         }
     }
@@ -1321,6 +1332,7 @@ impl<T: Stored> JsonFile<T> {
             }
             Err(reason) => {
                 let moved = move_aside(&self.path, unix_secs()?)?;
+                self.changed();
                 Ok((
                     T::default(),
                     vec![CorruptReport {
@@ -1375,6 +1387,7 @@ impl<T: Stored> JsonFile<T> {
         bytes.push(b'\n');
         // Only Kern writes its settings files, so what is at the name is the copy to replace.
         write_bytes_atomic(&self.path, Expect::Anything, &bytes)?;
+        self.changed();
         let unreadable: HashSet<String> = T::parse(json)
             .map(|(_, problems)| problems.into_iter().map(|p| p.field).collect())
             .unwrap_or_default();
@@ -1382,14 +1395,52 @@ impl<T: Stored> JsonFile<T> {
         Ok(())
     }
 
+    /// Records a change to the file. Called under `guard`.
+    fn changed(&self) {
+        self.changes.fetch_add(1, AtomicOrdering::SeqCst);
+    }
+
     fn get(&self) -> Result<Loaded<T>, WireError> {
+        Ok(self.get_counted()?.0)
+    }
+
+    /// [`JsonFile::get`], with the change count the value was read at.
+    fn get_counted(&self) -> Result<(Loaded<T>, u64), WireError> {
         let _held = lock(&self.guard);
         let (value, corrupt) = self.load()?;
-        Ok(Loaded {
+        let count = self.changes.load(AtomicOrdering::SeqCst);
+        Ok((
+            Loaded {
+                value,
+                corrupt,
+                changed: false,
+            },
+            count,
+        ))
+    }
+
+    /// [`JsonFile::update`], only when the file has not changed since it was
+    /// read at the change count `count`; otherwise nothing is read or
+    /// written and the answer is `None`.
+    fn update_if(
+        &self,
+        count: u64,
+        change: impl FnOnce(&mut T) -> Result<bool, WireError>,
+    ) -> Result<Option<Loaded<T>>, WireError> {
+        let _held = lock(&self.guard);
+        if self.changes.load(AtomicOrdering::SeqCst) != count {
+            return Ok(None);
+        }
+        let (mut value, corrupt) = self.load()?;
+        let changed = change(&mut value)?;
+        if changed {
+            self.save(&value)?;
+        }
+        Ok(Some(Loaded {
             value,
             corrupt,
-            changed: false,
-        })
+            changed,
+        }))
     }
 
     /// Loads, runs `change` (which returns whether it changed the value),
@@ -1451,6 +1502,8 @@ impl Store {
     pub fn session_set_aside(&self) -> Result<(), WireError> {
         let _session = lock(&self.session.guard);
         let _closed = lock(&self.closed.guard);
+        self.session.changed();
+        self.closed.changed();
         match fs::rename(&self.session.path, &self.closed.path) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == ErrorKind::NotFound => remove_if_there(&self.closed.path),
@@ -1873,6 +1926,7 @@ impl Store {
     /// Deletes `binds.json`, so every action is back on its defaults. No file changes nothing.
     pub fn binds_clear(&self) -> Result<Loaded<Binds>, WireError> {
         let _held = lock(&self.binds.guard);
+        self.binds.changed();
         let existed = match fs::remove_file(&self.binds.path) {
             Ok(()) => true,
             Err(e) if e.kind() == ErrorKind::NotFound => false,
@@ -1906,51 +1960,129 @@ impl Store {
     ///
     /// The paths are examined without holding a store lock (a hung network
     /// mount must not block pinning). The removals are then applied under
-    /// the lock, to the entries still in the file: an entry added meanwhile
-    /// is untouched.
+    /// the lock, and only when the store has not changed since it was read:
+    /// a pin made meanwhile may be a path that was missing when it was
+    /// looked at and is there again. A store that changed is read and judged
+    /// again, up to [`PRUNE_TRIES`] times, after which it is left as it is
+    /// and named in the report (`pins_skipped`, `recents_skipped`). The pins
+    /// and the recents are judged apart: a change to one does not make the
+    /// other judge again.
     pub fn prune_with(&self, layouts: &[(PathBuf, usize)]) -> Result<PruneReport, WireError> {
+        self.prune_between(layouts, &mut |_| {})
+    }
+
+    /// [`Store::prune_with`], calling `between` with a store's file name
+    /// after its paths are judged and before the removals are applied: the
+    /// point at which a change to the store makes it judge again.
+    pub fn prune_between(
+        &self,
+        layouts: &[(PathBuf, usize)],
+        between: &mut dyn FnMut(&str),
+    ) -> Result<PruneReport, WireError> {
         let mut report = PruneReport::default();
         let mut corrupt = Vec::new();
-
-        let pins_seen = self.pins.get()?;
-        let recents_seen = self.recents.get()?;
-        corrupt.extend(pins_seen.corrupt);
-        corrupt.extend(recents_seen.corrupt);
-        let drop_pins = judge_all(pins_seen.value.entries.iter(), layouts, &mut report.errors);
-        let drop_recents = judge_all(
-            recents_seen.value.entries.iter().map(|e| &e.path),
+        let pins = prune_store(
+            &self.pins,
             layouts,
+            |pins| pins.entries.clone(),
+            |pins, gone| {
+                let mut removed = Vec::new();
+                pins.entries.retain(|e| {
+                    let drop = gone.contains(e);
+                    if drop {
+                        removed.push(e.clone());
+                    }
+                    !drop
+                });
+                pins.keep_editors_pinned();
+                removed
+            },
+            between,
+            &mut corrupt,
             &mut report.errors,
-        );
-
-        let pins = self.pins.update(|pins| {
-            pins.entries.retain(|e| {
-                let gone = drop_pins.contains(e);
-                if gone {
-                    report.pins_removed.push(e.clone());
-                }
-                !gone
-            });
-            pins.keep_editors_pinned();
-            Ok(!report.pins_removed.is_empty())
-        })?;
-        let recents = self.recents.update(|recents| {
-            recents.entries.retain(|e| {
-                let gone = drop_recents.contains(&e.path);
-                if gone {
-                    report.recents_removed.push(e.path.clone());
-                }
-                !gone
-            });
-            Ok(!report.recents_removed.is_empty())
-        })?;
-        corrupt.extend(pins.corrupt);
-        corrupt.extend(recents.corrupt);
-        report.corrupt = corrupt;
+        )?;
+        let recents = prune_store(
+            &self.recents,
+            layouts,
+            |recents| recents.entries.iter().map(|e| e.path.clone()).collect(),
+            |recents, gone| {
+                let mut removed = Vec::new();
+                recents.entries.retain(|e| {
+                    let drop = gone.contains(&e.path);
+                    if drop {
+                        removed.push(e.path.clone());
+                    }
+                    !drop
+                });
+                removed
+            },
+            between,
+            &mut corrupt,
+            &mut report.errors,
+        )?;
+        report.pins_removed = pins.removed;
+        report.pins_skipped = pins.skipped;
         report.pins = pins.value;
+        report.recents_removed = recents.removed;
+        report.recents_skipped = recents.skipped;
         report.recents = recents.value;
+        report.corrupt = corrupt;
         Ok(report)
     }
+}
+
+/// How many times a prune reads and judges a store before it leaves a
+/// store that changed every time as it is.
+pub const PRUNE_TRIES: usize = 3;
+
+/// What [`prune_store`] did to one store, with the store as it is afterwards.
+struct Pruned<T> {
+    value: T,
+    removed: Vec<WirePath>,
+    skipped: bool,
+}
+
+/// Prunes one store by [`Store::prune_with`]'s rules. `paths` lists the
+/// paths of its entries; `remove` drops the entries whose path is in the
+/// list given and answers the paths it dropped.
+fn prune_store<T: Stored>(
+    file: &JsonFile<T>,
+    layouts: &[(PathBuf, usize)],
+    paths: impl Fn(&T) -> Vec<WirePath>,
+    remove: impl Fn(&mut T, &[WirePath]) -> Vec<WirePath>,
+    between: &mut dyn FnMut(&str),
+    corrupt: &mut Vec<CorruptReport>,
+    errors: &mut Vec<WireItemError>,
+) -> Result<Pruned<T>, WireError> {
+    for _ in 0..PRUNE_TRIES {
+        let (seen, count) = file.get_counted()?;
+        corrupt.extend(seen.corrupt);
+        // Only the judgement that is applied says what could not be checked.
+        let mut judged = Vec::new();
+        let gone = judge_all(paths(&seen.value).iter(), layouts, &mut judged);
+        between(&file.file_name());
+        let mut removed = Vec::new();
+        let applied = file.update_if(count, |value| {
+            removed = remove(value, &gone);
+            Ok(!removed.is_empty())
+        })?;
+        if let Some(done) = applied {
+            corrupt.extend(done.corrupt);
+            errors.extend(judged);
+            return Ok(Pruned {
+                value: done.value,
+                removed,
+                skipped: false,
+            });
+        }
+    }
+    let now = file.get()?;
+    corrupt.extend(now.corrupt);
+    Ok(Pruned {
+        value: now.value,
+        removed: Vec::new(),
+        skipped: true,
+    })
 }
 
 /// The field names a settings patch may carry.
