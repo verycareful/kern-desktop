@@ -45,7 +45,8 @@ import {
 // a folder that leads back to a folder above it is shown as a loop and not opened; one whose identity cannot be told is not opened either, and says why.
 
 /**
- * How many folders Expand all opens before it stops and says so. Every open folder is listed and
+ * How many folders below the root Expand all leaves open, counting those already open (by hand or
+ * by an earlier Expand all), before it stops and says so. Every open folder is listed and
  * holds a watch from the user's inotify allowance (inotify(7), /proc/sys/fs/inotify/max_user_watches:
  * 8192 on a kernel that does not scale it with memory), which every program of the user shares; a
  * column of 256 open folders is also far longer than anyone reads. A folder such as a home folder
@@ -331,7 +332,13 @@ export function useTree(opts: TreeOptions): TreeApi {
     // listed, and its own listing then opens what is wanted below it. `wave` holds the folders
     // Expand all opened that have not listed yet; when it empties, Expand all is over, so a folder
     // opened by hand afterwards opens alone.
-    const want = { keys: new Set<string>(), all: false, budget: 0, wave: new Set<string>() };
+    const want = {
+      keys: new Set<string>(),
+      all: false,
+      budget: 0,
+      opened: 0,
+      wave: new Set<string>(),
+    };
     const endWave = () => {
       want.all = false;
       want.wave.clear();
@@ -352,11 +359,14 @@ export function useTree(opts: TreeOptions): TreeApi {
         if (want.budget === 0) {
           endWave();
           say(
-            `Expand all opened ${EXPAND_ALL_MAX} folders and stopped there, since each open folder is watched for changes. Open the others by hand.`
+            want.opened === 0
+              ? `${EXPAND_ALL_MAX} folders are open already, which is as many as Expand all opens. Close some, or open others by hand.`
+              : `Expand all stopped with ${EXPAND_ALL_MAX} folders open, since each open folder is watched for changes. Open the others by hand.`
           );
           return;
         }
         want.budget--;
+        want.opened++;
         want.wave.add(k);
         expand(e, key);
       }
@@ -380,7 +390,9 @@ export function useTree(opts: TreeOptions): TreeApi {
     const expandAll = () => {
       stopWanting();
       want.all = true;
-      want.budget = EXPAND_ALL_MAX;
+      // The root is not counted: it is open for as long as the tree is.
+      want.budget = Math.max(0, EXPAND_ALL_MAX - (current.folders.size - 1));
+      want.opened = 0;
       pursueListed();
       // Nothing was left to open.
       if (want.wave.size === 0) endWave();
