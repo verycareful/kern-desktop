@@ -185,3 +185,25 @@ test("the_selection_of_another_page_is_not_drawn_here", async () => {
   expect(screen.queryByTestId("pdf-selection")).toBeNull();
   expect(screen.queryByRole("toolbar", { name: "Selected text" })).toBeNull();
 });
+
+test("a_page_that_leaves_the_view_drops_its_text_unless_it_holds_the_selection", async () => {
+  const doc = testDoc({ handle: HANDLE, pages: 1, pageRevisions: [0] });
+  const at = (visible: boolean) => (
+    <TextLayer tabId={TAB} doc={doc} page={0} visible={visible} current />
+  );
+  const view = render(at(true));
+  await screen.findByText("hello");
+  view.rerender(at(false));
+  expect(screen.queryByText("hello")).toBeNull();
+  // Back near the view, the text comes from the cache: the page is not read again.
+  view.rerender(at(true));
+  await screen.findByText("hello");
+  expect(ipc.pdfText).toHaveBeenCalledTimes(1);
+  // With a selection on it, the page keeps the text the selection is drawn from.
+  await drag(screen.getByTestId("pdf-text-0"), 1, 3);
+  view.rerender(at(false));
+  expect(screen.getByText("hello")).toBeTruthy();
+  // Once the selection ends, the text goes.
+  act(() => usePdfSelection.getState().clear(TAB));
+  expect(screen.queryByText("hello")).toBeNull();
+});
