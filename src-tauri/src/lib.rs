@@ -8,6 +8,7 @@ pub mod dnd;
 pub mod drop_rule;
 pub mod error_log;
 pub mod filemanager1;
+pub mod fm_service;
 pub mod guard;
 pub mod handled;
 pub mod identity;
