@@ -187,3 +187,39 @@ test("a_changed_file_is_asked_for_again", async () => {
   expect(ipc.thumbRequest).not.toHaveBeenCalled();
   expect(result.current.get("Utf8:/d/a.png")).toEqual({ state: "ready", url: "asset:///c/y.png" });
 });
+
+test("the_thumbnails_of_one_frame_are_drawn_in_one_render", async () => {
+  const frames: FrameRequestCallback[] = [];
+  const cancel = vi.fn();
+  vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => frames.push(f));
+  vi.stubGlobal("cancelAnimationFrame", cancel);
+  try {
+    const visible = [img("a.png"), img("b.png"), img("c.png")];
+    let renders = 0;
+    const { result, unmount } = renderHook(() => {
+      renders++;
+      return useThumbnails("t1", visible, "normal");
+    });
+    await waitFor(() => expect(handler).toBeDefined());
+    const before = renders;
+    // Each thumbnail arrives as an event of its own, as the backend sends them.
+    for (const n of ["a", "b", "c"]) {
+      act(() =>
+        handler!({ key: "t1", path: p(`/d/${n}.png`), file: p(`/c/${n}.png`), error: null })
+      );
+    }
+    // Recorded at once, drawn with the next frame, once for the three.
+    expect(result.current.size).toBe(3);
+    expect(renders).toBe(before);
+    expect(frames).toHaveLength(1);
+    act(() => frames.shift()!(0));
+    expect(renders).toBe(before + 1);
+    // A thumbnail in a later frame asks for that frame; one left waiting goes with the view.
+    act(() => handler!({ key: "t1", path: p("/d/a.png"), file: p("/c/a2.png"), error: null }));
+    expect(frames).toHaveLength(1);
+    unmount();
+    expect(cancel).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
