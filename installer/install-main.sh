@@ -18,7 +18,12 @@ reinstalls it when it is already installed.
   --from DIR   Install from release files already downloaded to DIR
                (SHA256SUMS, the deb, the AppImage and uninstall.sh). Nothing
                is downloaded.
-  --help       Show this text."
+  --help       Show this text.
+
+Environment:
+  DESTDIR      Stage an install for everyone under this directory, as a
+               package build does: the files go below DESTDIR and name the
+               paths they have once the tree is copied to /. apt is not used."
 
 OPT_DEFAULTS=0
 OPT_FROM=""
@@ -88,9 +93,11 @@ welcome() {
 }
 
 # The format for a scope: the deb where apt manages packages, else the
-# extracted AppImage.
+# extracted AppImage. A staged install is never the deb, since apt installs
+# into the host and not under DESTDIR.
 format_for() {
-    if [[ $1 == system ]] && command -v apt-get >/dev/null 2>&1 && command -v dpkg-query >/dev/null 2>&1; then
+    scope_paths "$1"
+    if [[ $1 == system && -z $L_ROOT ]] && command -v apt-get >/dev/null 2>&1 && command -v dpkg-query >/dev/null 2>&1; then
         printf deb
     else
         printf appimage

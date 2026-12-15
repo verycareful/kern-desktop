@@ -282,6 +282,13 @@ cargo_to_label() {
 # deb through apt where apt exists, else the extracted AppImage under
 # /opt/kern with /usr/local/bin/kern and /usr/local/share.
 #
+# DESTDIR stages a system install under another root, as packaging does:
+# every system path written or looked at is prefixed with it, while the
+# paths written into files (the menu entry's Exec, the launcher's target,
+# installed-files) are the ones the files will have once the staged tree is
+# copied to /. A staged install never uses apt, whose packages are the
+# host's and not the staged root's. The user scope ignores DESTDIR.
+#
 # The record, install.env, lives in the scope's lib directory beside
 # uninstall.sh and installed-files (every file put outside that directory).
 # It is KEY=value lines, read line by line and never sourced, so a value is
@@ -296,25 +303,52 @@ KERN_FORMAT=""
 KERN_PREV_FM=""
 FOUND=""
 
+L_ROOT=""
 L_LIB=""
 L_BIN=""
 L_SHARE=""
 L_SUDO=()
 
-# scope_paths SCOPE: sets L_LIB, L_BIN, L_SHARE and L_SUDO for the scope.
+# Sets L_ROOT to DESTDIR without its trailing slashes, so an unset, empty
+# or "/" DESTDIR is the real root, "". A relative DESTDIR would mean
+# another place in every directory the installer runs a command in, so it
+# is refused.
+destdir_root() {
+    L_ROOT=${DESTDIR:-}
+    while [[ $L_ROOT == */ ]]; do L_ROOT=${L_ROOT%/}; done
+    [[ -z $L_ROOT || $L_ROOT == /* ]] || ui_fail 1 "DESTDIR must be an absolute path, not $DESTDIR."
+}
+
+# Whether the user can write under L_ROOT without sudo: the nearest
+# directory of L_ROOT that exists is writable.
+root_writable() {
+    local d=$L_ROOT
+    while [[ -n $d && ! -e $d ]]; do d=${d%/*}; done
+    [[ -n $d && -d $d && -w $d ]]
+}
+
+# final_path PATH: PATH as it is once the staged tree is copied to /.
+final_path() {
+    printf '%s\n' "${1#"$L_ROOT"}"
+}
+
+# scope_paths SCOPE: sets L_ROOT, L_LIB, L_BIN, L_SHARE and L_SUDO for the
+# scope. A staged system install that the user can write needs no sudo.
 scope_paths() {
     case "$1" in
     user)
+        L_ROOT=""
         L_LIB="$HOME/.local/lib/kern"
         L_BIN="$HOME/.local/bin/kern"
         L_SHARE="${XDG_DATA_HOME:-$HOME/.local/share}"
         L_SUDO=()
         ;;
     system)
-        L_LIB="/opt/kern"
-        L_BIN="/usr/local/bin/kern"
-        L_SHARE="/usr/local/share"
-        if ((EUID == 0)); then L_SUDO=(); else L_SUDO=(sudo); fi
+        destdir_root
+        L_LIB="$L_ROOT/opt/kern"
+        L_BIN="$L_ROOT/usr/local/bin/kern"
+        L_SHARE="$L_ROOT/usr/local/share"
+        if ((EUID == 0)) || { [[ -n $L_ROOT ]] && root_writable; }; then L_SUDO=(); else L_SUDO=(sudo); fi
         ;;
     *) ui_fail 1 "Unknown install scope: $1" ;;
     esac
@@ -350,7 +384,8 @@ kern_running() {
     fi
 }
 
-# The installed Kern binary for a scope and format.
+# The installed Kern binary for a scope and format, where this script can
+# run it (under DESTDIR for a staged install).
 kern_binary() {
     if [[ $2 == deb ]]; then
         printf '%s\n' /usr/bin/kern
@@ -390,7 +425,8 @@ record_read() {
 # installed_kern: sets FOUND to record-user or record-system (with the
 # KERN_* variables), deb (a Kern deb installed without this script, which
 # is adopted), foreign <path> (a Kern this script did not install and will
-# not touch), or none.
+# not touch), or none. The system paths are looked for under DESTDIR, and
+# the host's packages are not asked about a staged root.
 installed_kern() {
     local scope status version path
     FOUND=none
@@ -402,7 +438,8 @@ installed_kern() {
             return 0
         fi
     done
-    if command -v dpkg-query >/dev/null 2>&1; then
+    # The loop ends on the system scope, so L_ROOT and the L_* paths are its.
+    if [[ -z $L_ROOT ]] && command -v dpkg-query >/dev/null 2>&1; then
         status=$(dpkg-query -W -f='${Status}|${Version}' "$KERN_PKG" 2>/dev/null || true)
         if [[ $status == "install ok installed|"* ]]; then
             version=$(cargo_to_label "${status#*|}")
@@ -414,9 +451,9 @@ installed_kern() {
     for path in \
         "$HOME/.local/bin/kern" \
         "${XDG_DATA_HOME:-$HOME/.local/share}/applications/$KERN_APP_ID.desktop" \
-        /usr/local/bin/kern \
-        "/usr/local/share/applications/$KERN_APP_ID.desktop" \
-        "/usr/share/applications/$KERN_APP_ID.desktop"; do
+        "$L_BIN" \
+        "$L_SHARE/applications/$KERN_APP_ID.desktop" \
+        "$L_ROOT/usr/share/applications/$KERN_APP_ID.desktop"; do
         if [[ -e $path || -L $path ]]; then
             FOUND="foreign $path"
             return 0
@@ -474,18 +511,18 @@ layout_install() {
 
         share_src="$L_LIB/$version/usr/share"
         entry="$L_SHARE/applications/$KERN_APP_ID.desktop"
-        sed "s|^Exec=kern |Exec=$L_BIN |" "$share_src/applications/$KERN_APP_ID.desktop" >"$work/kern.desktop"
+        sed "s|^Exec=kern |Exec=$(final_path "$L_BIN") |" "$share_src/applications/$KERN_APP_ID.desktop" >"$work/kern.desktop"
         as_scope install -D -m 0644 "$work/kern.desktop" "$entry"
-        placed+=("$entry")
+        placed+=("$(final_path "$entry")")
         while IFS= read -r icon; do
             rel=${icon#"$share_src/"}
             as_scope install -D -m 0644 "$icon" "$L_SHARE/$rel"
-            placed+=("$L_SHARE/$rel")
+            placed+=("$(final_path "$L_SHARE/$rel")")
         done < <(find "$share_src/icons/hicolor" -path '*/apps/kern.*' -type f 2>/dev/null)
         if [[ -f $share_src/metainfo/$KERN_APP_ID.metainfo.xml ]]; then
             as_scope install -D -m 0644 "$share_src/metainfo/$KERN_APP_ID.metainfo.xml" \
                 "$L_SHARE/metainfo/$KERN_APP_ID.metainfo.xml"
-            placed+=("$L_SHARE/metainfo/$KERN_APP_ID.metainfo.xml")
+            placed+=("$(final_path "$L_SHARE/metainfo/$KERN_APP_ID.metainfo.xml")")
         fi
         # The launcher is a script, not a symlink: AppRun finds its hooks
         # through the directory of $0, which for a symlink is the link's own
@@ -494,10 +531,10 @@ layout_install() {
         # from as OWD, as the AppImage runtime does, and Kern resolves a
         # relative path argument from there.
         # shellcheck disable=SC2016 # $PWD is for the launcher to expand when it runs
-        printf '#!/usr/bin/env bash\nexport OWD="$PWD"\nexec %q "$@"\n' "$L_LIB/current/AppRun" >"$work/kern.launcher"
+        printf '#!/usr/bin/env bash\nexport OWD="$PWD"\nexec %q "$@"\n' "$(final_path "$L_LIB/current/AppRun")" >"$work/kern.launcher"
         as_scope rm -f "$L_BIN"
         as_scope install -D -m 0755 "$work/kern.launcher" "$L_BIN"
-        placed+=("$L_BIN")
+        placed+=("$(final_path "$L_BIN")")
         printf '%s\n' "${placed[@]}" | as_scope tee "$L_LIB/installed-files" >/dev/null
 
         # An update leaves the version it replaced behind; it goes now.
@@ -513,7 +550,8 @@ layout_install() {
 
 # layout_remove: removes the install installed_kern found (KERN_SCOPE and
 # KERN_FORMAT). Only the files installed-files names are removed outside
-# the lib directory.
+# the lib directory; it names them as they are once copied to /, so they
+# are looked for under DESTDIR.
 layout_remove() {
     local path
     scope_paths "$KERN_SCOPE"
@@ -523,6 +561,7 @@ layout_remove() {
     elif [[ -f $L_LIB/installed-files ]]; then
         while IFS= read -r path; do
             [[ -z $path ]] && continue
+            path=$L_ROOT$path
             if [[ $path == "$L_SHARE/"* || $path == "$L_BIN" ]]; then
                 as_scope rm -f -- "$path"
             fi
@@ -547,7 +586,10 @@ Removes Kern for Linux as install.sh installed it.
 
   --defaults   Ask nothing: remove Kern and keep its settings, binds, pins and
                recents.
-  --help       Show this text."
+  --help       Show this text.
+
+Environment:
+  DESTDIR      Remove an install for everyone staged under this directory."
 
 OPT_DEFAULTS=0
 

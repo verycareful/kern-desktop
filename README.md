@@ -203,6 +203,9 @@ Settings shows it again.
   keeps your settings, binds, pins and recents.
 - `--from DIR` installs from release files you have already downloaded
   (`SHA256SUMS`, the deb, the AppImage and `uninstall.sh`), with no network.
+- `DESTDIR=/path` stages an install for everyone under that directory, as a
+  package build does: the files go below it and name the paths they have
+  once the tree is copied to `/`. apt is not used.
 
 For you alone, the AppImage is unpacked under `~/.local/lib/kern`, so it needs
 no FUSE, with `~/.local/bin/kern` and the menu entry under `~/.local/share`.

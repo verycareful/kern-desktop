@@ -16,7 +16,10 @@ Removes Kern for Linux as install.sh installed it.
 
   --defaults   Ask nothing: remove Kern and keep its settings, binds, pins and
                recents.
-  --help       Show this text."
+  --help       Show this text.
+
+Environment:
+  DESTDIR      Remove an install for everyone staged under this directory."
 
 OPT_DEFAULTS=0
 
