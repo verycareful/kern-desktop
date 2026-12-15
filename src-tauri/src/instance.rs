@@ -12,6 +12,11 @@
 //! (xdg-activation-v1, from `XDG_ACTIVATION_TOKEN`) lets the compositor
 //! raise the window. Connections come from `kernkraft-bus`, which opens the
 //! bus over its Unix socket only.
+//!
+//! An instance that has agreed to exit refuses `Open` with [`EXITING_ERROR`].
+//! A launch refused that way, or one whose owner left the bus between the
+//! claim and the call, waits for the name as a restarted Kern does
+//! ([`hand_off`]).
 
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
@@ -41,6 +46,13 @@ pub const RESTART_ENV: &str = "KERN_RESTARTED";
 pub const RESTART_WAIT: Duration = Duration::from_secs(10);
 /// How often the name is asked for meanwhile.
 const RESTART_POLL: Duration = Duration::from_millis(50);
+
+/// The error `Open` answers with once the instance has agreed to exit.
+pub const EXITING_ERROR: &str = "io.github.verycareful.Kern1.Error.Exiting";
+/// The bus daemon's answers for a call to a name nobody owns (D-Bus
+/// Specification, "Message Bus Messages").
+const SERVICE_UNKNOWN: &str = "org.freedesktop.DBus.Error.ServiceUnknown";
+const NAME_HAS_NO_OWNER: &str = "org.freedesktop.DBus.Error.NameHasNoOwner";
 
 /// One forwarded launch.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -150,6 +162,16 @@ struct Kern1 {
     launches: Launches,
 }
 
+/// The errors of [`INTERFACE`], named under `io.github.verycareful.Kern1.Error`.
+#[derive(Debug, zbus::DBusError)]
+#[zbus(prefix = "io.github.verycareful.Kern1.Error")]
+pub enum Kern1Error {
+    #[zbus(error)]
+    ZBus(zbus::Error),
+    /// The instance has agreed to exit: [`EXITING_ERROR`].
+    Exiting(String),
+}
+
 #[zbus::interface(name = "io.github.verycareful.Kern1")]
 impl Kern1 {
     /// Hands a launch to the running instance. It is counted as pending
@@ -161,20 +183,24 @@ impl Kern1 {
         argv: Vec<Vec<u8>>,
         cwd: Vec<u8>,
         activation_token: String,
-    ) -> zbus::fdo::Result<()> {
+    ) -> Result<(), Kern1Error> {
         if !self.launches.begin() {
-            return Err(exiting());
+            return Err(Kern1Error::Exiting(EXITING_MESSAGE.to_owned()));
         }
         if self.tx.send(unpack(argv, cwd, activation_token)).is_err() {
             self.launches.finish();
-            return Err(exiting());
+            return Err(Kern1Error::Exiting(EXITING_MESSAGE.to_owned()));
         }
         Ok(())
     }
 }
 
+const EXITING_MESSAGE: &str = "Kern is exiting; launch it again";
+
+/// The refusal of a FileManager1 call once the instance has agreed to exit.
+/// That interface is freedesktop's, so its errors are the generic ones.
 pub(crate) fn exiting() -> zbus::fdo::Error {
-    zbus::fdo::Error::Failed("Kern is exiting; launch it again".to_owned())
+    zbus::fdo::Error::Failed(EXITING_MESSAGE.to_owned())
 }
 
 /// The outcome of asking for the name.
@@ -244,6 +270,52 @@ pub fn forward(conn: &Connection, name: &str, inv: &Invocation) -> Result<(), In
     Ok(())
 }
 
+/// What became of a launch that found the name taken.
+pub enum Handoff {
+    /// The owner took the launch.
+    Forwarded,
+    /// The owner left and this process took the name.
+    Owner(Receiver<Invocation>),
+}
+
+/// Whether a failed [`forward`] means the owner is going or gone: it
+/// refused as exiting, or nobody owns the name any more.
+fn owner_gone(e: &InstanceError) -> bool {
+    let gone = |name: &str| [EXITING_ERROR, SERVICE_UNKNOWN, NAME_HAS_NO_OWNER].contains(&name);
+    match e {
+        InstanceError::Zbus(zbus::Error::MethodError(name, _, _)) => gone(name.as_str()),
+        InstanceError::Zbus(zbus::Error::FDO(fdo)) => matches!(
+            **fdo,
+            zbus::fdo::Error::ServiceUnknown(_) | zbus::fdo::Error::NameHasNoOwner(_)
+        ),
+        _ => false,
+    }
+}
+
+/// Forwards `own` to the owner of `name`. When the owner is exiting or has
+/// gone, waits up to `wait` for the name ([`claim_when_free`]): this process
+/// becomes the owner once it is free, or forwards once more to an instance
+/// that took it first. That second forward is the last, so an instance
+/// that keeps refusing cannot hold the launcher in a loop. Any other error
+/// is returned at once.
+pub fn hand_off(
+    conn: &Connection,
+    name: &str,
+    own: &Invocation,
+    launches: Launches,
+    wait: Duration,
+) -> Result<Handoff, InstanceError> {
+    match forward(conn, name, own) {
+        Ok(()) => return Ok(Handoff::Forwarded),
+        Err(e) if !owner_gone(&e) => return Err(e),
+        Err(_) => {}
+    }
+    match claim_when_free(conn, name, launches, wait)? {
+        Claim::Owner(rx) => Ok(Handoff::Owner(rx)),
+        Claim::Taken => forward(conn, name, own).map(|()| Handoff::Forwarded),
+    }
+}
+
 /// The directory the AppImage runtime exports: where the user started the
 /// AppImage from (AppImage specification, "OWD"). The installed launcher
 /// script exports it too.
@@ -309,8 +381,9 @@ pub enum Role {
 /// anything creates a window. A `restarted` process waits up to
 /// [`RESTART_WAIT`] for the name before it forwards.
 ///
-/// A failed forward exits non-zero with the reason on stderr; no bus prints
-/// the reason and returns [`Role::Standalone`].
+/// A launch refused by an exiting instance takes the name when it is freed
+/// ([`hand_off`]). A failed forward exits non-zero with the reason on
+/// stderr; no bus prints the reason and returns [`Role::Standalone`].
 pub fn start(own: &Invocation, launches: Launches, restarted: bool) -> Role {
     let conn = match kernkraft_bus::session() {
         Ok(c) => c,
@@ -320,9 +393,9 @@ pub fn start(own: &Invocation, launches: Launches, restarted: bool) -> Role {
         }
     };
     let claimed = if restarted {
-        claim_when_free(&conn, BUS_NAME, launches, RESTART_WAIT)
+        claim_when_free(&conn, BUS_NAME, launches.clone(), RESTART_WAIT)
     } else {
-        claim(&conn, BUS_NAME, launches)
+        claim(&conn, BUS_NAME, launches.clone())
     };
     match claimed {
         Ok(Claim::Owner(launches)) => Role::Owner {
@@ -330,9 +403,13 @@ pub fn start(own: &Invocation, launches: Launches, restarted: bool) -> Role {
             launches,
         },
         Ok(Claim::Taken) => {
-            let result = forward(&conn, BUS_NAME, own);
+            let result = hand_off(&conn, BUS_NAME, own, launches, RESTART_WAIT);
             match result {
-                Ok(()) => std::process::exit(0),
+                Ok(Handoff::Forwarded) => std::process::exit(0),
+                Ok(Handoff::Owner(launches)) => Role::Owner {
+                    connection: conn,
+                    launches,
+                },
                 Err(e) => {
                     eprintln!(
                         "kern: another instance is running but would not take this launch: {e}"
