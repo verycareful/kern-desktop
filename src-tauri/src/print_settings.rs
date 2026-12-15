@@ -17,11 +17,12 @@ use crate::store::{Settings, Store};
 
 /// The walked keys printed as their JSON value. The rest of installer/settings.sh
 /// `SETTING_KEYS` have lines of their own in [`settings_lines`].
-const PLAIN_KEYS: [&str; 18] = [
+const PLAIN_KEYS: [&str; 19] = [
     "theme_mode",
     "interface_size",
     "accent",
     "new_tab_default",
+    "tab_after_close",
     "view_mode",
     "show_hidden",
     "single_click_left",

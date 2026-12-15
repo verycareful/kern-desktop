@@ -624,7 +624,7 @@ layout_remove() {
 # view (set where a PDF is on screen); a Rust test compares this list with the
 # settings Kern defines, and another with what `kern --print-settings` prints.
 # shellcheck disable=SC2034
-SETTING_KEYS="theme_mode interface_size follow accent panel_order editor_panel_order new_tab_folder new_tab_default view_mode show_hidden single_click_left single_click_right single_click_centre single_click_editor time_format folder_menu terminal scan_documents scan_downloads scan_roots word_wrap editor_zoom error_log"
+SETTING_KEYS="theme_mode interface_size follow accent panel_order editor_panel_order new_tab_folder new_tab_default tab_after_close view_mode show_hidden single_click_left single_click_right single_click_centre single_click_editor time_format folder_menu terminal scan_documents scan_downloads scan_roots word_wrap editor_zoom error_log"
 
 # The questions follow the Settings window: its sections, its order and its
 # labels. The answers become one JSON object, which `kern --apply-settings`
@@ -926,6 +926,8 @@ settings_walk() {
         '["pinned","places"]' "Pinned and Recent, Editor, Places and folders"
     ask_new_tab_folder
     ask_choice new_tab_default '"folder"' "Ctrl+T opens" '"folder"' "New tab folder" '"current"' "Current folder"
+    ask_choice tab_after_close '"recent"' "After closing a tab" \
+        '"recent"' "Go to the tab used last" '"neighbour"' "Go to the tab beside it"
     ask_choice view_mode '"list"' "View of new folder views" '"list"' List '"grid"' Grid
     ask_bool show_hidden false "Show hidden items?"
     ask_click single_click_left true "Left panel opens with"

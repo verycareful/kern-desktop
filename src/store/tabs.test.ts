@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import type { WirePath } from "../ipc";
+import { useViewSettings } from "../files/view-settings";
 import { activeTab, recentFolderTab, tabTitle, useTabs, type FolderTab } from "./tabs";
 
 const p = (v: string): WirePath => ({ k: "Utf8", v });
@@ -8,7 +9,19 @@ const s = () => useTabs.getState();
 const ids = () => s().tabs.map((t) => t.id);
 const folder = () => activeTab(s()) as FolderTab;
 
-beforeEach(() => useTabs.setState({ tabs: [], activeId: null }));
+beforeEach(() => {
+  useTabs.setState({ tabs: [], activeId: null, recent: [] });
+  useViewSettings.setState({ tabAfterClose: "recent" });
+});
+
+// Four folder tabs A B C D, used in the order D (opened last), A, then C.
+function fourTabsUsedAThenC(): [string, string, string, string] {
+  for (const v of ["/a", "/b", "/c", "/d"]) s().openFolder(p(v), true);
+  const [a, b, c, d] = ids() as [string, string, string, string];
+  s().activate(a);
+  s().activate(c);
+  return [a, b, c, d];
+}
 
 test("back_forward_up", () => {
   s().openFolder(p("/home/a"), false);
@@ -83,6 +96,7 @@ test("new_tab_and_doc_dedupe", () => {
 });
 
 test("close_activates_neighbour", () => {
+  useViewSettings.setState({ tabAfterClose: "neighbour" });
   s().openFolder(p("/a"), false);
   s().openFolder(p("/b"), true);
   s().openFolder(p("/c"), true);
@@ -102,6 +116,48 @@ test("close_activates_neighbour", () => {
   s().close(ids()[0]!);
   expect(s().tabs).toHaveLength(0);
   expect(s().activeId).toBeNull();
+});
+
+test("closing_the_tab_in_front_goes_to_the_tab_used_last", () => {
+  const [a, , c] = fourTabsUsedAThenC();
+  s().close(c);
+  expect(s().activeId).toBe(a);
+});
+
+test("with_the_neighbour_choice_closing_the_tab_in_front_goes_to_the_tab_beside_it", () => {
+  useViewSettings.setState({ tabAfterClose: "neighbour" });
+  const [, , c, d] = fourTabsUsedAThenC();
+  s().close(c);
+  expect(s().activeId).toBe(d);
+});
+
+test("closing_a_tab_behind_leaves_the_tab_in_front", () => {
+  const [a, b, c] = fourTabsUsedAThenC();
+  s().close(a);
+  s().close(b);
+  expect(s().activeId).toBe(c);
+});
+
+test("a_closed_tab_is_never_gone_back_to", () => {
+  const [a, b, c, d] = fourTabsUsedAThenC();
+  s().close(a); // used second last, closed from behind
+  s().close(c);
+  expect(s().activeId).toBe(d);
+  expect(s().recent).not.toContain(a);
+  expect(s().recent).not.toContain(c);
+  s().close(d);
+  expect(s().activeId).toBe(b);
+});
+
+test("closing_tabs_one_after_another_walks_back_through_the_ones_used", () => {
+  const [a, b, c, d] = fourTabsUsedAThenC();
+  s().activate(b);
+  s().close(b);
+  expect(s().activeId).toBe(c);
+  s().close(c);
+  expect(s().activeId).toBe(a);
+  s().close(a);
+  expect(s().activeId).toBe(d);
 });
 
 test("next_prev_wrap", () => {

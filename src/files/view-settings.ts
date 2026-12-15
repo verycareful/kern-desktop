@@ -15,6 +15,7 @@ import {
   type PdfPanels,
   type Settings,
   type SettingsPatch,
+  type TabAfterClose,
   type TimeFormat,
   type ViewMode,
   type WireError,
@@ -62,6 +63,8 @@ interface ViewSettingsState {
   newTabFolder: WirePath | null;
   /** Which of the two new tabs Ctrl+T opens. */
   newTabDefault: NewTabDefault;
+  /** Which tab comes forward when the tab in front closes. */
+  tabAfterClose: TabAfterClose;
   /** The file manager's three columns, and the editor layout's two panels, left to right. */
   panelOrder: Panel[];
   editorPanelOrder: Panel[];
@@ -92,6 +95,7 @@ export const useViewSettings = create<ViewSettingsState>()(() => ({
   editorZoom: 1,
   newTabFolder: null,
   newTabDefault: "folder",
+  tabAfterClose: "recent",
   panelOrder: DEFAULT_PANEL_ORDER,
   editorPanelOrder: DEFAULT_EDITOR_PANEL_ORDER,
   pdfLayout: "scroll",
@@ -119,6 +123,7 @@ function apply(s: Settings): void {
     editorZoom: s.editor_zoom,
     newTabFolder: s.new_tab_folder,
     newTabDefault: s.new_tab_default,
+    tabAfterClose: s.tab_after_close,
     panelOrder: s.panel_order,
     editorPanelOrder: s.editor_panel_order,
     pdfLayout: s.pdf_layout,

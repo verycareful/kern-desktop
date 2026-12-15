@@ -33,6 +33,7 @@ export const SETTINGS: Settings = {
   editor_panel_order: ["places", "pinned"],
   new_tab_folder: null,
   new_tab_default: "folder",
+  tab_after_close: "recent",
   pdf_layout: "scroll",
   pdf_grid_across: 4,
   pdf_panels: {

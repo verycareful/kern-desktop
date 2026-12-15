@@ -164,6 +164,7 @@ follow.radius=true
 accent="slate"
 new_tab_folder=null
 new_tab_default="folder"
+tab_after_close="recent"
 view_mode="list"
 show_hidden=false
 single_click_left=true
@@ -188,7 +189,7 @@ folder_menu="standard"
 WALK_PROMPTS = (
     b"Theme", b"Interface size", b"colours?", b"accent colour?", b"fonts?", b"corner radius?",
     b"File manager panel order", b"Editor window panel order", b"New tab folder",
-    b"Ctrl+T opens", b"View of new folder views", b"Show hidden items",
+    b"Ctrl+T opens", b"After closing a tab", b"View of new folder views", b"Show hidden items",
     b"Left panel opens with", b"Right panel opens with",
     b"File manager list and grid open with", b"Editor window file tree opens with",
     b"Time of day in dates", b"Right-click menu of the file manager", b"Terminal",
@@ -509,6 +510,7 @@ DEFAULTS = {
     "accent": "slate",
     "new_tab_folder": None,
     "new_tab_default": "folder",
+    "tab_after_close": "recent",
     "view_mode": "list",
     "show_hidden": False,
     "single_click_left": True,
@@ -570,6 +572,7 @@ class Walk(unittest.TestCase):
         self.answer(b"Editor window panel order", DOWN)
         self.answer(b"New tab folder")
         self.answer(b"Ctrl+T opens", DOWN)
+        self.answer(b"After closing a tab", DOWN)  # The tab beside it
         self.answer(b"View of new folder views", DOWN)
         self.answer(b"Show hidden items", UP)
         self.answer(b"Left panel opens with", UP)  # Double click
@@ -591,6 +594,7 @@ class Walk(unittest.TestCase):
         self.assertEqual(p["follow"], {"colours": True, "accent": False, "fonts": False, "radius": True})
         self.assertEqual(p["accent"], "ocean")
         self.assertEqual(p["new_tab_default"], "current")
+        self.assertEqual(p["tab_after_close"], "neighbour")
         self.assertEqual(p["view_mode"], "grid")
         self.assertTrue(p["show_hidden"])
         self.assertFalse(p["single_click_left"])
@@ -618,7 +622,7 @@ class Walk(unittest.TestCase):
         self.answer(b"Folder for new tabs", b"relative/path")
         self.answer(b"Folder for new tabs", b"/does/not/exist")
         self.answer(b"Folder for new tabs", b"~/Projects")
-        for p in (b"Ctrl+T opens", b"View of new folder views", b"Show hidden items",
+        for p in (b"Ctrl+T opens", b"After closing a tab", b"View of new folder views", b"Show hidden items",
                   b"Left panel opens with", b"Right panel opens with",
                   b"File manager list and grid open with", b"Editor window file tree opens with", b"Time of day in dates",
                   b"Right-click menu of the file manager", b"Terminal", b"Walk Documents",

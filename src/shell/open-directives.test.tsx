@@ -147,6 +147,7 @@ beforeEach(() => {
     default_layout: "file_manager",
     new_tab_folder: null,
     new_tab_default: "folder",
+    tab_after_close: "recent",
     panel_order: ["places", "folder", "pinned"],
     editor_panel_order: ["places", "pinned"],
   } as Settings);
@@ -1180,6 +1181,7 @@ const editorSetting = () =>
     default_layout: "editor",
     new_tab_folder: null,
     new_tab_default: "folder",
+    tab_after_close: "recent",
     panel_order: ["places", "folder", "pinned"],
     editor_panel_order: ["places", "pinned"],
   } as Settings);

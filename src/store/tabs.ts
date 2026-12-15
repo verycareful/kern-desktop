@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { displayPath, parent, pathKey, type DocFormat, type WirePath } from "../ipc";
 import type { HandedDoc } from "../editor/handed-doc";
+import { useViewSettings } from "../files/view-settings";
 
 // Tabs sit above the panels, a file opens as a document tab, and a file already open is
 // focused, never opened twice.
@@ -70,6 +71,8 @@ export interface TabsState {
   activeId: string | null;
   /** The folder tab that was active last; see recentFolderTab. */
   lastFolderId: string | null;
+  /** The open tabs that have been in front, the one in front now first. Not kept across restarts. */
+  recent: string[];
   /** The saved view of each folder tab that is not shown, by tab id. */
   views: Record<string, FolderViewState>;
   /** Items to select in a folder tab once it has listed (kern://select); taken by its view. */
@@ -113,7 +116,10 @@ export interface TabsState {
   setDirty(id: string, dirty: boolean): void;
   /** Document tab `id` now shows the file at `path` (after Save As); the title follows. */
   retargetDoc(id: string, path: WirePath): void;
-  /** Close a tab; the active tab becomes its right neighbour, else its left. */
+  /**
+   * Close a tab. When it was in front, the tab used before it comes forward, or with the
+   * tab_after_close setting at "neighbour" (or no such tab) its right neighbour, else its left.
+   */
   /**
    * Drops what a document tab was opened with once the editor has used it, so the text handed
    * over (the whole document, kept in memory) and the flag that the caller registered it do not
@@ -201,6 +207,7 @@ export const useTabs = create<TabsState>()((set, get) => ({
   tabs: [],
   activeId: null,
   lastFolderId: null,
+  recent: [],
   views: {},
   selectRequests: {},
   requestSelect(id, paths) {
@@ -338,8 +345,14 @@ export const useTabs = create<TabsState>()((set, get) => ({
       const tabs = s.tabs.filter((t) => t.id !== id);
       const views = withoutView(s.views, id);
       const selectRequests = withoutRequest(s.selectRequests, id);
-      if (id !== s.activeId) return { tabs, views, selectRequests };
-      return { tabs, views, selectRequests, activeId: (tabs[i] ?? tabs[i - 1])?.id ?? null };
+      const recent = s.recent.filter((r) => r !== id);
+      if (id !== s.activeId) return { tabs, views, selectRequests, recent };
+      const used =
+        useViewSettings.getState().tabAfterClose === "recent"
+          ? recent.find((r) => tabs.some((t) => t.id === r))
+          : undefined;
+      const activeId = used ?? (tabs[i] ?? tabs[i - 1])?.id ?? null;
+      return { tabs, views, selectRequests, recent, activeId };
     });
   },
   activate(id) {
@@ -361,6 +374,15 @@ export const useTabs = create<TabsState>()((set, get) => ({
 useTabs.subscribe((s) => {
   const a = activeTab(s);
   if (a?.kind === "folder" && a.id !== s.lastFolderId) useTabs.setState({ lastFolderId: a.id });
+});
+
+// The order the tabs were used in (TabsState.recent): the tab in front goes first. A tab that is
+// no longer open is left out, so a closed tab never comes back from it.
+useTabs.subscribe((s) => {
+  const a = s.activeId;
+  if (a === null || s.recent[0] === a) return;
+  const open = new Set(s.tabs.map((t) => t.id));
+  useTabs.setState({ recent: [a, ...s.recent.filter((r) => r !== a && open.has(r))] });
 });
 
 export function recentFolderTab(

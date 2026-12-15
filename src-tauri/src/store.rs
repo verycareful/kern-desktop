@@ -145,6 +145,17 @@ pub enum NewTabDefault {
     Current,
 }
 
+/// Which tab comes to the front when the tab in front is closed: the tab
+/// used before it, or the tab that takes its place in the strip (or else the
+/// one to its left).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TabAfterClose {
+    #[default]
+    Recent,
+    Neighbour,
+}
+
 /// How the time of day is written in the Modified column and beside dates: the locale's own way,
 /// or a 12-hour or 24-hour clock.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -288,6 +299,8 @@ pub struct Settings {
     pub new_tab_folder: Option<WirePath>,
     /// Which of the two new tabs Ctrl+T opens.
     pub new_tab_default: NewTabDefault,
+    /// Which tab comes forward when the tab in front closes.
+    pub tab_after_close: TabAfterClose,
     /// The clock the time of day is shown in (see [`TimeFormat`]).
     pub time_format: TimeFormat,
     /// The shape of the folder view's right-click menu (see [`FolderMenu`]).
@@ -347,6 +360,7 @@ impl Default for Settings {
             default_layout: LayoutKind::default(),
             new_tab_folder: None,
             new_tab_default: NewTabDefault::default(),
+            tab_after_close: TabAfterClose::default(),
             time_format: TimeFormat::default(),
             folder_menu: FolderMenu::default(),
             pdf_layout: PdfLayout::default(),
@@ -1022,6 +1036,14 @@ impl Stored for Settings {
             &mut obj,
             "new_tab_default",
             &mut s.new_tab_default,
+            &mut keep,
+            &mut problems,
+            any_value,
+        );
+        take(
+            &mut obj,
+            "tab_after_close",
+            &mut s.tab_after_close,
             &mut keep,
             &mut problems,
             any_value,

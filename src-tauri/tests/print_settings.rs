@@ -73,6 +73,7 @@ fn the_defaults_in_the_walk_s_forms() {
         ("interface_size", "90"),
         ("new_tab_default", "\"folder\""),
         ("new_tab_folder", "null"),
+        ("tab_after_close", "\"recent\""),
         ("panel_order", "[\"places\",\"folder\",\"pinned\"]"),
         ("scan_documents", "true"),
         ("scan_downloads", "true"),

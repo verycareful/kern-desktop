@@ -11,9 +11,9 @@ use std::sync::Arc;
 
 use kern_lib::store::{
     move_aside, volume_online, FolderMenu, LayoutKind, NewTabDefault, Panel, PanelPlacement,
-    PanelSide, PdfLayout, PdfPanels, SessionTab, SessionWindow, Settings, Store, TimeFormat,
-    ViewMode, DEFAULT_INTERFACE_SIZE, INTERFACE_SIZES, LEFT_WIDTH_DEFAULT, LEFT_WIDTH_MAX,
-    LEFT_WIDTH_MIN, MAIN_LAYOUTS, PDF_GRID_ACROSS_DEFAULT, PDF_GRID_ACROSS_MAX,
+    PanelSide, PdfLayout, PdfPanels, SessionTab, SessionWindow, Settings, Store, TabAfterClose,
+    TimeFormat, ViewMode, DEFAULT_INTERFACE_SIZE, INTERFACE_SIZES, LEFT_WIDTH_DEFAULT,
+    LEFT_WIDTH_MAX, LEFT_WIDTH_MIN, MAIN_LAYOUTS, PDF_GRID_ACROSS_DEFAULT, PDF_GRID_ACROSS_MAX,
     PDF_GRID_ACROSS_MIN, PRUNE_TRIES, RECENTS_CAP, RIGHT_WIDTH_MAX, RIGHT_WIDTH_MIN,
 };
 use kernkraft_tauri::WirePath;
@@ -1306,6 +1306,40 @@ fn a_relative_new_tab_folder_or_an_unknown_default_is_refused_and_changes_nothin
     let got = s.settings_get().unwrap().value;
     assert_eq!(got.new_tab_folder, None);
     assert_eq!(got.new_tab_default, NewTabDefault::Folder);
+}
+
+#[test]
+fn after_closing_a_tab_defaults_to_the_tab_used_last_and_is_stored() {
+    let e = env();
+    let s = store(&e);
+    assert_eq!(
+        s.settings_get().unwrap().value.tab_after_close,
+        TabAfterClose::Recent
+    );
+    let out = s
+        .settings_set(patch(json!({"tab_after_close": "neighbour"})))
+        .unwrap();
+    assert_eq!(out.value.tab_after_close, TabAfterClose::Neighbour);
+    assert_eq!(
+        read_json(&e.config.join("settings.json"))["tab_after_close"],
+        json!("neighbour")
+    );
+    let again = store(&e).settings_get().unwrap().value;
+    assert_eq!(again.tab_after_close, TabAfterClose::Neighbour);
+}
+
+#[test]
+fn an_unknown_after_close_choice_is_refused_and_changes_nothing() {
+    let e = env();
+    let s = store(&e);
+    let err = s
+        .settings_set(patch(json!({"tab_after_close": "left"})))
+        .unwrap_err();
+    assert_eq!(err.kind, "InvalidArgument");
+    assert_eq!(
+        s.settings_get().unwrap().value.tab_after_close,
+        TabAfterClose::Recent
+    );
 }
 
 #[test]
