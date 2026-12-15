@@ -252,6 +252,31 @@ test("a_change_lists_the_folder_again_and_another_trees_events_are_ignored", asy
   await waitFor(() => expect(names()).toContain("new.rs"));
 });
 
+test("a_folder_listing_lands_while_changes_keep_coming_and_one_more_follows", async () => {
+  await mount();
+  fireEvent.click(row("src"));
+  await waitFor(() => expect(names()).toContain("main.rs"));
+  const landing: (() => void)[] = [];
+  let listed = 0;
+  ipc.listDir.mockImplementation(() => {
+    const n = (listed += 1);
+    return new Promise<WireEntry[]>((r) => landing.push(() => r([file("/r/src", `v${n}.rs`)])));
+  });
+  const change = () => emit("kernkraft://dir-changed", { key: "tree:t:Utf8:/r/src" });
+  await change();
+  // Changes keep coming before the listing lands: it is not replaced, and none of them lists.
+  await change();
+  await change();
+  expect(listed).toBe(1);
+  await act(async () => landing.shift()!());
+  await waitFor(() => expect(names()).toContain("v1.rs"));
+  // The changes that came meanwhile are listed once.
+  await waitFor(() => expect(listed).toBe(2));
+  await act(async () => landing.shift()!());
+  await waitFor(() => expect(names()).toContain("v2.rs"));
+  expect(listed).toBe(2);
+});
+
 test("a_watch_that_cannot_be_set_is_said_in_the_tree_beside_the_folder", async () => {
   ipc.watchDir.mockImplementation((key: string) =>
     key.endsWith("/r/src")
