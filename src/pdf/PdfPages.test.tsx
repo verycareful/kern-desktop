@@ -15,6 +15,19 @@ const ipc = vi.hoisted(() => ({
 }));
 vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
 
+/** The pages whose picture was rendered, in order: the real component, counted. */
+const canvasRenders = vi.hoisted(() => [] as number[]);
+vi.mock("./PageCanvas", async (orig) => {
+  const real = await orig<typeof import("./PageCanvas")>();
+  return {
+    ...real,
+    PageCanvas: (p: Parameters<typeof real.PageCanvas>[0]) => {
+      canvasRenders.push(p.page);
+      return <real.PageCanvas {...p} />;
+    },
+  };
+});
+
 /** A `pdfRender` answer of these pixels; the size the component paints at comes from `pdfRenderSize`. */
 const drawn = (pixels: Uint8Array): PdfPicture => ({ width: 0, height: 0, leftOut: [], pixels });
 
@@ -74,6 +87,7 @@ const doc = (over: Partial<PdfDoc> = {}): PdfDoc => testDoc(over);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  canvasRenders.length = 0;
   intersections = [];
   usePdfView.setState({ byTab: {} });
   usePdfSelection.setState({ byTab: {}, searches: {} });
@@ -775,4 +789,26 @@ test("delete_in_the_grid_removes_the_chosen_pages", async () => {
   act(() => usePageSelection.getState().set("t1", [2]));
   fireEvent.keyDown(screen.getByRole("button", { name: "Open page 3, chosen" }), { key: "Delete" });
   expect(removePages).toHaveBeenCalledWith([2]);
+});
+
+test("scrolling_to_the_next_page_renders_no_page_again", async () => {
+  ipc.pdfPageInfo.mockResolvedValue(info(600, 800));
+  await pages({ pages: 6 });
+  near(0, 1);
+  await waitFor(() => expect(ipc.pdfRender).toHaveBeenCalledTimes(2));
+  const scale = (VIEW.width - 2 * PAGE_MARGIN) / 600;
+  canvasRenders.length = 0;
+  // The page in view becomes the third: the status bar hears of it, the page list does not.
+  scrollTo(PAGE_MARGIN + 2 * (800 * scale + PAGE_GAP) + 5);
+  expect(usePdfView.getState().byTab["t1"]?.page).toBe(2);
+  expect(canvasRenders).toEqual([]);
+});
+
+test("a_page_entering_the_drawn_band_renders_only_the_pages_that_changed", async () => {
+  await pages({ pages: 6 });
+  near(0, 1);
+  await waitFor(() => expect(ipc.pdfRender).toHaveBeenCalledTimes(2));
+  canvasRenders.length = 0;
+  near(1, 2);
+  expect([...new Set(canvasRenders)].sort()).toEqual([0, 2]);
 });

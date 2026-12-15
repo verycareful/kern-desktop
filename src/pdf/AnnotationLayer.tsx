@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { pdfAnnotations, toWireError, type WireError } from "../ipc";
 import { errorText } from "../ops/error-text";
 import {
@@ -44,7 +44,7 @@ const box = (r: readonly [number, number, number, number]) => ({
 // note is put on (Note), and the box a note's text is written in. A press is picked up in the
 // text layer (a click on an annotation picks it, a drag still selects the text under it); this
 // layer only has pointer events while a tool is in hand.
-export function AnnotationLayer(props: {
+export const AnnotationLayer = memo(function AnnotationLayer(props: {
   tabId: string;
   doc: PdfDoc;
   /** Counted from 0. */
@@ -253,4 +253,4 @@ export function AnnotationLayer(props: {
       )}
     </div>
   );
-}
+});

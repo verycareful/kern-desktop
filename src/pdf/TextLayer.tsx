@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { pdfLinks, toWireError, type PdfLink, type WireError } from "../ipc";
 import { errorText } from "../ops/error-text";
 import { annotationAt } from "./annotations";
@@ -38,7 +38,7 @@ const linkLabel = (link: PdfLink) =>
 // The text of one page over its picture: a transparent box per line and the selection drawn
 // over them. Selecting is Kern's own (pointer events and selection.ts), not the browser's, so a
 // line that runs right to left or up a turned page selects by where its glyphs are drawn.
-export function TextLayer(props: {
+export const TextLayer = memo(function TextLayer(props: {
   tabId: string;
   doc: PdfDoc;
   /** Counted from 0. */
@@ -272,4 +272,4 @@ export function TextLayer(props: {
       )}
     </div>
   );
-}
+});

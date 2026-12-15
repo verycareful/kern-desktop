@@ -77,12 +77,14 @@ export function PdfPages(props: {
   const [view, setView] = useState({ width: 0, height: 0 });
   const [near, setNear] = useState<ReadonlySet<number>>(() => new Set());
   const goTo = usePdfView((s) => s.byTab[tabId]?.goTo ?? false);
-  const current = usePdfView((s) => s.byTab[tabId]?.page ?? 0);
   const layoutKind = useViewSettings((s) => s.pdfLayout);
   const gridAcross = useViewSettings((s) => s.pdfGridAcross);
   const layout = useMemo(() => layoutOf(layoutKind, gridAcross), [layoutKind, gridAcross]);
   const across = acrossOf(layout);
   const single = layout.kind === "single";
+  // Only one page at a time shows the page in view; every other layout sets out all the pages,
+  // so it does not render again as the reader scrolls from one page to the next.
+  const current = usePdfView((s) => (single ? (s.byTab[tabId]?.page ?? 0) : 0));
   // The grid is the page organizer: a press on a page chooses or drags it instead of selecting its
   // text, and a click goes back to the layout the grid replaced.
   const organizer = layout.kind === "grid";
@@ -486,55 +488,26 @@ export function PdfPages(props: {
               // The page stands on whole device pixels, so its picture is not resampled.
               const box = snapBox({ ...placed, left: blockLeft + placed.left }, size, dpr);
               return (
-                <PageSlot
+                <PageItem
                   key={page}
+                  tabId={tabId}
+                  doc={doc}
                   page={page}
+                  size={size}
                   left={box.left}
                   top={box.top}
                   width={box.width}
                   height={box.height}
-                  chosen={organizer && chosenSet.has(page)}
+                  visible={near.has(page)}
+                  current={(doc.pageRevisions[page] ?? 0) <= sizesAt}
                   organizer={organizer}
+                  chosen={organizer && chosenSet.has(page)}
                   observe={observe}
                   unobserve={unobserve}
-                >
-                  <PageCanvas
-                    doc={doc}
-                    page={page}
-                    size={size}
-                    cssWidth={box.width}
-                    visible={near.has(page)}
-                    current={(doc.pageRevisions[page] ?? 0) <= sizesAt}
-                  />
-                  {organizer ? (
-                    <PageOverlay
-                      page={page}
-                      chosen={chosenSet.has(page)}
-                      onClick={onPageClick}
-                      onMenu={onPageMenu}
-                      onRemove={removeSelection}
-                    />
-                  ) : (
-                    <>
-                      <TextLayer
-                        tabId={tabId}
-                        doc={doc}
-                        page={page}
-                        visible={near.has(page)}
-                        current={(doc.pageRevisions[page] ?? 0) <= sizesAt}
-                      />
-                      <AnnotationLayer
-                        tabId={tabId}
-                        doc={doc}
-                        page={page}
-                        size={size}
-                        cssWidth={box.width}
-                        visible={near.has(page)}
-                        current={(doc.pageRevisions[page] ?? 0) <= sizesAt}
-                      />
-                    </>
-                  )}
-                </PageSlot>
+                  onPageClick={onPageClick}
+                  onPageMenu={onPageMenu}
+                  onRemove={removeSelection}
+                />
               );
             })}
           </div>
@@ -550,9 +523,9 @@ export function PdfPages(props: {
         />
       )}
       {active && goTo && boxes && (
-        <GoToPage
+        <GoToPageOfTab
+          tabId={tabId}
           pages={pages}
-          current={current}
           onGo={(page) => {
             patchView(tabId, { goTo: false });
             goToPage(page);
@@ -563,6 +536,89 @@ export function PdfPages(props: {
     </>
   );
 }
+
+/** The Go to page box, starting from the page in view, which it reads when it opens. */
+function GoToPageOfTab(props: {
+  tabId: string;
+  pages: number;
+  onGo(page: number): void;
+  onCancel(): void;
+}) {
+  const current = usePdfView((s) => s.byTab[props.tabId]?.page ?? 0);
+  return (
+    <GoToPage pages={props.pages} current={current} onGo={props.onGo} onCancel={props.onCancel} />
+  );
+}
+
+// One page and its layers. Its props are what this page shows, so a render of the page list
+// (a page entering the drawn band, a zoom) renders only the pages whose props changed.
+const PageItem = memo(function PageItem(props: {
+  tabId: string;
+  doc: PdfDoc;
+  page: number;
+  size: PageSize;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  /** Near the view, so drawn. */
+  visible: boolean;
+  /** The page's size was read at its current revision. */
+  current: boolean;
+  organizer: boolean;
+  chosen: boolean;
+  observe(el: Element, page: number): void;
+  unobserve(el: Element): void;
+  onPageClick(page: number, e: React.MouseEvent): void;
+  onPageMenu(page: number, e: React.MouseEvent): void;
+  onRemove(): void;
+}) {
+  const { tabId, doc, page, size, visible, current, organizer, chosen } = props;
+  return (
+    <PageSlot
+      page={page}
+      left={props.left}
+      top={props.top}
+      width={props.width}
+      height={props.height}
+      chosen={chosen}
+      organizer={organizer}
+      observe={props.observe}
+      unobserve={props.unobserve}
+    >
+      <PageCanvas
+        doc={doc}
+        page={page}
+        size={size}
+        cssWidth={props.width}
+        visible={visible}
+        current={current}
+      />
+      {organizer ? (
+        <PageOverlay
+          page={page}
+          chosen={chosen}
+          onClick={props.onPageClick}
+          onMenu={props.onPageMenu}
+          onRemove={props.onRemove}
+        />
+      ) : (
+        <>
+          <TextLayer tabId={tabId} doc={doc} page={page} visible={visible} current={current} />
+          <AnnotationLayer
+            tabId={tabId}
+            doc={doc}
+            page={page}
+            size={size}
+            cssWidth={props.width}
+            visible={visible}
+            current={current}
+          />
+        </>
+      )}
+    </PageSlot>
+  );
+});
 
 const PageSlot = memo(function PageSlot(props: {
   page: number;
