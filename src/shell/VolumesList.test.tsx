@@ -13,12 +13,14 @@ const ipc = vi.hoisted(() => ({
   volumeMount: vi.fn(),
   volumeUnmount: vi.fn(),
   volumeEject: vi.fn(),
+  bindsGet: vi.fn(),
 }));
 vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
 
 import { VolumesList } from "./VolumesList";
 import { useVolumes } from "./volumes-store";
 import { useViewSettings } from "../files/view-settings";
+import { useShortcuts } from "../keys/useShortcuts";
 
 const p = (v: string): WirePath => ({ k: "Utf8", v });
 
@@ -234,6 +236,40 @@ test("the_context_menu_acts_on_the_right_clicked_device_not_the_focused_one", as
   await waitFor(() =>
     expect(ipc.volumeUnmount).toHaveBeenCalledWith(p("/run/media/t/OTHER"), diskOf("OTHER"))
   );
+  expect(ipc.volumeUnmount).toHaveBeenCalledTimes(1);
+});
+
+function WithKeys() {
+  useShortcuts();
+  return (
+    <>
+      <VolumesList />
+      <button type="button">outside</button>
+    </>
+  );
+}
+
+test("a_key_bound_to_a_volume_action_acts_on_the_focused_volume_until_the_focus_leaves", async () => {
+  ipc.bindsGet.mockResolvedValue({ binds: { "volume.unmount": ["Ctrl+Shift+U"] } });
+  ipc.volumesList.mockResolvedValue(volumes({ mounted: [mount("STICK"), mount("OTHER")] }));
+  ipc.volumeUnmount.mockResolvedValue(undefined);
+  render(<WithKeys />);
+  const other = await screen.findByRole("button", { name: "OTHER" });
+  const press = (target: Element) =>
+    fireEvent.keyDown(target, { key: "U", code: "KeyU", ctrlKey: true, shiftKey: true });
+  act(() => other.focus());
+  press(other);
+  await waitFor(() =>
+    expect(ipc.volumeUnmount).toHaveBeenCalledExactlyOnceWith(
+      p("/run/media/t/OTHER"),
+      diskOf("OTHER")
+    )
+  );
+  const outside = screen.getByRole("button", { name: "outside" });
+  act(() => outside.focus());
+  expect(useVolumes.getState().current).toBeNull();
+  press(outside);
+  await act(async () => Promise.resolve());
   expect(ipc.volumeUnmount).toHaveBeenCalledTimes(1);
 });
 

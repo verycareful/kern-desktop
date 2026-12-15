@@ -59,7 +59,7 @@ test("every_action_is_listed_under_its_area_with_the_binds_it_has", () => {
   expect(screen.getByRole("heading", { name: "Tabs" })).toBeInTheDocument();
   const close = within(row("Close tab"));
   expect(close.getByText("Ctrl+W")).toBeInTheDocument();
-  expect(close.getByText("MiddleClick")).toBeInTheDocument();
+  expect(close.getByText("Middle click")).toBeInTheDocument();
   expect(close.getByText("Anywhere")).toBeInTheDocument();
 });
 
@@ -79,6 +79,11 @@ test("the_filter_narrows_the_list_by_name_or_bind_and_says_when_nothing_matches"
   fireEvent.change(filter, { target: { value: "ctrl+w" } });
   expect(screen.getByRole("group", { name: "Close tab" })).toBeInTheDocument();
   expect(screen.queryByRole("group", { name: "Next tab" })).toBeNull();
+  // A mouse bind is found by its words as well as by its stored form.
+  fireEvent.change(filter, { target: { value: "middle click" } });
+  expect(screen.getByRole("group", { name: "Close tab" })).toBeInTheDocument();
+  fireEvent.change(filter, { target: { value: "middleclick" } });
+  expect(screen.getByRole("group", { name: "Close tab" })).toBeInTheDocument();
   fireEvent.change(filter, { target: { value: "no such action" } });
   expect(screen.getByRole("status")).toHaveTextContent(/no action matches/i);
 });
@@ -120,6 +125,17 @@ test("the_cancel_button_ends_the_capture_and_a_click_on_it_is_not_a_bind", async
   await settle();
   expect(ipc.bindsSet).not.toHaveBeenCalled();
   expect(screen.queryByRole("status")).toBeNull();
+});
+
+test("a_mouse_bind_is_listed_in_words_and_stored_as_it_was", () => {
+  useBinds.setState({ overrides: { "tab.next": ["Ctrl+MouseBack"] } });
+  render(<KeysSection settings={SETTINGS} />);
+  const next = within(row("Next tab"));
+  expect(next.getByText("Ctrl+Back button")).toBeInTheDocument();
+  expect(next.queryByText("Ctrl+MouseBack")).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Remove Ctrl+Back button from Next tab" })
+  ).toBeInTheDocument();
 });
 
 test("a_mouse_button_clicked_after_add_is_added_with_its_modifiers", async () => {
@@ -186,7 +202,7 @@ test("declining_a_taken_bind_changes_nothing", async () => {
 
 test("a_bind_is_removed_with_its_button_and_the_last_one_leaves_the_action_unbound", async () => {
   render(<KeysSection settings={SETTINGS} />);
-  fireEvent.click(screen.getByRole("button", { name: "Remove MiddleClick from Close tab" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove Middle click from Close tab" }));
   await settle();
   expect(ipc.bindsSet).toHaveBeenLastCalledWith({ "tab.close": ["Ctrl+W"] });
   fireEvent.click(screen.getByRole("button", { name: "Remove Ctrl+W from Close tab" }));

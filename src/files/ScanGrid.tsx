@@ -53,7 +53,10 @@ export function ScanGrid(props: {
   const [reveal, setReveal] = useState(0);
   const root = useRef<HTMLDivElement>(null);
   const thumbKey = useId();
-  const hitMenu = useHitMenuState(props.onOpen);
+  const hitMenu = useHitMenuState(
+    props.onOpen,
+    sel.cursor === null ? undefined : entries[sel.cursor]
+  );
 
   const open = (i: number, newWindow: boolean) => {
     const hit = entries[i];
@@ -110,6 +113,7 @@ export function ScanGrid(props: {
         data-testid="scan-grid"
         aria-label={props.label}
         onKeyDown={onKeyDown}
+        {...hitMenu.focus}
       >
         <FileGrid
           entries={entries}

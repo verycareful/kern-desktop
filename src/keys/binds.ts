@@ -22,6 +22,14 @@ const MOUSE_BUTTONS: Record<number, string> = {
   4: "MouseForward",
 };
 const MOUSE_PARTS: ReadonlySet<string> = new Set(Object.values(MOUSE_BUTTONS));
+/** How each mouse button of a bind is shown; the stored form stays as `MOUSE_BUTTONS` writes it. */
+const MOUSE_WORDS: Readonly<Record<string, string>> = {
+  Click: "Click",
+  MiddleClick: "Middle click",
+  RightClick: "Right click",
+  MouseBack: "Back button",
+  MouseForward: "Forward button",
+};
 
 /** The modifiers of an event, in the order a bind writes them. */
 type Modifiers = Pick<KeyboardEvent, "ctrlKey" | "altKey" | "shiftKey" | "metaKey">;
@@ -81,9 +89,17 @@ export const keysOf = (a: Bindable): string[] => bindsOf(a).filter((b) => !isMou
 /** The mouse buttons among the binds of an action. */
 export const mouseOf = (a: Bindable): string[] => bindsOf(a).filter(isMouseBind);
 
-/** The bind a menu or tooltip shows: the first key, else the first mouse button. */
+/** `bind` as it is shown: a mouse button in words after its modifiers ("Ctrl+Back button"). */
+export function bindWords(bind: string): string {
+  const cut = bind.lastIndexOf("+") + 1;
+  const words = MOUSE_WORDS[bind.slice(cut)];
+  return words === undefined ? bind : bind.slice(0, cut) + words;
+}
+
+/** The bind a menu or tooltip shows, in words: the first key, else the first mouse button. */
 export function bindLabel(binds: readonly string[]): string | undefined {
-  return binds.find((b) => !isMouseBind(b)) ?? binds[0];
+  const first = binds.find((b) => !isMouseBind(b)) ?? binds[0];
+  return first === undefined ? undefined : bindWords(first);
 }
 
 /** The label of an action's bind, redrawn when the user changes the binds. */
