@@ -12,6 +12,10 @@ import type { Sel } from "./selection";
 /** Pointer travel before a press becomes a drag, in CSS pixels (the usual slop of desktop toolkits). */
 const DRAG_THRESHOLD = 4;
 
+function sameIndices(a: readonly number[], b: readonly number[]): boolean {
+  return a.length === b.length && a.every((i, k) => i === b[k]);
+}
+
 export function useRubberBand(props: {
   /** The scrolling element the pointer goes down in. */
   scroller: RefObject<HTMLElement | null>;
@@ -51,12 +55,16 @@ export function useRubberBand(props: {
     // In content coordinates from the start: the content may scroll under a
     // held pointer, and the corner where the press began scrolls with it.
     const origin = local(start.x, start.y);
-    const onMove = (m: PointerEvent) => {
-      if (!dragging && Math.hypot(m.clientX - start.x, m.clientY - start.y) < DRAG_THRESHOLD)
-        return;
-      dragging = true;
+    // The band follows the pointer once a frame, not once a pointer event, and the selection
+    // changes only when the band covers other items: a pointer moves 60 to 120 times a second,
+    // and each new selection draws the whole folder view again.
+    let at = start;
+    let frame: number | null = null;
+    let covered: number[] | null = null;
+    const draw = () => {
+      frame = null;
       const a = origin;
-      const b = local(m.clientX, m.clientY);
+      const b = local(at.x, at.y);
       const rect = {
         left: Math.min(a.x, b.x),
         top: Math.min(a.y, b.y),
@@ -64,9 +72,21 @@ export function useRubberBand(props: {
         bottom: Math.max(a.y, b.y),
       };
       setBand(rect);
-      latest.current.onBand(bandIndices(latest.current.layout, rect), additive, base);
+      const indices = bandIndices(latest.current.layout, rect);
+      if (covered !== null && sameIndices(indices, covered)) return;
+      covered = indices;
+      latest.current.onBand(indices, additive, base);
+    };
+    const onMove = (m: PointerEvent) => {
+      if (!dragging && Math.hypot(m.clientX - start.x, m.clientY - start.y) < DRAG_THRESHOLD)
+        return;
+      dragging = true;
+      at = { x: m.clientX, y: m.clientY };
+      frame ??= requestAnimationFrame(draw);
     };
     const end = () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      frame = null;
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", end);
@@ -74,6 +94,8 @@ export function useRubberBand(props: {
       setBand(null);
     };
     const onUp = () => {
+      // The last place the pointer moved to is where the band ends, drawn or not.
+      if (frame !== null) draw();
       if (!dragging && !additive) latest.current.onBackgroundClick();
       end();
     };
