@@ -16,7 +16,8 @@ use common::{env, env_with, invoke, tab, wait_for, wp, Answer, QUIET};
 use kern_lib::open::{FileId, Location, Stat};
 use kern_lib::windows::{
     page_reloading, WindowState, EVENT_ADOPT_CANCELLED, EVENT_ADOPT_DOC, EVENT_CLOSE_REQUESTED,
-    EVENT_DOC_MOVED, EVENT_DOC_MOVED_ONTO_OPEN, EVENT_DOC_RELEASED, EVENT_OPEN, MAX_SWEEPS,
+    EVENT_DOC_MOVED, EVENT_DOC_MOVED_ONTO_OPEN, EVENT_DOC_RELEASED, EVENT_OPEN, EVENT_OPEN_ERROR,
+    MAX_SWEEPS,
 };
 use serde_json::{json, Value};
 use tauri::test::MockRuntime;
@@ -1941,16 +1942,22 @@ fn a_path_that_did_not_answer_refuses_save_as_by_name_and_is_said_by_an_open_tha
     let before = stuck.calls(&a);
     assert!(save_as_to(&e, "editor-1", &target, &own, true).is_err());
     assert_eq!(stuck.calls(&a), before);
-    // An open goes on by the path's text and says what it could not check.
+    // An open goes on by the path's text: it did not fail, and says what it could not check,
+    // in its answer and in the window that shows the file.
     let out = inside(&e, "main", &c);
     assert_eq!(out["action"], json!("doc_tab"));
-    assert_eq!(out["error"]["kind"], json!("OpenCheck"));
+    assert_eq!(out["error"], Value::Null, "{out}");
+    assert_eq!(out["warning"]["kind"], json!("OpenCheck"));
     assert!(
-        out["error"]["message"]
+        out["warning"]["message"]
             .as_str()
             .unwrap()
             .contains(a.to_str().unwrap()),
         "{out}"
+    );
+    assert_eq!(
+        events_for(&e, "main", EVENT_OPEN_ERROR),
+        vec![out["warning"].clone()]
     );
     // A link to the file that did not answer resolves to its path, which is registered by that
     // text: focused. A hard link cannot be told without the look: it goes on, and says so.
@@ -1962,7 +1969,7 @@ fn a_path_that_did_not_answer_refuses_save_as_by_name_and_is_said_by_an_open_tha
     assert_eq!(by_link["location"], tab("main", "t1"));
     let by_hard = inside(&e, "main", &hard);
     assert_eq!(by_hard["action"], json!("doc_tab"));
-    assert_eq!(by_hard["error"]["kind"], json!("OpenCheck"));
+    assert_eq!(by_hard["warning"]["kind"], json!("OpenCheck"));
     // Nothing was held for the refused Save As: once the mount answers the target is free.
     stuck.release();
     wait_for("the stuck look to finish", || {
@@ -2130,10 +2137,22 @@ fn a_registry_that_keeps_changing_is_given_up_and_answered_as_for_a_timeout() {
     // An open goes on by the path's text.
     let out = inside(&e, "main", &c);
     assert_eq!(out["action"], json!("doc_tab"), "{out}");
-    assert_eq!(out["error"]["kind"], json!("OpenCheck"), "{out}");
-    let words = out["error"]["message"].as_str().unwrap();
+    assert_eq!(out["error"], Value::Null, "{out}");
+    assert_eq!(out["warning"]["kind"], json!("OpenCheck"), "{out}");
+    let words = out["warning"]["message"].as_str().unwrap();
     assert!(words.contains("could not be checked"), "{words}");
     assert!(!words.contains("did not answer"), "{words}");
+    // A file opened in a window of its own is told in that window.
+    let d = e.text("d.txt");
+    let own = e.open(&[&d], "inside", "new_window")[0].clone();
+    assert_eq!(own["action"], json!("doc_window"), "{own}");
+    assert_eq!(own["error"], Value::Null, "{own}");
+    assert_eq!(own["warning"]["kind"], json!("OpenCheck"), "{own}");
+    let label = own["location"]["label"].as_str().unwrap();
+    assert_eq!(
+        events_for(&e, label, EVENT_OPEN_ERROR),
+        vec![own["warning"].clone()]
+    );
 }
 
 // ---- a tab that closes holds nothing ----

@@ -203,6 +203,7 @@ test("double_click_on_a_text_file_asks_the_backend_and_leaves_the_tab_to_its_dir
     action: "doc_tab",
     location: null,
     error: null,
+    warning: null,
   };
   ipc.openPaths.mockResolvedValue([outcome]);
   fireEvent.doubleClick(screen.getAllByTestId("file-row")[0]!);
