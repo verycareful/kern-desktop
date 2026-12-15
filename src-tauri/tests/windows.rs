@@ -878,6 +878,70 @@ fn a_reloaded_page_keeps_another_windows_tabs_and_a_document_window_being_built(
     );
 }
 
+/// The `doc_tab` directives of `queue`, by path.
+fn doc_tabs(queue: &[Value]) -> Vec<Value> {
+    queue
+        .iter()
+        .filter(|q| q["payload"]["kind"] == json!("doc_tab"))
+        .map(|q| q["payload"]["path"].clone())
+        .collect()
+}
+
+#[test]
+fn a_reloaded_page_is_sent_again_the_files_it_had_not_opened_yet() {
+    let e = env(Duration::from_secs(5));
+    let a = e.text("a.txt");
+    let b = e.text("b.txt");
+    e.with_main();
+    e.take("main");
+    // Both files are sent to main's page as it is ready: a is in the backlog, b is emitted.
+    page_reloading(&e.handle, "main");
+    e.open(&[&a], "inside", "default");
+    e.take("main");
+    e.open(&[&b], "inside", "default");
+    // The page reloads before either tab registered: both are sent again, once, in order.
+    page_reloading(&e.handle, "main");
+    assert_eq!(doc_tabs(&e.take("main")), vec![wp(&a), wp(&b)]);
+    // And again on a second reload, since neither tab has answered yet.
+    page_reloading(&e.handle, "main");
+    assert_eq!(doc_tabs(&e.take("main")), vec![wp(&a), wp(&b)]);
+    // The file opens there: the hold leads to the tab and is not a dead end.
+    e.call_from(
+        "main",
+        "doc_opened",
+        json!({"path": wp(&a), "location": tab("main", "t1")}),
+    )
+    .unwrap();
+    let out = e.open(&[&a], "outside", "default");
+    assert_eq!(out[0]["location"], tab("main", "t1"));
+}
+
+#[test]
+fn a_file_whose_tab_answered_is_not_sent_again_after_a_reload() {
+    let e = env(Duration::from_secs(5));
+    let a = e.text("a.txt");
+    let b = e.text("b.txt");
+    e.with_main();
+    e.take("main");
+    e.open(&[&a], "inside", "default");
+    e.open(&[&b], "inside", "default");
+    // a's tab registered it; b's tab could not open it and let it go.
+    e.call_from(
+        "main",
+        "doc_opened",
+        json!({"path": wp(&a), "location": tab("main", "t1")}),
+    )
+    .unwrap();
+    e.call_from(
+        "main",
+        "doc_closed",
+        json!({"path": wp(&b), "location": tab("main", "t2"), "tabClosed": true}),
+    )
+    .unwrap();
+    page_reloading(&e.handle, "main");
+    assert_eq!(doc_tabs(&e.take("main")), Vec::<Value>::new());
+}
+
 #[test]
 fn a_file_open_in_main_is_asked_for_by_an_editor_window() {
     let e = env(Duration::from_secs(5));
