@@ -9,9 +9,14 @@ use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use std::time::Instant;
+
 use kern_lib::instance::{
-    claim, claim_when_free, forward, launch_dir, Claim, Invocation, Launches,
+    claim, claim_when_free, forward, hand_off, launch_dir, Claim, Handoff, InstanceError,
+    Invocation, Launches, EXITING_ERROR, INTERFACE, OBJECT_PATH,
 };
+use zbus::blocking::Connection;
+use zbus::fdo::RequestNameFlags;
 
 #[test]
 fn second_open_reaches_the_owner() {
@@ -209,4 +214,152 @@ fn a_working_directory_that_could_not_be_read_is_empty() {
         PathBuf::new()
     );
     assert_eq!(launch_dir(None, None, None), PathBuf::new());
+}
+
+fn two_connections() -> Option<(Connection, Connection)> {
+    match (kernkraft_bus::session(), kernkraft_bus::session()) {
+        (Ok(a), Ok(b)) => Some((a, b)),
+        (Err(e), _) | (_, Err(e)) => {
+            eprintln!("skipped: no session bus: {e}");
+            None
+        }
+    }
+}
+
+fn some_launch() -> Invocation {
+    Invocation {
+        argv: vec![OsString::from("a.txt")],
+        cwd: PathBuf::from("/w"),
+        activation_token: String::new(),
+    }
+}
+
+/// Claims `name` on `conn` for an instance that has agreed to exit.
+fn exiting_owner(conn: &Connection, name: &str) {
+    let launches = Launches::default();
+    let Claim::Owner(_rx) = claim(conn, name, launches.clone()).unwrap() else {
+        panic!("a fresh name must be free");
+    };
+    assert!(launches.exit_requested());
+}
+
+#[test]
+fn an_exiting_instance_refuses_with_an_error_of_its_own() {
+    let Some((owner_conn, second_conn)) = two_connections() else {
+        return;
+    };
+    let name = format!("io.github.verycareful.kern.Refuse{}", std::process::id());
+    exiting_owner(&owner_conn, &name);
+    match forward(&second_conn, &name, &some_launch()) {
+        Err(InstanceError::Zbus(zbus::Error::MethodError(error, _, _))) => {
+            assert_eq!(error.as_str(), EXITING_ERROR);
+        }
+        other => panic!("expected the Exiting error, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_launch_refused_by_an_exiting_instance_takes_the_name_once_it_is_freed() {
+    let Some((owner_conn, second_conn)) = two_connections() else {
+        return;
+    };
+    let name = format!("io.github.verycareful.kern.Freed{}", std::process::id());
+    exiting_owner(&owner_conn, &name);
+    let exiting = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        drop(owner_conn);
+    });
+    let handed = hand_off(
+        &second_conn,
+        &name,
+        &some_launch(),
+        Launches::default(),
+        Duration::from_secs(10),
+    )
+    .unwrap();
+    exiting.join().unwrap();
+    assert!(matches!(handed, Handoff::Owner(_)));
+}
+
+#[test]
+fn an_exiting_instance_that_keeps_the_name_past_the_wait_is_reported() {
+    let Some((owner_conn, second_conn)) = two_connections() else {
+        return;
+    };
+    let name = format!("io.github.verycareful.kern.Stuck{}", std::process::id());
+    exiting_owner(&owner_conn, &name);
+    let wait = Duration::from_millis(300);
+    let started = Instant::now();
+    let handed = hand_off(
+        &second_conn,
+        &name,
+        &some_launch(),
+        Launches::default(),
+        wait,
+    );
+    assert!(started.elapsed() >= wait);
+    match handed {
+        Err(InstanceError::Zbus(zbus::Error::MethodError(error, _, _))) => {
+            assert_eq!(error.as_str(), EXITING_ERROR);
+        }
+        Err(other) => panic!("expected the second refusal, got {other}"),
+        Ok(_) => panic!("an instance that keeps refusing must not take the launch"),
+    }
+}
+
+#[test]
+fn a_launch_to_a_name_nobody_owns_takes_it() {
+    let Ok(conn) = kernkraft_bus::session() else {
+        eprintln!("skipped: no session bus");
+        return;
+    };
+    let name = format!("io.github.verycareful.kern.Gone{}", std::process::id());
+    let handed = hand_off(
+        &conn,
+        &name,
+        &some_launch(),
+        Launches::default(),
+        Duration::from_secs(10),
+    )
+    .unwrap();
+    assert!(matches!(handed, Handoff::Owner(_)));
+}
+
+/// An owner whose `Open` fails for a reason other than exiting.
+struct Broken;
+
+#[zbus::interface(name = "io.github.verycareful.Kern1")]
+impl Broken {
+    fn open(&self, _argv: Vec<Vec<u8>>, _cwd: Vec<u8>, _token: String) -> zbus::fdo::Result<()> {
+        Err(zbus::fdo::Error::Failed("broken".to_owned()))
+    }
+}
+
+#[test]
+fn another_refusal_is_reported_at_once() {
+    let Some((owner_conn, second_conn)) = two_connections() else {
+        return;
+    };
+    assert_eq!(INTERFACE, "io.github.verycareful.Kern1");
+    let name = format!("io.github.verycareful.kern.Broken{}", std::process::id());
+    owner_conn.object_server().at(OBJECT_PATH, Broken).unwrap();
+    owner_conn
+        .request_name_with_flags(name.as_str(), RequestNameFlags::DoNotQueue.into())
+        .unwrap();
+    let started = Instant::now();
+    let handed = hand_off(
+        &second_conn,
+        &name,
+        &some_launch(),
+        Launches::default(),
+        Duration::from_secs(10),
+    );
+    assert!(started.elapsed() < Duration::from_secs(5));
+    match handed {
+        Err(InstanceError::Zbus(zbus::Error::MethodError(error, _, _))) => {
+            assert_eq!(error.as_str(), "org.freedesktop.DBus.Error.Failed");
+        }
+        Err(other) => panic!("expected the owner's own error, got {other}"),
+        Ok(_) => panic!("a broken owner must not take the launch"),
+    }
 }
