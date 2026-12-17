@@ -4,6 +4,20 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.3.28] - 2026-12-17 13:25 (IST)
+
+### Fixed
+
+- **A folder pinned while Kern checks for missing entries keeps its pin** (#47). An entry deleted, made again and pinned again during the check could lose its new pin without a word. The check now removes entries only from the list it looked at, and looks again when the list has changed. If the list keeps changing, nothing is removed and Kern says it was not checked.
+
+### Tests
+
+- A pin made again during the check is kept, entries that are gone are still removed, and a list that keeps changing is left alone and reported.
+
+### Results
+
+- 2340 frontend tests across 201 files and 517 Rust tests, all passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+
 ## [0.2.3.27] - 2026-12-17 13:25 (IST)
 
 ### Fixed
@@ -965,7 +979,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.27...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.28...HEAD
+[0.2.3.28]: https://github.com/verycareful/kern-desktop/compare/0.2.3.27...0.2.3.28
 [0.2.3.27]: https://github.com/verycareful/kern-desktop/compare/0.2.3.26...0.2.3.27
 [0.2.3.26]: https://github.com/verycareful/kern-desktop/compare/0.2.3.25...0.2.3.26
 [0.2.3.25]: https://github.com/verycareful/kern-desktop/compare/0.2.3.24...0.2.3.25
