@@ -22,8 +22,18 @@ const SENTENCES: Record<string, string> = {
     "You do not have permission to write this file. Kern opens it read-only; Save As keeps a copy elsewhere.",
 };
 
+/** Kern's own reason for a tab whose file was moved onto a file open in another place. */
+export const MOVED_ONTO_OPEN = "MovedOntoOpen";
+
 /** The sentence for a reason, and its detail when the detail says more. */
 export function readOnlyText(r: WireReadOnly): { sentence: string; detail: string | null } {
+  // Kern's own reason, whose detail names the two files: the sentence is built around it.
+  if (r.kind === MOVED_ONTO_OPEN) {
+    return {
+      sentence: `${r.detail} Save these changes with Save As, or close the tab.`,
+      detail: null,
+    };
+  }
   const sentence = SENTENCES[r.kind];
   if (sentence === undefined) {
     // A reason this version does not know is still said, in the backend's words.

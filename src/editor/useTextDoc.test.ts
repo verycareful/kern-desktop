@@ -6,6 +6,7 @@ import { Text } from "@codemirror/state";
 import { beforeEach, expect, test, vi } from "vitest";
 import {
   EVENT_DOC_MOVED,
+  EVENT_DOC_MOVED_ONTO_OPEN,
   type WireEntry,
   type WireError,
   type WirePath,
@@ -1541,4 +1542,42 @@ test("a_move_reported_for_another_file_leaves_the_tab_where_it_is", async () => 
   expect(hook.result.current.deletedOnDisk).toBe(false);
   expect(ipc.textCheck).not.toHaveBeenCalled();
   expect(ipc.textOpen).toHaveBeenCalledTimes(1);
+});
+
+// ---- the file is moved onto a file another place has open ----
+
+const OTHER = p("/home/a/other.txt");
+
+test("a_tab_with_edits_moved_onto_an_open_file_stays_read_only_until_save_as", async () => {
+  const hook = await mount();
+  type(hook, "mine");
+  await emit(EVENT_DOC_MOVED_ONTO_OPEN, { from: FILE, to: OTHER });
+  expect(hook.result.current.readOnly).toEqual({
+    kind: "MovedOntoOpen",
+    detail: "notes.txt was moved onto other.txt, which is open in another tab.",
+  });
+  // The tab keeps its path and its text, and a save writes nothing over the other tab's file.
+  expect(useTabs.getState().tabs[0]).toMatchObject({ path: FILE });
+  expect(hook.result.current.dirty).toBe(true);
+  await act(() => hook.result.current.save());
+  expect(ipc.textSave).not.toHaveBeenCalled();
+  // Save As writes the text to a file of its own, and the tab is editable there.
+  const target = p("/home/a/kept.txt");
+  ipc.textOpen.mockResolvedValue(opened({ path: target, stamp: S1 }));
+  let result: unknown;
+  await act(async () => {
+    result = await hook.result.current.saveAs(target, null);
+  });
+  expect(result).toEqual({ status: "saved" });
+  expect(ipc.textSave).toHaveBeenCalledWith(target, "mine", "lf", false, { kind: "nothing" });
+  expect(hook.result.current.readOnly).toBeNull();
+  expect(useTabs.getState().tabs[0]).toMatchObject({ path: target, dirty: false });
+});
+
+test("a_move_onto_an_open_file_of_another_tab_is_not_this_tabs", async () => {
+  const hook = await mount();
+  type(hook, "mine");
+  await emit(EVENT_DOC_MOVED_ONTO_OPEN, { from: p("/home/a/else.txt"), to: OTHER });
+  expect(hook.result.current.readOnly).toBeNull();
+  expect(useTabs.getState().tabs).toHaveLength(1);
 });

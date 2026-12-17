@@ -609,12 +609,11 @@ test("renamed_files_are_told_to_the_backend_as_they_were_given", async () => {
   expect(noticeText()).toEqual([]);
 });
 
-test("a_document_not_moved_because_its_new_place_is_open_is_said", async () => {
+test("a_document_not_moved_because_its_new_place_is_open_is_left_to_its_own_tab", async () => {
   ipc.docMoved.mockResolvedValue({ kept: [p("/a/x.txt")] });
   await useOps.getState().documentsMoved([{ from: p("/a/x.txt"), to: p("/b/x.txt") }]);
-  expect(noticeText()).toEqual([
-    "x.txt was moved, but its tab was not: the new place is open in another tab.",
-  ]);
+  // The tab, told by the backend in its own window, says what became of it.
+  expect(noticeText()).toEqual([]);
 });
 
 test("a_failure_to_tell_the_backend_is_said_not_swallowed", async () => {

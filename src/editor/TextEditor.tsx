@@ -25,6 +25,7 @@ import {
 import { columnOf, useDocStatus } from "./doc-status";
 import type { HandedDoc } from "./handed-doc";
 import { ReadOnlyBanner } from "./ReadOnlyBanner";
+import { MOVED_ONTO_OPEN } from "./read-only-text";
 import { useTextDoc } from "./useTextDoc";
 import "./editor.css";
 
@@ -326,7 +327,8 @@ export function TextEditor(props: {
           lossyNote={
             doc.readOnly &&
             doc.readOnly.kind !== "TooLarge" &&
-            doc.readOnly.kind !== "NoWritePermission"
+            doc.readOnly.kind !== "NoWritePermission" &&
+            doc.readOnly.kind !== MOVED_ONTO_OPEN
               ? "The text shown is a lossy copy of this file. Save As keeps it as shown."
               : null
           }

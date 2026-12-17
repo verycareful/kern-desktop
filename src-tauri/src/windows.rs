@@ -53,6 +53,10 @@ pub const EVENT_DOC_RELEASED: &str = "kern://doc-released";
 /// A document open in this window was renamed or moved inside Kern: `{ from, to }`, the paths it
 /// had and has. Sent to the window that holds the document, which makes the tab follow the file.
 pub const EVENT_DOC_MOVED: &str = "kern://doc-moved";
+/// A document open in this window was renamed or moved inside Kern onto a path that another place
+/// has open: `{ from, to }`. The document stays registered at `from`, which holds no file any
+/// more; the window decides what its tab does (one editor per file, so it cannot follow).
+pub const EVENT_DOC_MOVED_ONTO_OPEN: &str = "kern://doc-moved-onto-open";
 pub const EVENT_ADOPT_DOC: &str = "kern://adopt-doc";
 pub const EVENT_ADOPT_CANCELLED: &str = "kern://adopt-cancelled";
 pub const EVENT_OPEN_ERROR: &str = "kern://open-error";
@@ -1742,8 +1746,8 @@ pub struct DocsMoved {
 /// Files were renamed or moved inside Kern. Every open document at a `from`, or under it when it
 /// is a folder, is registered under its new path at the same place, and the window that holds it
 /// is told (`EVENT_DOC_MOVED`) so the tab follows the file. A document whose new path is open
-/// already stays as it is and is returned in `kept`: the caller says so, since that tab goes on
-/// showing the path it had, which holds no file.
+/// already stays registered where it was, its window is told (`EVENT_DOC_MOVED_ONTO_OPEN`), and
+/// it is returned in `kept`.
 #[tauri::command]
 pub fn doc_moved<R: Runtime>(
     app: AppHandle<R>,
@@ -1755,18 +1759,23 @@ pub fn doc_moved<R: Runtime>(
     for pair in pairs {
         let (from, to) = (pair.from.to_path_buf()?, pair.to.to_path_buf()?);
         let done = st.open.retarget(&from, &to);
-        for m in &done.moved {
-            let told = send(
+        let told = done
+            .moved
+            .iter()
+            .map(|m| (EVENT_DOC_MOVED, m))
+            .chain(done.kept.iter().map(|m| (EVENT_DOC_MOVED_ONTO_OPEN, m)));
+        for (event, m) in told {
+            let sent = send(
                 &app,
                 m.location.window(),
-                EVENT_DOC_MOVED,
+                event,
                 json!({ "from": WirePath::from(m.from.as_path()), "to": WirePath::from(m.to.as_path()) }),
             );
-            if let Err(e) = told {
+            if let Err(e) = sent {
                 unsent.get_or_insert(e);
             }
         }
-        kept.extend(done.kept.iter().map(|p| WirePath::from(p.as_path())));
+        kept.extend(done.kept.iter().map(|m| WirePath::from(m.from.as_path())));
     }
     match unsent {
         Some(e) => Err(e),

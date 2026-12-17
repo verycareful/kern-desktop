@@ -629,6 +629,34 @@ test("a_tab_with_edits_for_a_file_open_elsewhere_stays_read_only_and_says_why", 
   expect(ipc.openPaths).not.toHaveBeenCalled();
 });
 
+test("a_clean_tab_moved_onto_a_file_open_in_another_tab_closes_and_brings_that_tab_forward", async () => {
+  const other = p("/home/a/other.txt");
+  ipc.openPaths.mockResolvedValue([{ path: other, action: "focus", location: null, error: null }]);
+  await mount();
+  await act(async () => handlers["kern://doc-moved-onto-open"]?.({ from: FILE, to: other }));
+  await waitFor(() => expect(useTabs.getState().tabs).toHaveLength(0));
+  expect(ipc.openPaths).toHaveBeenCalledExactlyOnceWith([other], "inside", "kern");
+  expect(useOps.getState().notice?.text).toBe(
+    "notes.txt was moved onto other.txt, which is open in another tab: it is shown there."
+  );
+});
+
+test("a_tab_with_edits_moved_onto_a_file_open_in_another_tab_stays_read_only_and_says_so", async () => {
+  const { view } = await mount();
+  act(() => view.dispatch({ changes: { from: 0, insert: "mine " } }));
+  await act(async () =>
+    handlers["kern://doc-moved-onto-open"]?.({ from: FILE, to: p("/home/a/other.txt") })
+  );
+  const banner = await screen.findByTestId("read-only-banner");
+  expect(banner).toHaveTextContent(
+    "notes.txt was moved onto other.txt, which is open in another tab. Save these changes with Save As, or close the tab."
+  );
+  expect(useTabs.getState().tabs).toHaveLength(1);
+  expect(view.state.doc.toString()).toBe("mine hello\nworld");
+  expect(view.state.readOnly).toBe(true);
+  expect(ipc.openPaths).not.toHaveBeenCalled();
+});
+
 test("the_scroll_position_is_kept_from_before_the_tab_is_hidden", async () => {
   // A hidden element reports no scroll offset, so the position has to be taken while the tab is
   // shown: the scroller here answers 0 once its tab is hidden, as a browser's does.

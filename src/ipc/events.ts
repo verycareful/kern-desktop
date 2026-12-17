@@ -63,6 +63,7 @@ export const EVENT_SELECT = "kern://select";
 export const EVENT_PROPERTIES = "kern://properties";
 export const EVENT_DOC_RELEASED = "kern://doc-released";
 export const EVENT_DOC_MOVED = "kern://doc-moved";
+export const EVENT_DOC_MOVED_ONTO_OPEN = "kern://doc-moved-onto-open";
 
 // Event name to payload. `kern://close-requested` is emitted with the unit
 // value, which arrives as null. `kern://select` and `kern://properties` are
@@ -97,6 +98,11 @@ export interface EventPayloads {
   "kern://doc-released": null;
   /** A document open in this window was renamed or moved inside Kern: its tab follows the file. */
   "kern://doc-moved": { from: WirePath; to: WirePath };
+  /**
+   * A document open in this window was renamed or moved inside Kern onto a file another place has
+   * open: its tab cannot follow, and stays registered at `from`.
+   */
+  "kern://doc-moved-onto-open": { from: WirePath; to: WirePath };
   "kern://select": { tab: WirePath; paths: WirePath[] };
   "kern://properties": { paths: WirePath[] };
 }
