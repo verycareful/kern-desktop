@@ -273,6 +273,12 @@ ask_install_questions() {
 # launch. PREV_FM is the file manager to give back on uninstall.
 do_install() {
     local prev_fm=$1 format kern f
+    destdir_root
+    if [[ -n $L_ROOT && $OLD_SCOPE != "$Q_SCOPE" ]]; then
+        # A staged tree is for another machine than the user's own install, so
+        # neither replaces the other: the one found stays as it is.
+        OLD_SCOPE="" OLD_FORMAT="" OLD_VERSION="" prev_fm=""
+    fi
     format=$(format_for "$Q_SCOPE")
     fetch_release
     ui_say "Installing Kern $REL_VERSION..."

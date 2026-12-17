@@ -763,9 +763,18 @@ class Flows(unittest.TestCase):
         self.config = self.w.home / ".config" / "kern"
         self.state = self.w.home / ".local" / "state" / "kern"
 
+    def script_env(self, script: Path) -> dict:
+        """The world's environment. The uninstaller gets no DESTDIR, with which it
+        looks only at the stage: these tests remove the user's own install, which
+        is found before any system path is looked at."""
+        env = self.w.env()
+        if script == UNINSTALL:
+            del env["DESTDIR"]
+        return env
+
     def run_script(self, script: Path, *args: str) -> Session:
         quoted = " ".join(f"'{a}'" for a in args)
-        return Session(f"bash {script} {quoted}", env=self.w.env())
+        return Session(f"bash {script} {quoted}", env=self.script_env(script))
 
     def install(self, *args: str) -> Session:
         return self.run_script(INSTALL, "--from", str(self.w.release), *args)
@@ -778,7 +787,22 @@ class Flows(unittest.TestCase):
         a = ["--from", str(self.w.release)] if script == INSTALL else []
         return subprocess.run(
             ["setsid", "bash", str(script), *a, "--defaults", *args],
-            capture_output=True, text=True, env=self.w.env(),
+            capture_output=True, text=True, env=self.script_env(script),
+            stdin=subprocess.DEVNULL, timeout=60,
+        )
+
+    def stage(self) -> Path:
+        """Stages an install for everyone under DESTDIR, beside the user's own."""
+        s = self.reinstall((), (), everyone=True)
+        self.answer(s, b"everything it opens", DOWN)
+        self.answer(s, b"Launch Kern now?", DOWN)
+        self.assertEqual(s.finish(), 0)
+        return self.w.sysroot / "opt" / "kern"
+
+    def staged_uninstall(self, destdir: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            ["setsid", "bash", str(UNINSTALL), "--defaults"],
+            capture_output=True, text=True, env={**self.w.env(), "DESTDIR": destdir},
             stdin=subprocess.DEVNULL, timeout=60,
         )
 
@@ -860,7 +884,8 @@ class Flows(unittest.TestCase):
         self.assertFalse((self.w.lib / OLD_VERSION).exists())
         self.assertIn(f"KERN_VERSION={VERSION}", (self.w.lib / "install.env").read_text())
 
-    def reinstall(self, settings_keys: tuple, pins_keys: tuple, binds_keys: tuple | None = None) -> Session:
+    def reinstall(self, settings_keys: tuple, pins_keys: tuple, binds_keys: tuple | None = None,
+                  everyone: bool = False) -> Session:
         # Kern is at the latest release, so Fresh reinstall is the first entry. The binds question
         # is asked only when a binds.json is there, so a test that has one passes its answer.
         s = self.install()
@@ -871,7 +896,7 @@ class Flows(unittest.TestCase):
         self.answer(s, b"Pins and recents", *pins_keys)
         if binds_keys is not None:
             self.answer(s, b"Key and mouse binds", *binds_keys)
-        self.answer(s, b"Install Kern for")
+        self.answer(s, b"Install Kern for", *((DOWN,) if everyone else ()))
         return s
 
     def binds_file(self) -> tuple[Path, bytes]:
@@ -1310,6 +1335,38 @@ class Flows(unittest.TestCase):
         self.answer(s, b"everything it opens", UP)
         self.updated(s)
         self.assertIn("kern --make-default", self.w.calls())
+
+    def test_staging_for_everyone_leaves_the_users_own_install(self) -> None:
+        self.assertEqual(self.unattended().returncode, 0)
+        record = (self.w.lib / "install.env").read_bytes()
+        stage = self.stage()
+        self.assertTrue((stage / "install.env").is_file())
+        self.assertEqual((self.w.lib / "install.env").read_bytes(), record)
+        self.assertTrue((self.w.lib / "current" / "AppRun").is_file())
+        self.assertTrue((self.w.home / ".local" / "bin" / "kern").is_file())
+
+    def test_uninstall_under_destdir_removes_the_stage_and_nothing_of_the_users(self) -> None:
+        self.assertEqual(self.unattended().returncode, 0)
+        files = self.user_data()
+        stage = self.stage()
+        r = self.staged_uninstall(str(self.w.sysroot))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(stage.exists())
+        self.assertTrue((self.w.lib / "install.env").is_file())
+        for path, body in files.items():
+            self.assertEqual(path.read_bytes(), body)
+        self.assertNotIn("--restore-defaults", self.w.calls())
+
+    def test_uninstall_under_an_empty_or_relative_destdir_leaves_the_users_own_install(self) -> None:
+        self.assertEqual(self.unattended().returncode, 0)
+        r = self.staged_uninstall(str(self.w.sysroot))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("No Kern is staged under", r.stdout + r.stderr)
+        r = self.staged_uninstall("stage")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("DESTDIR must be an absolute path", r.stderr)
+        self.assertTrue((self.w.lib / "install.env").is_file())
+        self.assertNotIn("--restore-defaults", self.w.calls())
 
     def test_uninstall_keep_leaves_kern_dirs(self) -> None:
         self.assertEqual(self.unattended().returncode, 0)

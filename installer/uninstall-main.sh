@@ -19,7 +19,9 @@ Removes Kern for Linux as install.sh installed it.
   --help       Show this text.
 
 Environment:
-  DESTDIR      Remove an install for everyone staged under this directory."
+  DESTDIR      Remove only the install for everyone staged under this
+               directory. Your own Kern, its settings and your default
+               applications stay as they are."
 
 OPT_DEFAULTS=0
 
@@ -83,6 +85,28 @@ restore_file_manager() {
     fi
 }
 
+# Removes the install staged under DESTDIR (L_ROOT) and nothing else. The
+# staged tree is for another machine, so the Kern the user runs may stay open
+# and nothing of the user's is asked about or given back.
+remove_staged() {
+    local yn
+    scope_paths system
+    if [[ ! -f $L_LIB/install.env ]]; then
+        ui_say "No Kern is staged under $L_ROOT."
+        return 0
+    fi
+    record_read "$L_LIB/install.env"
+    if ((OPT_DEFAULTS == 0)); then
+        ui_yesno yn n "Remove Kern $KERN_VERSION staged under $L_ROOT?"
+        if [[ $yn == n ]]; then
+            ui_say "Nothing was changed."
+            return 0
+        fi
+    fi
+    layout_remove
+    ui_say "The Kern staged under $L_ROOT is removed."
+}
+
 main() {
     local yn pick config state
     parse_args "$@"
@@ -90,6 +114,11 @@ main() {
     state="${XDG_STATE_HOME:-$HOME/.local/state}/kern"
     ((OPT_DEFAULTS)) || ui_init
     ((OPT_DEFAULTS)) || show_logo
+    destdir_root
+    if [[ -n $L_ROOT ]]; then
+        remove_staged
+        return 0
+    fi
     installed_kern
     case "$FOUND" in
     none)
