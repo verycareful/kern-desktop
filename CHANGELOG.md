@@ -4,6 +4,21 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.4.1] - 2026-12-17 13:33 (IST)
+
+### Fixed
+
+- **`DESTDIR` puts an install for everyone under another root** (#61), as package builds expect. Every system path the installer writes or looks at is then under `DESTDIR`, while the files name the paths they have once copied to `/`. The installer used the paths of the running system whatever `DESTDIR` said.
+- **An install or an uninstall under `DESTDIR` leaves your own Kern alone**, with its settings and the default applications.
+
+### Tests
+
+- The system paths with and without `DESTDIR`, a relative one refused, a staged install and its removal, and a user's own install surviving both. The installer tests no longer see a Kern installed on the machine that runs them.
+
+### Results
+
+- 3209 tests across 264 suites, all passed (442s, CachyOS x86-64, rustc 1.99.1, Python 3.14.10, Chromium through Playwright, and the real-app driver suite).
+
 ## [0.2.4.0] - 2026-12-17 13:25 (IST)
 
 ### Added
@@ -205,7 +220,7 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ### Results
 
-- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+- 2350 frontend tests across 202 files, all passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
 
 ## [0.2.3.15] - 2026-12-17 13:08 (IST)
 
@@ -219,7 +234,7 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ### Results
 
-- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+- 2344 frontend tests across 201 files, all passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
 
 ## [0.2.3.14] - 2026-12-17 13:08 (IST)
 
@@ -233,7 +248,7 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ### Results
 
-- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+- 2342 frontend tests across 201 files, all passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
 
 ## [0.2.3.13] - 2026-12-17 13:08 (IST)
 
@@ -248,7 +263,7 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ### Results
 
-- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+- 2346 frontend tests across 201 files, all passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
 
 ## [0.2.3.12] - 2026-12-17 13:08 (IST)
 
@@ -263,7 +278,7 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ### Results
 
-- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+- 2348 frontend tests across 201 files, all passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
 
 ## [0.2.3.11] - 2026-12-17 13:08 (IST)
 
@@ -277,7 +292,7 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ### Results
 
-- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+- 2341 frontend tests across 201 files, all passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
 
 ## [0.2.3.10] - 2026-12-17 13:08 (IST)
 
@@ -291,7 +306,7 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ### Results
 
-- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+- 2347 frontend tests across 201 files, all passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
 
 ## [0.2.3.9] - 2026-12-17 13:08 (IST)
 
@@ -305,7 +320,7 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ### Results
 
-- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+- 2342 frontend tests across 201 files, all passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
 
 ## [0.2.3.8] - 2026-12-17 13:08 (IST)
 
@@ -319,7 +334,7 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ### Results
 
-- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+- 2342 frontend tests across 201 files, all passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
 
 ## [0.2.3.7] - 2026-12-17 13:08 (IST)
 
@@ -333,7 +348,7 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ### Results
 
-- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+- 2343 frontend tests across 201 files, all passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
 
 ## [0.2.3.6] - 2026-12-17 13:08 (IST)
 
@@ -347,7 +362,7 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ### Results
 
-- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+- 2342 frontend tests across 201 files, all passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
 
 ## [0.2.3.5] - 2026-12-17 13:08 (IST)
 
@@ -361,7 +376,7 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ### Results
 
-- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+- 2341 frontend tests across 201 files, all passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
 
 ## [0.2.3.4] - 2026-12-17 13:08 (IST)
 
@@ -371,7 +386,7 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ### Results
 
-- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+- 2339 frontend tests across 201 files, all passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
 
 ## [0.2.3.3] - 2026-12-17 13:08 (IST)
 
@@ -385,7 +400,7 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ### Results
 
-- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+- 2340 frontend tests across 201 files, all passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
 
 ## [0.2.3.2] - 2026-12-17 13:07 (IST)
 
@@ -399,7 +414,7 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ### Results
 
-- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+- 2340 frontend tests across 201 files, all passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
 
 ## [0.2.3.1] - 2026-12-17 12:38 (IST)
 
@@ -997,7 +1012,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.4.0...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.4.1...HEAD
+[0.2.4.1]: https://github.com/verycareful/kern-desktop/compare/0.2.4.0...0.2.4.1
 [0.2.4.0]: https://github.com/verycareful/kern-desktop/compare/0.2.3.28...0.2.4.0
 [0.2.3.28]: https://github.com/verycareful/kern-desktop/compare/0.2.3.27...0.2.3.28
 [0.2.3.27]: https://github.com/verycareful/kern-desktop/compare/0.2.3.26...0.2.3.27
