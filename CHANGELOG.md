@@ -4,6 +4,20 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.3.10] - 2026-12-17 13:08 (IST)
+
+### Changed
+
+- **Find in a PDF keeps its matches through an edit** (#64). Every edit dropped all matches and searched the whole document again. Now only the pages the edit changed are searched again, the other matches stay on show, and the current match keeps its place.
+
+### Tests
+
+- An edit reads only its own page, the matches stay while it is read, and the current match stays or moves to the next page. A new question, a change in the number of pages, or the bar opened again searches every page.
+
+### Results
+
+- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+
 ## [0.2.3.9] - 2026-12-17 13:08 (IST)
 
 ### Changed
@@ -708,7 +722,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.9...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.10...HEAD
+[0.2.3.10]: https://github.com/verycareful/kern-desktop/compare/0.2.3.9...0.2.3.10
 [0.2.3.9]: https://github.com/verycareful/kern-desktop/compare/0.2.3.8...0.2.3.9
 [0.2.3.8]: https://github.com/verycareful/kern-desktop/compare/0.2.3.7...0.2.3.8
 [0.2.3.7]: https://github.com/verycareful/kern-desktop/compare/0.2.3.6...0.2.3.7
