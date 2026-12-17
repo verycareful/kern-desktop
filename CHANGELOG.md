@@ -4,6 +4,20 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.3.24] - 2026-12-17 13:25 (IST)
+
+### Fixed
+
+- **Kern launched at the moment its last window closes starts** (#45). The closing Kern refused the launch and nothing appeared. The new one now waits up to 10 seconds for the old one to be gone, and then starts.
+
+### Tests
+
+- A launch to a Kern that is exiting, to one that exits too slowly, to one already gone, and to one that fails for another reason.
+
+### Results
+
+- 2339 frontend tests across 201 files and 519 Rust tests, all passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+
 ## [0.2.3.23] - 2026-12-17 13:25 (IST)
 
 ### Fixed
@@ -909,7 +923,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.23...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.24...HEAD
+[0.2.3.24]: https://github.com/verycareful/kern-desktop/compare/0.2.3.23...0.2.3.24
 [0.2.3.23]: https://github.com/verycareful/kern-desktop/compare/0.2.3.22...0.2.3.23
 [0.2.3.22]: https://github.com/verycareful/kern-desktop/compare/0.2.3.21...0.2.3.22
 [0.2.3.21]: https://github.com/verycareful/kern-desktop/compare/0.2.3.20...0.2.3.21
