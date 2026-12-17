@@ -1537,6 +1537,15 @@ pub async fn handle_launch<R: Runtime>(
             reason: "--record-previous-version is applied by a new launch, not the running Kern"
                 .to_owned(),
         })],
+        Plan::Version | Plan::Help => vec![arg_error(&cli::ArgError {
+            arg: inv.argv[0].clone(),
+            reason: format!(
+                "{} is answered by a new launch, not the running Kern",
+                inv.argv[0].to_string_lossy()
+            ),
+        })],
+        // A launching process refuses these itself; one forwarded here opens nothing.
+        Plan::Usage(reason) => vec![wire_error("BadArgument", reason, None)],
     };
     show_errors(app, &errors, token);
 }

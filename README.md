@@ -165,6 +165,7 @@ Kern Desktop is in alpha.
   or the installer. As the default file manager it also answers other programs'
   "Show in folder". A
   second launch hands its files to the running instance over D-Bus.
+  `kern --version` prints the version, and `kern --help` the options.
 - **No network.** Kern opens no network connection, in its code, its
   dependencies or its packaging. CI checks the release binary for it.
 
