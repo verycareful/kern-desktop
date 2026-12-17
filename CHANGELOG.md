@@ -4,6 +4,20 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.3.9] - 2026-12-17 13:08 (IST)
+
+### Changed
+
+- **PDF thumbnails have a limit on memory** (#35). The limit was 200 thumbnails, whatever their size: about 65 MB on a 2x screen, and more for tall pages. The thumbnails kept are now at most 24 MiB for all open PDFs together, the least recently used going first.
+
+### Tests
+
+- The limit in bytes, the order in which thumbnails go, one picture larger than the limit, and the bytes given back when a page or a document is dropped.
+
+### Results
+
+- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+
 ## [0.2.3.8] - 2026-12-17 13:08 (IST)
 
 ### Changed
@@ -694,7 +708,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.8...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.9...HEAD
+[0.2.3.9]: https://github.com/verycareful/kern-desktop/compare/0.2.3.8...0.2.3.9
 [0.2.3.8]: https://github.com/verycareful/kern-desktop/compare/0.2.3.7...0.2.3.8
 [0.2.3.7]: https://github.com/verycareful/kern-desktop/compare/0.2.3.6...0.2.3.7
 [0.2.3.6]: https://github.com/verycareful/kern-desktop/compare/0.2.3.5...0.2.3.6
