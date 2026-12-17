@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { actions, overlaps, type Action } from "../keys/actions";
-import { bindsOf, isMouseBind } from "../keys/binds";
+import { bindsOf, bindWords, isMouseBind } from "../keys/binds";
 
 // What the Keys section of the Settings window works out from the action table and the user's
 // binds: where an action is in force, who holds a bind, how the list is grouped and filtered.
@@ -58,8 +58,9 @@ export function matchesQuery(
   overrides: Record<string, string[]>,
   query: string
 ): boolean {
-  const text =
-    `${a.label} ${a.area} ${WHERE[a.when]} ${bindsOf(a, overrides).join(" ")}`.toLowerCase();
+  // A bind is found by its stored form and by its words ("MiddleClick", "Middle click").
+  const binds = bindsOf(a, overrides).flatMap((b) => [b, bindWords(b)]);
+  const text = `${a.label} ${a.area} ${WHERE[a.when]} ${binds.join(" ")}`.toLowerCase();
   return query
     .toLowerCase()
     .split(/\s+/)

@@ -7,6 +7,7 @@ import { actions, candidateKeys, getAction, type Action } from "../keys/actions"
 import {
   applyBinds,
   bindsOf,
+  bindWords,
   eventToMouseBind,
   loadBinds,
   refusedBind,
@@ -66,7 +67,7 @@ export function KeysSection(_props: { settings: Settings }) {
     const have = bindsOf(me, overrides);
     setCapturing(null);
     if (have.includes(bind)) {
-      setSay({ id, kind: "no", text: `${me.label} already has ${bind}.` });
+      setSay({ id, kind: "no", text: `${me.label} already has ${bindWords(bind)}.` });
       return;
     }
     const holders = holdersOf(bind, me, overrides);
@@ -248,11 +249,11 @@ function ActionRow(props: {
           <ul className="kern-bind-list" aria-label={`Binds of ${a.label}`}>
             {binds.map((b) => (
               <li key={b} className="kern-bind">
-                <kbd>{b}</kbd>
+                <kbd>{bindWords(b)}</kbd>
                 <button
                   type="button"
                   className="kern-bind-remove"
-                  aria-label={`Remove ${b} from ${a.label}`}
+                  aria-label={`Remove ${bindWords(b)} from ${a.label}`}
                   onClick={() => props.onRemove(b)}
                 >
                   <X size={12} strokeWidth={2} aria-hidden />
@@ -304,8 +305,8 @@ function ActionRow(props: {
       )}
       {say?.kind === "ask" && (
         <p role="alert" className="kern-bind-say">
-          {say.bind} is {say.holders.map((h) => h.label).join(" and ")}&apos;s bind. Take it for{" "}
-          {a.label}?{" "}
+          {bindWords(say.bind)} is {say.holders.map((h) => h.label).join(" and ")}&apos;s bind. Take
+          it for {a.label}?{" "}
           <button
             type="button"
             className="kern-button"

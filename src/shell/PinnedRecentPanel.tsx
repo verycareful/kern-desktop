@@ -62,6 +62,8 @@ export function PinnedRecentPanel(props: { overlay?: boolean; side?: Side }) {
   const home = useUserDirs((u) => u.dirs?.home ?? null);
   const now = useNow(RELATIVE_TIME_TICK_MS);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  // Read by the panel's focus handlers, which may run before the menu is drawn.
+  const menuOpen = useRef(false);
   const [drag, setDrag] = useState<{ key: string; slot: number } | null>(null);
   const list = useRef<HTMLUListElement>(null);
   const width = useLayout((l) => l.rightWidth);
@@ -97,12 +99,25 @@ export function PinnedRecentPanel(props: { overlay?: boolean; side?: Side }) {
     at: { x: number; y: number },
     button: HTMLElement
   ) => {
+    menuOpen.current = true;
     s.setCurrent({ list: listName, path });
     button.focus();
     setMenu(at);
   };
 
+  // The row that has the keyboard is the entry the Pinned and Recent actions act on, so a key
+  // bound to one of them works on it as its menu does; the focus leaving the panel lets it go.
+  // While the menu is open it holds the row it was opened on.
+  const onPanelBlur = (e: React.FocusEvent<HTMLElement>) => {
+    if (menuOpen.current) return;
+    if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
+    s.setCurrent(null);
+  };
+
   const menuHandlers = (listName: EntryList, path: WirePath) => ({
+    onFocus: () => {
+      if (!menuOpen.current) s.setCurrent({ list: listName, path });
+    },
     onContextMenu: (e: React.MouseEvent<HTMLElement>) => {
       e.preventDefault();
       openMenu(listName, path, { x: e.clientX, y: e.clientY }, e.currentTarget);
@@ -201,6 +216,7 @@ export function PinnedRecentPanel(props: { overlay?: boolean; side?: Side }) {
         .join(" ")}
       aria-label="Pinned and Recent"
       data-testid="side-panel"
+      onBlur={onPanelBlur}
     >
       <Splitter
         width={width}
@@ -316,6 +332,7 @@ export function PinnedRecentPanel(props: { overlay?: boolean; side?: Side }) {
           x={menu.x}
           y={menu.y}
           onClose={() => {
+            menuOpen.current = false;
             setMenu(null);
             s.setCurrent(null);
           }}

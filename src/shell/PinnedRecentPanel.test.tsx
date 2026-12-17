@@ -18,6 +18,7 @@ const ipc = vi.hoisted(() => ({
   pinsReorder: vi.fn(),
   userDirs: vi.fn(),
   openEditor: vi.fn(),
+  bindsGet: vi.fn(),
 }));
 vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
 
@@ -25,6 +26,7 @@ import { PinnedRecentPanel } from "./PinnedRecentPanel";
 import { usePinnedRecent } from "./pinned-recent-store";
 import { useUserDirs } from "./user-dirs-store";
 import { useStoreErrors } from "../store/store-errors";
+import { useShortcuts } from "../keys/useShortcuts";
 
 const p = (v: string): WirePath => ({ k: "Utf8", v });
 const FOLDERS = new Set(["/home/t/Invoices", "/home/t/Work", "/home/t/Docs"]);
@@ -372,6 +374,59 @@ test("unpin_from_the_entry_menu", async () => {
   expect(within(menu).getByRole("menuitem", { name: /^Move up/ })).toHaveProperty("disabled", true);
   fireEvent.click(within(menu).getByRole("menuitem", { name: /^Unpin/ }));
   await waitFor(() => expect(ipc.unpin).toHaveBeenCalledExactlyOnceWith(p("/home/t/a.txt")));
+});
+
+// The panel with the window's key listeners, Ctrl+Shift+U given to Unpin, and a control outside it.
+function WithKeys() {
+  useShortcuts();
+  return (
+    <>
+      <PinnedRecentPanel />
+      <button type="button">outside</button>
+    </>
+  );
+}
+
+async function withUnpinKey(pins: string[]) {
+  ipc.bindsGet.mockResolvedValue({ binds: { "entry.unpin": ["Ctrl+Shift+U"] } });
+  ipc.unpin.mockResolvedValue({ entries: [] } satisfies Pins);
+  ipc.prune.mockResolvedValue(report(pins));
+  render(<WithKeys />);
+  const pinned = screen.getByTestId("pinned");
+  await within(pinned).findByText(pins[0]!.split("/").pop()!);
+  const row = (name: string) => within(pinned).getByText(name).closest("button")!;
+  const press = (target: Element) =>
+    fireEvent.keyDown(target, { key: "U", code: "KeyU", ctrlKey: true, shiftKey: true });
+  return { row, press };
+}
+
+test("a_key_bound_to_a_pinned_action_acts_on_the_row_that_has_the_focus", async () => {
+  const { row, press } = await withUnpinKey(["/home/t/a.txt", "/home/t/b.txt"]);
+  act(() => row("b.txt").focus());
+  expect(usePinnedRecent.getState().current).toEqual({ list: "pinned", path: p("/home/t/b.txt") });
+  press(row("b.txt"));
+  await waitFor(() => expect(ipc.unpin).toHaveBeenCalledExactlyOnceWith(p("/home/t/b.txt")));
+});
+
+test("the_focus_leaving_the_panel_lets_the_row_go", async () => {
+  const { row, press } = await withUnpinKey(["/home/t/a.txt"]);
+  act(() => row("a.txt").focus());
+  const outside = screen.getByRole("button", { name: "outside" });
+  act(() => outside.focus());
+  expect(usePinnedRecent.getState().current).toBeNull();
+  press(outside);
+  await act(async () => Promise.resolve());
+  expect(ipc.unpin).not.toHaveBeenCalled();
+});
+
+test("the_menu_acts_on_its_own_row_whichever_row_has_the_focus", async () => {
+  const { row } = await withUnpinKey(["/home/t/a.txt", "/home/t/b.txt"]);
+  act(() => row("a.txt").focus());
+  fireEvent.contextMenu(row("b.txt"));
+  const menu = await screen.findByRole("menu");
+  expect(usePinnedRecent.getState().current).toEqual({ list: "pinned", path: p("/home/t/b.txt") });
+  fireEvent.click(within(menu).getByRole("menuitem", { name: /^Unpin/ }));
+  await waitFor(() => expect(ipc.unpin).toHaveBeenCalledExactlyOnceWith(p("/home/t/b.txt")));
 });
 
 test("an_unreadable_pins_file_is_reported", async () => {

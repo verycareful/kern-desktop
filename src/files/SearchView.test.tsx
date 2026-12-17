@@ -225,6 +225,30 @@ test("a_hits_menu_opens_it_as_the_search_opens_one", async () => {
   expect(onOpen).toHaveBeenCalledExactlyOnceWith(folder, false);
 });
 
+test("the_hit_at_the_cursor_is_what_the_hit_actions_act_on_while_the_list_has_the_focus", async () => {
+  const { useHitMenu } = await import("./hit-menu-store");
+  const { currentContext, getAction, runAction } = await import("../keys/actions");
+  render(
+    <>
+      <SearchView root={p("/d")} area="centre" onClose={onClose} onOpen={onOpen} />
+      <button type="button">outside</button>
+    </>
+  );
+  const key = await typed("n");
+  emit("kernkraft://search-hit", { key, op: 1, entries: [entry("n1"), entry("n2")] });
+  await screen.findAllByTestId("scan-hit");
+  const list = screen.getByTestId("scan-results");
+  act(() => list.focus());
+  expect(useHitMenu.getState().current?.entry.name).toBe("n1");
+  fireEvent.keyDown(list, { key: "ArrowDown" });
+  expect(useHitMenu.getState().current?.entry.name).toBe("n2");
+  // A key bound to Open runs it through the action table, as the window's key listener does.
+  expect(runAction(getAction("hit.open"), currentContext())).toBe(true);
+  expect(onOpen).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: "n2" }), false);
+  act(() => screen.getByRole("button", { name: "outside" }).focus());
+  expect(useHitMenu.getState().current).toBeNull();
+});
+
 test("a_hit_shows_the_folder_it_is_in_below_the_folder_searched_with_the_full_path_in_the_tooltip", async () => {
   render(<SearchView root={p("/d")} area="centre" onClose={onClose} onOpen={onOpen} />);
   const key = await typed("n");

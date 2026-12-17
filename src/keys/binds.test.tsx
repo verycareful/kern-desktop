@@ -22,6 +22,7 @@ import { useOps } from "../ops/useOps";
 import {
   bindLabel,
   bindsOf,
+  bindWords,
   eventToMouseBind,
   isMouseBind,
   keysOf,
@@ -93,8 +94,20 @@ test("the_binds_of_an_action_split_into_keys_and_mouse_and_the_label_prefers_a_k
   expect(keysOf(action)).toEqual(["Ctrl+W"]);
   expect(mouseOf(action)).toEqual(["MiddleClick"]);
   expect(bindLabel(["MiddleClick", "Ctrl+W"])).toBe("Ctrl+W");
-  expect(bindLabel(["MiddleClick"])).toBe("MiddleClick");
+  expect(bindLabel(["MiddleClick"])).toBe("Middle click");
   expect(bindLabel([])).toBeUndefined();
+});
+
+test("each_mouse_button_is_shown_in_words_after_its_modifiers_and_a_key_as_it_is", () => {
+  expect(
+    ["Click", "MiddleClick", "RightClick", "MouseBack", "MouseForward"].map(bindWords)
+  ).toEqual(["Click", "Middle click", "Right click", "Back button", "Forward button"]);
+  expect(bindWords("Ctrl+MouseBack")).toBe("Ctrl+Back button");
+  expect(bindWords("Ctrl+Shift+RightClick")).toBe("Ctrl+Shift+Right click");
+  expect(bindWords("Alt+Click")).toBe("Alt+Click");
+  expect(bindWords("Ctrl+W")).toBe("Ctrl+W");
+  expect(bindWords("Ctrl+Plus")).toBe("Ctrl+Plus");
+  expect(bindLabel(["Ctrl+MouseForward"])).toBe("Ctrl+Forward button");
 });
 
 test("the_store_follows_the_stored_binds_at_start_and_on_every_change_event", async () => {

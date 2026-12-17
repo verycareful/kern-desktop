@@ -73,7 +73,7 @@ export function ScanResults(props: {
     initialRect: { width: 600, height: 400 },
   });
   const at = Math.min(active, Math.max(count - 1, 0));
-  const hitMenu = useHitMenuState(props.onOpen);
+  const hitMenu = useHitMenuState(props.onOpen, hits[at]);
 
   const go = (i: number) => {
     const next = Math.max(0, Math.min(count - 1, i));
@@ -154,6 +154,7 @@ export function ScanResults(props: {
           className="kern-hits-body"
           data-testid="scan-results"
           onKeyDown={onKeyDown}
+          {...hitMenu.focus}
         >
           <div style={{ height: virtual.getTotalSize(), position: "relative" }}>
             {virtual.getVirtualItems().map((v) => {

@@ -149,7 +149,7 @@ test("an_entry_shows_the_bind_the_user_set_and_a_mouse_button_when_it_has_no_key
   act(() => useBinds.setState({ overrides: { "tab.close": ["F9", "MiddleClick"] } }));
   expect(close().querySelector("kbd")?.textContent).toBe("F9");
   act(() => useBinds.setState({ overrides: { "tab.close": ["MiddleClick"] } }));
-  expect(close().querySelector("kbd")?.textContent).toBe("MiddleClick");
+  expect(close().querySelector("kbd")?.textContent).toBe("Middle click");
   act(() => useBinds.setState({ overrides: { "tab.close": [] } }));
   expect(close().querySelector("kbd")).toBeNull();
 });

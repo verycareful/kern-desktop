@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { HardDrive, Usb, X } from "lucide-react";
 import { displayPath, isMainWindow, type Device, type Identity } from "../ipc";
 import { formatSize } from "../files/format";
@@ -37,6 +37,8 @@ export function VolumesList() {
   const single = useSingleClick("left");
   const currentKey = useCurrentPlace();
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  // Read by the list's focus handlers, which may run before the menu is drawn.
+  const menuOpen = useRef(false);
 
   // The event is subscribed to before the first listing; the strip leaving stops following.
   useEffect(() => {
@@ -60,13 +62,26 @@ export function VolumesList() {
     v.kind === "mounted" ? v.mount.label : v.device.label || v.device.device;
 
   const openMenu = (v: Volume, at: { x: number; y: number }, button: HTMLElement | null) => {
+    menuOpen.current = true;
     s.setCurrent(v.key);
     button?.focus();
     setMenu(at);
   };
 
+  // The volume whose button has the keyboard is the one the volume actions act on, so a key bound
+  // to one of them works on it as its menu does; the focus leaving the list lets it go. While the
+  // menu is open it holds the volume it was opened on.
+  const aim = (v: Volume) => () => {
+    if (manage && !menuOpen.current) s.setCurrent(v.key);
+  };
+  const onListBlur = (e: React.FocusEvent<HTMLElement>) => {
+    if (menuOpen.current) return;
+    if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
+    s.setCurrent(null);
+  };
+
   return (
-    <section className="kern-places-group" aria-label="Volumes">
+    <section className="kern-places-group" aria-label="Volumes" onBlur={onListBlur}>
       <h2 className="kern-label kern-places-heading">Volumes</h2>
       {s.loadError && (
         <div role="alert" className="kern-places-error">
@@ -122,6 +137,7 @@ export function VolumesList() {
                   aria-current={currentKey === v.key ? "page" : undefined}
                   title={`${label(v)} (${displayPath(v.mount.mount_point)})`}
                   {...openOnClick(() => showFolder(v.mount.mount_point), single)}
+                  onFocus={aim(v)}
                   onContextMenu={(e) => {
                     e.preventDefault();
                     if (manage) openMenu(v, { x: e.clientX, y: e.clientY }, e.currentTarget);
@@ -154,6 +170,7 @@ export function VolumesList() {
                     aria-label={`Mount ${label(v)}`}
                     aria-busy={busy ? true : undefined}
                     disabled={Boolean(busy) || identity.state === "unknown"}
+                    onFocus={aim(v)}
                     onContextMenu={(e) => {
                       e.preventDefault();
                       openMenu(v, { x: e.clientX, y: e.clientY }, e.currentTarget);
@@ -197,6 +214,7 @@ export function VolumesList() {
           x={menu.x}
           y={menu.y}
           onClose={() => {
+            menuOpen.current = false;
             setMenu(null);
             s.setCurrent(null);
           }}
