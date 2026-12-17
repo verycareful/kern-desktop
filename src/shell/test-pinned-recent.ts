@@ -6,6 +6,8 @@ import type { PruneReport } from "../ipc";
 export const EMPTY_PRUNE: PruneReport = {
   pins_removed: [],
   recents_removed: [],
+  pins_skipped: false,
+  recents_skipped: false,
   errors: [],
   corrupt: [],
   pins: { entries: [] },

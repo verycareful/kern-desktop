@@ -16,6 +16,8 @@ export const EMPTY_PINNED_RECENT: MockResponses = {
   prune: {
     pins_removed: [],
     recents_removed: [],
+    pins_skipped: false,
+    recents_skipped: false,
     errors: [],
     corrupt: [],
     pins: { entries: [] },

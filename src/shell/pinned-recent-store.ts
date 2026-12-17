@@ -327,6 +327,15 @@ export const usePinnedRecent = create<PinnedRecentState>()((set, get) => {
               `Removed from Pinned, since it no longer exists: ${namesText(report.pins_removed.map(baseName))}`
             );
           }
+          const skipped = [
+            ...(report.pins_skipped ? ["Pinned"] : []),
+            ...(report.recents_skipped ? ["Recent"] : []),
+          ];
+          if (skipped.length > 0) {
+            get().notify(
+              `${skipped.join(" and ")} could not be checked for places that no longer exist, since ${skipped.length > 1 ? "they" : "it"} kept changing. Kern checks again when its window next comes forward.`
+            );
+          }
           for (const e of report.errors) {
             get().notify(
               `Kern could not check whether ${baseName(e.path)} still exists: ${errorText(e.error)}`

@@ -14,7 +14,7 @@ use kern_lib::store::{
     PanelSide, PdfLayout, PdfPanels, SessionTab, SessionWindow, Settings, Store, TimeFormat,
     ViewMode, DEFAULT_INTERFACE_SIZE, INTERFACE_SIZES, LEFT_WIDTH_DEFAULT, LEFT_WIDTH_MAX,
     LEFT_WIDTH_MIN, MAIN_LAYOUTS, PDF_GRID_ACROSS_DEFAULT, PDF_GRID_ACROSS_MAX,
-    PDF_GRID_ACROSS_MIN, RECENTS_CAP, RIGHT_WIDTH_MAX, RIGHT_WIDTH_MIN,
+    PDF_GRID_ACROSS_MIN, PRUNE_TRIES, RECENTS_CAP, RIGHT_WIDTH_MAX, RIGHT_WIDTH_MIN,
 };
 use kernkraft_tauri::WirePath;
 use serde_json::{json, Map, Value};
@@ -733,6 +733,86 @@ fn prune_report_holds_the_stores_after_removal() {
     assert_eq!(report.pins_removed, vec![wp(&gone)]);
     assert_eq!(report.pins.entries, vec![wp(&kept)]);
     assert_eq!(report.pins, s.pins_get().unwrap().value);
+}
+
+#[test]
+fn a_pin_made_again_while_a_prune_judges_is_kept_and_the_pins_are_judged_again() {
+    let e = env();
+    let s = store(&e);
+    let dir = e.files.join("dir");
+    let gone = e.files.join("gone");
+    fs::create_dir(&dir).unwrap();
+    s.pin(&wp(&dir), false).unwrap();
+    s.pin(&wp(&gone), false).unwrap();
+    fs::remove_dir(&dir).unwrap();
+
+    // The folder comes back and is pinned anew while the prune still holds
+    // its judgement that it is gone.
+    let mut judged = Vec::new();
+    let report = s
+        .prune_between(&[], &mut |name| {
+            if name == "pins.json" && !judged.iter().any(|n: &String| n == name) {
+                fs::create_dir(&dir).unwrap();
+                s.unpin(&wp(&dir)).unwrap();
+                s.pin(&wp(&dir), false).unwrap();
+            }
+            judged.push(name.to_owned());
+        })
+        .unwrap();
+
+    assert_eq!(judged, ["pins.json", "pins.json", "recents.json"]);
+    assert_eq!(report.pins_removed, vec![wp(&gone)]);
+    assert!(!report.pins_skipped);
+    assert_eq!(s.pins_get().unwrap().value.entries, vec![wp(&dir)]);
+    assert_eq!(report.pins, s.pins_get().unwrap().value);
+}
+
+#[test]
+fn a_prune_with_nothing_changing_judges_each_store_once() {
+    let e = env();
+    let s = store(&e);
+    let gone = e.files.join("gone");
+    s.pin(&wp(&gone), false).unwrap();
+    s.recent_touch(&wp(&gone), false).unwrap();
+
+    let mut judged = Vec::new();
+    let report = s
+        .prune_between(&[], &mut |name| judged.push(name.to_owned()))
+        .unwrap();
+
+    assert_eq!(judged, ["pins.json", "recents.json"]);
+    assert_eq!(report.pins_removed, vec![wp(&gone)]);
+    assert_eq!(report.recents_removed, vec![wp(&gone)]);
+    assert!(!report.pins_skipped && !report.recents_skipped);
+}
+
+#[test]
+fn a_store_that_changes_on_every_pass_is_left_alone_and_the_report_says_so() {
+    let e = env();
+    let s = store(&e);
+    let gone = e.files.join("gone");
+    s.pin(&wp(&gone), false).unwrap();
+    s.recent_touch(&wp(&gone), false).unwrap();
+
+    let mut pins_judged = 0;
+    let report = s
+        .prune_between(&[], &mut |name| {
+            if name == "pins.json" {
+                pins_judged += 1;
+                let other = e.files.join(format!("other-{pins_judged}"));
+                s.pin(&wp(&other), false).unwrap();
+            }
+        })
+        .unwrap();
+
+    assert_eq!(pins_judged, PRUNE_TRIES);
+    assert!(report.pins_skipped);
+    assert!(report.pins_removed.is_empty());
+    assert!(s.pins_get().unwrap().value.entries.contains(&wp(&gone)));
+    assert_eq!(report.pins, s.pins_get().unwrap().value);
+    // The recents did not change, so they were pruned as usual.
+    assert!(!report.recents_skipped);
+    assert_eq!(report.recents_removed, vec![wp(&gone)]);
 }
 
 #[test]
