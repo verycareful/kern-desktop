@@ -123,6 +123,11 @@ export const TextLayer = memo(function TextLayer(props: {
   );
 
   const hasSelection = mine !== undefined;
+  // A page away from the view keeps no text: its lines leave the document, and reading it again
+  // comes from the page text cache. A selection on the page keeps it, since it is drawn from it.
+  useEffect(() => {
+    if (!reading && !hasSelection) setText(null);
+  }, [reading, hasSelection]);
   useEffect(() => {
     if (!hasSelection) return;
     const onKey = (e: KeyboardEvent) => {
