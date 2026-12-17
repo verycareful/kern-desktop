@@ -4,6 +4,20 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.3.26] - 2026-12-17 13:25 (IST)
+
+### Fixed
+
+- **The ring around a pressed tool in the PDF tools bar shows on all four sides** (#40). At 90% interface size, the default, its right side was missing.
+
+### Tests
+
+- In the real app, the ring's four sides at 90, 100, 110 and 125%.
+
+### Results
+
+- 2340 frontend tests across 201 files and 4 in the real app, all passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+
 ## [0.2.3.25] - 2026-12-17 13:25 (IST)
 
 ### Changed
@@ -937,7 +951,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.25...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.26...HEAD
+[0.2.3.26]: https://github.com/verycareful/kern-desktop/compare/0.2.3.25...0.2.3.26
 [0.2.3.25]: https://github.com/verycareful/kern-desktop/compare/0.2.3.24...0.2.3.25
 [0.2.3.24]: https://github.com/verycareful/kern-desktop/compare/0.2.3.23...0.2.3.24
 [0.2.3.23]: https://github.com/verycareful/kern-desktop/compare/0.2.3.22...0.2.3.23
