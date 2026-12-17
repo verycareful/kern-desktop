@@ -197,11 +197,23 @@ pub struct Queued {
     pub payload: Value,
 }
 
+/// An event for a window. `doc_tab` names the path of a document tab
+/// directive, which is kept after it is handed to the page until a tab
+/// answers for that path.
+struct Outgoing {
+    doc_tab: Option<PathBuf>,
+    queued: Queued,
+}
+
 struct Inner {
     next_doc: u64,
     next_editor: u64,
     ready: HashSet<String>,
-    pending: HashMap<String, Vec<Queued>>,
+    pending: HashMap<String, Vec<Outgoing>>,
+    /// Document tab directives handed to a page, by window, whose tab has not
+    /// answered yet (registered the path, or let it go). A page that reloads
+    /// drops what it had not acted on; these go back on its queue.
+    sent: HashMap<String, Vec<Outgoing>>,
     /// Documents being handed to another window, by the key of the place
     /// they leave ([`move_key`]), waiting for that window's answer.
     adopting: HashMap<String, Adoption>,
@@ -279,6 +291,7 @@ impl WindowState {
                 next_editor: 1,
                 ready: HashSet::new(),
                 pending: HashMap::new(),
+                sent: HashMap::new(),
                 adopting: HashMap::new(),
                 detaching: HashMap::new(),
                 creating: HashMap::new(),
@@ -429,20 +442,67 @@ pub(crate) fn send<R: Runtime>(
     event: &str,
     payload: Value,
 ) -> Result<(), WireError> {
-    let st = state(app)?;
-    let mut inner = st.lock();
-    if inner.ready.contains(label) {
-        app.emit_to(label, event, payload).map_err(window_error)
-    } else {
-        inner
-            .pending
-            .entry(label.to_owned())
-            .or_default()
-            .push(Queued {
+    deliver(
+        app,
+        label,
+        Outgoing {
+            doc_tab: None,
+            queued: Queued {
                 event: event.to_owned(),
                 payload,
-            });
-        Ok(())
+            },
+        },
+    )
+}
+
+/// Emits `out` to window `label`, or queues it until that window has asked
+/// for its backlog. A document tab directive is kept once emitted.
+fn deliver<R: Runtime>(app: &AppHandle<R>, label: &str, out: Outgoing) -> Result<(), WireError> {
+    let st = state(app)?;
+    let mut inner = st.lock();
+    if !inner.ready.contains(label) {
+        inner.pending.entry(label.to_owned()).or_default().push(out);
+        return Ok(());
+    }
+    app.emit_to(label, &out.queued.event, out.queued.payload.clone())
+        .map_err(window_error)?;
+    if out.doc_tab.is_some() {
+        inner.sent.entry(label.to_owned()).or_default().push(out);
+    }
+    Ok(())
+}
+
+/// [`send`] for a document tab directive of `path`: once handed to the page
+/// it is kept until the window's tab answers for the path ([`answered`]), so
+/// a page reload can send it again.
+fn send_doc_tab<R: Runtime>(
+    app: &AppHandle<R>,
+    label: &str,
+    path: &Path,
+    d: &Directive,
+) -> Result<(), WireError> {
+    deliver(
+        app,
+        label,
+        Outgoing {
+            doc_tab: Some(path.to_path_buf()),
+            queued: Queued {
+                event: EVENT_OPEN.to_owned(),
+                payload: json!(d),
+            },
+        },
+    )
+}
+
+/// A tab of window `label` answered for `path`: the directive that sent it
+/// there has been acted on.
+fn answered(st: &WindowState, label: &str, path: &Path) {
+    let mut inner = st.lock();
+    if let Some(sent) = inner.sent.get_mut(label) {
+        sent.retain(|s| s.doc_tab.as_deref() != Some(path));
+        if sent.is_empty() {
+            inner.sent.remove(label);
+        }
     }
 }
 
@@ -1150,9 +1210,10 @@ async fn place<R: Runtime>(
                 if window == MAIN {
                     ensure_main(app)?;
                 }
-                send_directive(
+                send_doc_tab(
                     app,
                     &window,
+                    &p,
                     &Directive::DocTab {
                         path: WirePath::from(&p),
                         format,
@@ -1567,6 +1628,9 @@ pub async fn doc_opened<R: Runtime>(
     own_place(window.label(), &location)?;
     let p = path.to_path_buf()?;
     let st = state(&app)?;
+    if let Location::Tab { window, .. } = &location {
+        answered(&st, window, &p);
+    }
     match adopting_from {
         None => {
             // Looked at and registered in one step, with the opens that reserve a path. A
@@ -1645,6 +1709,7 @@ pub fn doc_closed<R: Runtime>(
     let st = state(&app)?;
     st.open.remove_if(&p, &location);
     if let Location::Tab { window, tab_id } = &location {
+        answered(&st, window, &p);
         // A tab that never registered (its file did not open) lets go of the path held for it.
         st.open.remove_if(
             &p,
@@ -1772,8 +1837,17 @@ pub fn open_pending_take<R: Runtime>(
 ) -> Result<Vec<Queued>, WireError> {
     let st = state(&app)?;
     let mut inner = st.lock();
-    inner.ready.insert(window.label().to_owned());
-    Ok(inner.pending.remove(window.label()).unwrap_or_default())
+    let label = window.label();
+    inner.ready.insert(label.to_owned());
+    let backlog = inner.pending.remove(label).unwrap_or_default();
+    let mut handed = Vec::with_capacity(backlog.len());
+    for out in backlog {
+        handed.push(out.queued.clone());
+        if out.doc_tab.is_some() {
+            inner.sent.entry(label.to_owned()).or_default().push(out);
+        }
+    }
+    Ok(handed)
 }
 
 /// Detaches a document tab of the calling window into a window of its own.
@@ -2415,7 +2489,9 @@ pub fn ask_to_close<R: Runtime>(window: &Window<R>) {
 /// with the page, so directives queue again until it asks. The tabs it had
 /// registered as open documents are gone with it too: the page makes its tabs
 /// afresh and registers them again, and a stale entry would send a later open
-/// of the file to a tab that does not exist.
+/// of the file to a tab that does not exist. A document tab directive the old
+/// page was sent and had not acted on is queued again, ahead of the rest, so
+/// the file it holds a place for still opens.
 pub fn on_page_load<R: Runtime>(webview: &Webview<R>, payload: &PageLoadPayload<'_>) {
     if payload.event() == PageLoadEvent::Started {
         page_reloading(webview.app_handle(), webview.label());
@@ -2426,7 +2502,14 @@ pub fn on_page_load<R: Runtime>(webview: &Webview<R>, payload: &PageLoadPayload<
 /// The page of window `label` is loading.
 pub fn page_reloading<R: Runtime>(app: &AppHandle<R>, label: &str) {
     if let Some(st) = app.try_state::<WindowState>() {
-        st.lock().ready.remove(label);
+        let mut inner = st.lock();
+        inner.ready.remove(label);
+        // What the old page was sent and never acted on goes to the new one first.
+        if let Some(sent) = inner.sent.remove(label) {
+            let queue = inner.pending.entry(label.to_owned()).or_default();
+            queue.splice(0..0, sent);
+        }
+        drop(inner);
         st.open.remove_tabs_of(label);
     }
 }
@@ -2450,6 +2533,7 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
                 let mut inner = st.lock();
                 inner.ready.remove(window.label());
                 inner.pending.remove(window.label());
+                inner.sent.remove(window.label());
                 // A tab's move to this window ends: nothing will answer.
                 if let Some(tx) = inner.detaching.remove(window.label()) {
                     let _ = tx.send(Err(
