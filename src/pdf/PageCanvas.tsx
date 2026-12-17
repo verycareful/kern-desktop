@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   pdfCancelJob,
   pdfRender,
@@ -22,7 +22,7 @@ import { planRender } from "./render-plan";
 // one canvas per tile (render-plan.ts), each a picture of the engine, so none passes what the
 // engine or the webview draws. The page box holds its size whether or not it is drawn, so the
 // scroll does not move as pages come and go.
-export function PageCanvas(props: {
+export const PageCanvas = memo(function PageCanvas(props: {
   doc: PdfDoc;
   /** Counted from 0. */
   page: number;
@@ -134,4 +134,4 @@ export function PageCanvas(props: {
       )}
     </div>
   );
-}
+});
