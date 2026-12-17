@@ -4,6 +4,20 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.3.1] - 2026-12-17 12:38 (IST)
+
+### Fixed
+
+- **A file written after 2026 passes the header check** (#59). The copyright line names one year, the year the file was written: any year from 2026 to the current one, by the clock of the machine running the check. Until now only 2026 was accepted, so CI would have refused every file written from 2027 on. A range or a two-digit year fails, and existing files keep their year. `CONTRIBUTING.md` says so.
+
+### Tests
+
+- The header check (`test_check_headers.py`): the current year passes; a future year, a year before 2026, a range and a malformed year fail; another holder's line does not count, and a contributor's line beneath is allowed; with the clock a year ahead, files of both years pass.
+
+### Results
+
+- 3087 tests across 257 suites, all passed (383s, CachyOS x86-64, rustc 1.99.1, Python 3.14.10, Chromium through Playwright, and the real-app driver suite).
+
 ## [0.2.3.0] - 2026-12-09 13:43 (IST)
 
 ### Added
@@ -586,7 +600,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.0...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.1...HEAD
+[0.2.3.1]: https://github.com/verycareful/kern-desktop/compare/0.2.3.0...0.2.3.1
 [0.2.3.0]: https://github.com/verycareful/kern-desktop/compare/0.2.2.0...0.2.3.0
 [0.2.2.0]: https://github.com/verycareful/kern-desktop/compare/0.2.1.2...0.2.2.0
 [0.2.1.2]: https://github.com/verycareful/kern-desktop/compare/0.2.1.1...0.2.1.2
