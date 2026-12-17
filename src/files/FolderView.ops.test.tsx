@@ -19,6 +19,7 @@ import { OpsHost } from "../ops/OpsHost";
 import { clearCut, setCut, useCut } from "../ops/cut-store";
 import { forgetSpentCuts } from "../ops/spent-cut";
 import { useOps } from "../ops/useOps";
+import { usePinnedRecent } from "../shell/pinned-recent-store";
 import { activeTab, useTabs, type FolderTab } from "../store/tabs";
 import { folderController } from "./folder-controller";
 import { useFolderStatus } from "./folder-status";
@@ -234,7 +235,6 @@ test("the_file_actions_are_greyed_in_the_menu_when_only_an_item_is_outlined", as
     /^Rename/,
     /^Move to Trash/,
     /^Delete permanently/,
-    /^Pin\s*Ctrl\+D$/,
     /^Open with/,
   ]) {
     expect(within(menu).getByRole("menuitem", { name })).toBeDisabled();
@@ -242,9 +242,11 @@ test("the_file_actions_are_greyed_in_the_menu_when_only_an_item_is_outlined", as
   // Creating and pasting need no selection.
   expect(within(menu).getByRole("menuitem", { name: /^New folder/ })).toBeEnabled();
   expect(within(menu).getByRole("menuitem", { name: /^Paste/ })).toBeEnabled();
-  // With nothing selected, Copy path copies the folder's path and the terminal opens in it.
+  // With nothing selected, Copy path copies the folder's path, the terminal opens in it and Pin
+  // pins it.
   expect(within(menu).getByRole("menuitem", { name: /^Copy path/ })).toBeEnabled();
   expect(within(menu).getByRole("menuitem", { name: /^Open terminal here/ })).toBeEnabled();
+  expect(within(menu).getByRole("menuitem", { name: /^Pin\s*Ctrl\+D$/ })).toBeEnabled();
 });
 
 test("the_toolbar_buttons_are_live_once_the_folder_is_listed", async () => {
@@ -334,6 +336,24 @@ test("the_expanded_menu_lists_every_action_with_no_submenu", async () => {
   expect(within(menu).queryByRole("menuitem", { name: "More edit actions" })).toBeNull();
   for (const name of [/^Copy path/, /^Select all/, /^Grid view/, /^Pin\s*Ctrl\+D$/]) {
     expect(within(menu).getByRole("menuitem", { name })).toBeInTheDocument();
+  }
+});
+
+test("pin_is_offered_on_empty_space_and_pins_the_folder_on_show", async () => {
+  menuShape("expanded");
+  await mount([entry("a")]);
+  fireEvent.contextMenu(screen.getByTestId("folder-scroll"));
+  const menu = await screen.findByTestId("action-menu");
+  const pin = within(menu).getByRole("menuitem", { name: /^Pin\s*Ctrl\+D$/ });
+  expect(pin).toBeEnabled();
+  const pinPaths = vi.fn(() => Promise.resolve(true));
+  const original = usePinnedRecent.getState().pinPaths;
+  usePinnedRecent.setState({ pinPaths });
+  try {
+    fireEvent.click(pin);
+    expect(pinPaths).toHaveBeenCalledExactlyOnceWith([p("/d")]);
+  } finally {
+    usePinnedRecent.setState({ pinPaths: original });
   }
 });
 

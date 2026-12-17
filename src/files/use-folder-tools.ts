@@ -103,6 +103,10 @@ export interface FolderTools {
   openAsEditor(): void;
   /** The folder Open as editor opens: the one selected folder, or else the folder on show. */
   editorRoot(): WirePath;
+  /** True when there is a selection, or else the folder on show is listed. */
+  canPin(): boolean;
+  /** What Pin pins: the selected items, or else the folder on show. */
+  pinTargets(): WirePath[];
   /** The file the Open with dialog is open for. */
   choosing: WireEntry | null;
   closeOpenWith(): void;
@@ -165,6 +169,15 @@ export function useFolderTools(args: {
     void openAsEditorWindow(editorRoot());
   }, [editorRoot]);
 
+  const canPin = useCallback(
+    () => latest.current.selected().length > 0 || latest.current.listed(),
+    []
+  );
+  const pinTargets = useCallback((): WirePath[] => {
+    const picked = latest.current.selected().map((e) => e.path);
+    return picked.length > 0 ? picked : [latest.current.folder];
+  }, []);
+
   return useMemo(
     () => ({
       copyPath,
@@ -175,12 +188,25 @@ export function useFolderTools(args: {
       canOpenAsEditor: () => latest.current.listed(),
       openAsEditor,
       editorRoot,
+      canPin,
+      pinTargets,
       choosing,
       closeOpenWith: () => setChoosing(null),
       notes: notes.texts,
       noteRepeats: notes.repeats,
       dismissNotes: () => setNotes(NO_NOTES),
     }),
-    [copyPath, openTerminalHere, canOpenWith, openWith, openAsEditor, editorRoot, choosing, notes]
+    [
+      copyPath,
+      openTerminalHere,
+      canOpenWith,
+      openWith,
+      openAsEditor,
+      editorRoot,
+      canPin,
+      pinTargets,
+      choosing,
+      notes,
+    ]
   );
 }

@@ -1234,7 +1234,8 @@ function pinIndex(): number {
 }
 
 const pinnedActions: Action[] = [
-  // Ctrl+D bookmarks, as in a browser.
+  // Ctrl+D bookmarks, as in a browser: the selection, or else the folder on show, as the other
+  // actions that act here (Open terminal here, Pin as editor) do.
   {
     id: "folder.pin",
     scope: "view",
@@ -1242,10 +1243,10 @@ const pinnedActions: Action[] = [
     area: "Pinned",
     keys: ["Ctrl+D"],
     when: "folder",
-    enabled: (c) => controllerOf(c)?.hasSelection() ?? false,
+    enabled: (c) => controllerOf(c)?.canPin() ?? false,
     run: (c) => {
-      const paths = controllerOf(c)?.selectedPaths() ?? [];
-      void usePinnedRecent.getState().pinPaths(paths);
+      const paths = controllerOf(c)?.pinTargets() ?? [];
+      if (paths.length > 0) void usePinnedRecent.getState().pinPaths(paths);
     },
   },
   {
