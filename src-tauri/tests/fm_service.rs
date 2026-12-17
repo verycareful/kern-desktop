@@ -7,6 +7,7 @@
 //! temporary XDG tree, and `xdg-mime` is stood in for by a closure that rewrites its
 //! `mimeapps.list`.
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
@@ -23,6 +24,8 @@ struct Env {
     tmp: tempfile::TempDir,
     base: BaseDirs,
     store: Store,
+    /// Whether the last choice changed the file, so that the bus is told.
+    told: Cell<bool>,
 }
 
 /// Kern (started by `program`) and another file manager are installed.
@@ -53,6 +56,7 @@ fn env_with(program: &str) -> Env {
         store: Store::new(root.join("config/kern"), root.join("state/kern")),
         base,
         tmp,
+        told: Cell::new(false),
     }
 }
 
@@ -108,6 +112,7 @@ impl Env {
         )
         .unwrap();
         assert!(done.not_taken.is_empty(), "{:?}", done.not_taken);
+        self.told.set(done.service_changed);
         done.fm_service.map_or(Ok(()), |e| Err(e.message))
     }
 
@@ -199,6 +204,24 @@ fn a_launcher_that_cannot_be_found_writes_nothing_and_is_said() {
         "{said}"
     );
     assert_eq!(e.service(), None);
+}
+
+#[test]
+fn the_bus_is_told_only_when_the_file_changed() {
+    let (e, _) = env();
+    e.choose(KERN, "application/pdf").unwrap();
+    assert!(!e.told.get());
+    e.choose(KERN, "inode/directory").unwrap();
+    assert!(e.told.get());
+    e.choose(KERN, "inode/directory").unwrap();
+    assert!(!e.told.get());
+    e.choose("other-fm.desktop", "inode/directory").unwrap();
+    assert!(e.told.get());
+    e.choose(KERN, "inode/directory").unwrap();
+    let back = restore(&e.base, &e.store, &e.setter()).unwrap();
+    assert!(back.service_removed);
+    let again = restore(&e.base, &e.store, &e.setter()).unwrap();
+    assert!(!again.service_removed);
 }
 
 #[test]

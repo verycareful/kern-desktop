@@ -24,7 +24,7 @@ use kernkraft_xdg_apps::{
 };
 
 use crate::cli::{self, Plan};
-use crate::default_apps;
+use crate::default_apps::{self, Changed, Restored};
 use crate::instance::Invocation;
 use crate::open::PDF_MIME;
 use crate::print_settings::settings_lines;
@@ -160,7 +160,7 @@ fn make_default_launch() -> i32 {
     let Some((base, store)) = user_store() else {
         return 1;
     };
-    match default_apps::make_default(&base, &store, &set_defaults) {
+    match default_apps::make_default(&base, &store, &set_defaults).map(Changed::tell_bus) {
         Ok(done) => {
             say_corrupt(&done.corrupt);
             if !done.not_taken.is_empty() {
@@ -187,12 +187,15 @@ fn restore_defaults_launch() -> i32 {
     let Some((base, store)) = user_store() else {
         return 1;
     };
-    match default_apps::restore(&base, &store, &set_defaults) {
+    match default_apps::restore(&base, &store, &set_defaults).map(Restored::tell_bus) {
         Ok(back) => {
             say_corrupt(&back.corrupt);
             println!("{}", back.summary());
             status(
-                back.failed.len() + back.corrupt.len() + usize::from(back.service_left.is_some()),
+                back.failed.len()
+                    + back.corrupt.len()
+                    + usize::from(back.service_left.is_some())
+                    + usize::from(back.bus_not_told.is_some()),
             )
         }
         // On standard output, which the uninstaller shows.

@@ -15,6 +15,10 @@
 //!
 //! `Exec` is the program of Kern's desktop entry as an absolute path, since the bus searches
 //! no `PATH`: the installer's launcher, which stays the same across updates.
+//!
+//! A running bus may not see the change by itself: dbus-broker does not watch a services
+//! folder that was not there when it started. So the bus is asked to read its service files
+//! again after each change ([`reload_bus`]).
 
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
@@ -97,11 +101,12 @@ fn is_kerns(bytes: &[u8]) -> bool {
 
 /// Writes the service file for Kern's launcher, or brings Kern's file up to date. Refused,
 /// with nothing written, when a file Kern did not write is there or the launcher is not found.
+/// Answers whether the file changed.
 pub fn write(
     base: &BaseDirs,
     registry: &AppRegistry,
     search: Option<&OsStr>,
-) -> Result<(), WireError> {
+) -> Result<bool, WireError> {
     let path = service_path(base);
     let program = launcher(registry, search).ok_or_else(|| {
         wire_error(
@@ -124,7 +129,7 @@ pub fn write(
                 Some(&path),
             ))
         }
-        Some((_, bytes)) if *bytes == want => return Ok(()),
+        Some((_, bytes)) if *bytes == want => return Ok(false),
         Some((stamp, _)) => Expect::Unchanged(stamp),
     };
     if let Some(dir) = path.parent() {
@@ -132,25 +137,52 @@ pub fn write(
             .map_err(|e| wire_error("Io", format!("{}: {e}", dir.display()), Some(dir)))?;
     }
     write_bytes_atomic(&path, expect, &want)
-        .map(|_| ())
+        .map(|_| true)
         .map_err(|e| wire_error("Io", e.to_string(), Some(&path)))
 }
 
-/// Removes the service file if Kern wrote it.
-pub fn remove(base: &BaseDirs) -> Result<(), WireError> {
+/// Removes the service file if Kern wrote it. Answers whether there was one to remove.
+pub fn remove(base: &BaseDirs) -> Result<bool, WireError> {
     let path = service_path(base);
     match current(&path)? {
         Some((_, bytes)) if is_kerns(&bytes) => match fs::remove_file(&path) {
-            Ok(()) => Ok(()),
-            Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+            Ok(()) => Ok(true),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
             Err(e) => Err(wire_error(
                 "Io",
                 format!("{}: {e}", path.display()),
                 Some(&path),
             )),
         },
-        _ => Ok(()),
+        _ => Ok(false),
     }
+}
+
+/// Asks the session bus to read its service files again (D-Bus Specification,
+/// `org.freedesktop.DBus.ReloadConfig`). With no session bus running there is nothing to ask:
+/// the next one reads the files as it starts.
+pub fn reload_bus() -> Result<(), WireError> {
+    let failed = |e: String| {
+        wire_error(
+            "Bus",
+            format!("the session bus could not be asked to read its service files again, so this takes effect at the next login: {e}"),
+            None,
+        )
+    };
+    let conn = match kernkraft_bus::session() {
+        Ok(conn) => conn,
+        Err(e) if e.is_absent() => return Ok(()),
+        Err(e) => return Err(failed(e.to_string())),
+    };
+    conn.call_method(
+        Some("org.freedesktop.DBus"),
+        "/org/freedesktop/DBus",
+        Some("org.freedesktop.DBus"),
+        "ReloadConfig",
+        &(),
+    )
+    .map(|_| ())
+    .map_err(|e| failed(e.to_string()))
 }
 
 /// The `PATH` of this process.

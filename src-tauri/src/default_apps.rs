@@ -59,8 +59,29 @@ pub struct Changed {
     #[serde(skip)]
     pub corrupt: Vec<CorruptReport>,
     /// When the folder default changed: why Kern's D-Bus service file could not be written
-    /// for Kern, or removed for another application, if it could not.
+    /// for Kern, or removed for another application, if it could not, or why the running
+    /// session does not know of the change yet.
     pub fm_service: Option<WireError>,
+    /// Kern's D-Bus service file was written or removed, which the bus is to be told
+    /// ([`Changed::tell_bus`]).
+    #[serde(skip)]
+    pub service_changed: bool,
+}
+
+impl Changed {
+    /// Asks the bus to read its service files again when Kern's changed; a failure is said in
+    /// `fm_service`.
+    pub fn tell_bus(mut self) -> Self {
+        if self.service_changed {
+            if let Err(e) = fm_service::reload_bus() {
+                self.fm_service = Some(WireError {
+                    message: format!("The default file manager changed, but {}", e.message),
+                    ..e
+                });
+            }
+        }
+        self
+    }
 }
 
 /// What giving the earlier defaults back did.
@@ -73,9 +94,21 @@ pub struct Restored {
     pub corrupt: Vec<CorruptReport>,
     /// Why Kern's D-Bus service file could not be removed, if it could not.
     pub service_left: Option<WireError>,
+    /// The file was removed, which the bus is to be told ([`Restored::tell_bus`]).
+    pub service_removed: bool,
+    /// Why the running session does not know of the removal yet, if it could not be told.
+    pub bus_not_told: Option<WireError>,
 }
 
 impl Restored {
+    /// Asks the bus to read its service files again when Kern's was removed.
+    pub fn tell_bus(mut self) -> Self {
+        if self.service_removed {
+            self.bus_not_told = fm_service::reload_bus().err();
+        }
+        self
+    }
+
     /// One line for the uninstaller to show.
     pub fn summary(&self) -> String {
         let mut line = format!("Default applications given back: {}.", self.restored);
@@ -88,6 +121,12 @@ impl Restored {
         if let Some(e) = &self.service_left {
             line.push_str(&format!(
                 " The file that lets other applications start Kern to show a folder is left: {}.",
+                e.message
+            ));
+        }
+        if let Some(e) = &self.bus_not_told {
+            line.push_str(&format!(
+                " The file that lets other applications start Kern to show a folder is removed, but {}.",
                 e.message
             ));
         }
@@ -376,22 +415,28 @@ pub fn set(
     let types: Vec<&str> = mimes.iter().map(String::as_str).collect();
     setter(id, &types).map_err(apps_error)?;
     let not_taken = not_chosen(base, mimes, id)?;
-    let fm_service = mimes
-        .iter()
-        .any(|m| m == DIRECTORY_MIME)
-        .then(|| follow_folder_default(base).err())
-        .flatten();
+    let followed = if mimes.iter().any(|m| m == DIRECTORY_MIME) {
+        follow_folder_default(base)
+    } else {
+        Ok(false)
+    };
+    let (service_changed, fm_service) = match followed {
+        Ok(changed) => (changed, None),
+        Err(e) => (false, Some(e)),
+    };
     Ok(Changed {
         not_taken,
         corrupt,
         fm_service,
+        service_changed,
     })
 }
 
 /// Writes Kern's D-Bus service file while Kern is chosen for folders, and removes it while
 /// another application is. An error says what the folder default is and what could not be
-/// done about the file: the default itself has changed either way.
-fn follow_folder_default(base: &BaseDirs) -> Result<(), WireError> {
+/// done about the file: the default itself has changed either way. Answers whether the file
+/// changed.
+fn follow_folder_default(base: &BaseDirs) -> Result<bool, WireError> {
     let db = mime_db(base)?;
     let registry = registry(base)?;
     let kern = registry
@@ -471,7 +516,10 @@ pub fn restore(base: &BaseDirs, store: &Store, setter: Setter<'_>) -> Result<Res
         done.failed.extend(still);
     }
     done.failed.sort_unstable();
-    done.service_left = fm_service::remove(base).err();
+    match fm_service::remove(base) {
+        Ok(removed) => done.service_removed = removed,
+        Err(e) => done.service_left = Some(e),
+    }
     Ok(done)
 }
 
@@ -661,7 +709,7 @@ pub async fn default_apps_set_group<R: Runtime>(
 ) -> Result<Changed, WireError> {
     let changed = with_user(app.clone(), move |base, store| {
         let mimes = targets(base, group, &id)?;
-        set(base, store, &set_defaults, &id, &mimes)
+        set(base, store, &set_defaults, &id, &mimes).map(Changed::tell_bus)
     })
     .await?;
     announce_corrupt(&app, &changed.corrupt);
@@ -675,7 +723,7 @@ pub async fn default_apps_set_type<R: Runtime>(
     id: String,
 ) -> Result<Changed, WireError> {
     let changed = with_user(app.clone(), move |base, store| {
-        set(base, store, &set_defaults, &id, &[mime])
+        set(base, store, &set_defaults, &id, &[mime]).map(Changed::tell_bus)
     })
     .await?;
     announce_corrupt(&app, &changed.corrupt);
