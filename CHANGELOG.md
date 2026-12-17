@@ -4,6 +4,20 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.3.15] - 2026-12-17 13:08 (IST)
+
+### Changed
+
+- **Expand all draws the folder tree at most once a frame** (#34). Each folder that answered drew the whole tree, twice. A change that changes nothing no longer draws it at all.
+
+### Tests
+
+- Expand all over 120 folders draws the tree fewer than 60 times, and an update that changes nothing keeps the tree as it is.
+
+### Results
+
+- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+
 ## [0.2.3.14] - 2026-12-17 13:08 (IST)
 
 ### Fixed
@@ -780,7 +794,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.14...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.15...HEAD
+[0.2.3.15]: https://github.com/verycareful/kern-desktop/compare/0.2.3.14...0.2.3.15
 [0.2.3.14]: https://github.com/verycareful/kern-desktop/compare/0.2.3.13...0.2.3.14
 [0.2.3.13]: https://github.com/verycareful/kern-desktop/compare/0.2.3.12...0.2.3.13
 [0.2.3.12]: https://github.com/verycareful/kern-desktop/compare/0.2.3.11...0.2.3.12
