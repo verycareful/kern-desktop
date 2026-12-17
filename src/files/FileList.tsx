@@ -121,6 +121,7 @@ export function FileList(
     scroller,
     inner,
     layout,
+    items: entries,
     sel,
     onBand: props.onBand,
     onBackgroundClick: props.onBackgroundClick,
