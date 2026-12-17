@@ -4,6 +4,22 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.3.23] - 2026-12-17 13:25 (IST)
+
+### Fixed
+
+- **Show in folder in another program starts Kern when it is closed** (#6), if Kern is your default for folders. Another file manager answered until now. Kern writes a D-Bus service file for you alone, in `~/.local/share/dbus-1/services`, when it is made the default for folders, and removes it when another application is chosen or Kern is uninstalled. A file there that Kern did not write is never touched, and Kern says so.
+  - If Kern was already your default for folders, choose it again in Settings to get the file.
+  - Not yet tried in a full desktop session: the tests cover the file and a private bus finding it, not a program starting Kern through it.
+
+### Tests
+
+- The service file written, kept and removed with the default, a file of another program left alone, a launcher that does not exist, and a private bus that finds the file without a new login.
+
+### Results
+
+- 2340 frontend tests across 201 files and 524 Rust tests, all passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+
 ## [0.2.3.22] - 2026-12-17 13:19 (IST)
 
 ### Fixed
@@ -893,7 +909,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.22...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.23...HEAD
+[0.2.3.23]: https://github.com/verycareful/kern-desktop/compare/0.2.3.22...0.2.3.23
 [0.2.3.22]: https://github.com/verycareful/kern-desktop/compare/0.2.3.21...0.2.3.22
 [0.2.3.21]: https://github.com/verycareful/kern-desktop/compare/0.2.3.20...0.2.3.21
 [0.2.3.20]: https://github.com/verycareful/kern-desktop/compare/0.2.3.19...0.2.3.20
