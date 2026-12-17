@@ -680,18 +680,56 @@ test("expand_all_leaves_links_closed", async () => {
   expect(ipc.listDir).not.toHaveBeenCalledWith(p("/r/elsewhere"), false);
 });
 
-test("expand_all_stops_at_its_limit_and_says_so", async () => {
-  // One more folder than the limit, each in the root.
-  const many = Array.from({ length: EXPAND_ALL_MAX + 1 }, (_, i) =>
+/** A root holding `count` empty folders, f0000 onwards, mounted with a handle. */
+async function manyFolders(count: number) {
+  const many = Array.from({ length: count }, (_, i) =>
     folder("/r", `f${String(i).padStart(4, "0")}`)
   );
   disk = { "/r": many };
   for (const f of many) disk[`/r/${f.name}`] = [];
-  const h = await mountWithHandle();
+  return mountWithHandle();
+}
+/** The folders below the root that were listed, each time one was. */
+const openedBelowRoot = () =>
+  ipc.listDir.mock.calls.filter(([q]) => (q as WirePath).v !== "/r").length;
+
+test("expand_all_stops_at_its_limit_and_says_so", async () => {
+  // One more folder than the limit, each in the root.
+  const h = await manyFolders(EXPAND_ALL_MAX + 1);
   act(() => h.current!.expandAll());
-  await screen.findByText(new RegExp(`Expand all opened ${EXPAND_ALL_MAX} folders and stopped`));
-  const opened = ipc.listDir.mock.calls.filter(([q]) => (q as WirePath).v !== "/r");
-  expect(opened).toHaveLength(EXPAND_ALL_MAX);
+  await screen.findByText(new RegExp(`Expand all stopped with ${EXPAND_ALL_MAX} folders open`));
+  expect(openedBelowRoot()).toBe(EXPAND_ALL_MAX);
+});
+
+test("expand_all_again_opens_nothing_once_its_limit_is_open_and_says_so", async () => {
+  const h = await manyFolders(EXPAND_ALL_MAX * 2 + 10);
+  act(() => h.current!.expandAll());
+  await screen.findByText(/Expand all stopped with/);
+  act(() => h.current!.expandAll());
+  await screen.findByText(
+    new RegExp(`${EXPAND_ALL_MAX} folders are open already, which is as many as Expand all opens`)
+  );
+  expect(openedBelowRoot()).toBe(EXPAND_ALL_MAX);
+});
+
+test("folders_opened_by_hand_count_toward_the_limit_of_expand_all", async () => {
+  const h = await manyFolders(EXPAND_ALL_MAX + 20);
+  for (const name of ["f0000", "f0001", "f0002"]) fireEvent.click(row(name));
+  await waitFor(() => expect(openedBelowRoot()).toBe(3));
+  act(() => h.current!.expandAll());
+  await screen.findByText(/Expand all stopped with/);
+  expect(openedBelowRoot()).toBe(EXPAND_ALL_MAX);
+});
+
+test("collapse_all_then_expand_all_opens_up_to_the_limit_again", async () => {
+  const h = await manyFolders(EXPAND_ALL_MAX + 5);
+  act(() => h.current!.expandAll());
+  await screen.findByText(/Expand all stopped with/);
+  act(() => h.current!.collapseAll());
+  await waitFor(() => expect(ipc.unwatchDir).toHaveBeenCalledTimes(EXPAND_ALL_MAX));
+  ipc.listDir.mockClear();
+  act(() => h.current!.expandAll());
+  await waitFor(() => expect(openedBelowRoot()).toBe(EXPAND_ALL_MAX));
 });
 
 test("reveal_opens_the_folders_down_to_a_path_and_makes_it_the_current_row", async () => {
