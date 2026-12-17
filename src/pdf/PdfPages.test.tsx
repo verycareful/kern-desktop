@@ -187,7 +187,11 @@ test("the_default_zoom_fits_the_width", async () => {
   await pages();
   const scale = (VIEW.width - 2 * PAGE_MARGIN) / 600;
   expect(zoomOf()).toBeCloseTo(scale / CSS_PX_PER_PT, 10);
-  expect(usePdfView.getState().byTab["t1"]?.zoom).toBeCloseTo(scale / CSS_PX_PER_PT, 10);
+  // The view store gets the zoom from a passive effect, which first runs before the page sizes
+  // are known and publishes 0; the zoom that fits the width follows once they are.
+  await waitFor(() =>
+    expect(usePdfView.getState().byTab["t1"]?.zoom).toBeCloseTo(scale / CSS_PX_PER_PT, 10)
+  );
 });
 
 test("only_the_pages_near_the_view_are_drawn", async () => {
