@@ -4,6 +4,20 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.3.16] - 2026-12-17 13:08 (IST)
+
+### Fixed
+
+- **A large or slow folder shows its changes while files are being copied into it** (#31). Each change dropped the listing under way and started another, so a folder slow to list stayed as it was until the copy ended. The listing under way is now shown, and the folder is listed once more for whatever changed meanwhile. The folder tree does the same.
+
+### Tests
+
+- Changes during a listing, after it and after a failed one, in the folder view and in the tree.
+
+### Results
+
+- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+
 ## [0.2.3.15] - 2026-12-17 13:08 (IST)
 
 ### Changed
@@ -794,7 +808,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.15...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.16...HEAD
+[0.2.3.16]: https://github.com/verycareful/kern-desktop/compare/0.2.3.15...0.2.3.16
 [0.2.3.15]: https://github.com/verycareful/kern-desktop/compare/0.2.3.14...0.2.3.15
 [0.2.3.14]: https://github.com/verycareful/kern-desktop/compare/0.2.3.13...0.2.3.14
 [0.2.3.13]: https://github.com/verycareful/kern-desktop/compare/0.2.3.12...0.2.3.13
