@@ -40,8 +40,18 @@ function band() {
   const onBand = vi.fn();
   const scroller = { current: box() };
   const inner = { current: box() };
-  const hook = renderHook(() =>
-    useRubberBand({ scroller, inner, layout, sel: empty, onBand, onBackgroundClick: vi.fn() })
+  const hook = renderHook(
+    ({ items }) =>
+      useRubberBand({
+        scroller,
+        inner,
+        layout,
+        items,
+        sel: empty,
+        onBand,
+        onBackgroundClick: vi.fn(),
+      }),
+    { initialProps: { items: ["first listing"] } }
   );
   const down = (y: number) =>
     act(() =>
@@ -88,6 +98,19 @@ test("moves_that_cover_the_same_items_leave_the_selection_alone", async () => {
   frame();
   expect(b.onBand).toHaveBeenCalledTimes(2);
   expect(b.onBand.mock.calls[1]![0]).toEqual([0, 1, 2]);
+});
+
+test("a_new_listing_under_the_band_is_selected_again_though_the_same_rows_are_covered", async () => {
+  const b = band();
+  b.down(5);
+  b.move(30);
+  frame();
+  // Another item takes one of the covered rows: the selection follows the band, not the old item.
+  b.hook.rerender({ items: ["second listing"] });
+  b.move(32);
+  frame();
+  expect(b.onBand).toHaveBeenCalledTimes(2);
+  expect(b.onBand.mock.calls[1]![0]).toEqual([0, 1]);
 });
 
 test("letting_go_before_the_frame_ends_the_band_where_the_pointer_last_was", async () => {

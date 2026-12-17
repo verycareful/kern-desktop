@@ -22,6 +22,8 @@ export function useRubberBand(props: {
   /** The element whose top-left is the origin of the layout's coordinates. */
   inner: RefObject<HTMLElement | null>;
   layout: Layout;
+  /** The items the layout sets out, a new array for each listing. */
+  items: readonly unknown[];
   sel: Sel;
   onBand(indices: number[], additive: boolean, base: Sel): void;
   onBackgroundClick(): void;
@@ -60,7 +62,7 @@ export function useRubberBand(props: {
     // and each new selection draws the whole folder view again.
     let at = start;
     let frame: number | null = null;
-    let covered: number[] | null = null;
+    let covered: { items: readonly unknown[]; indices: number[] } | null = null;
     const draw = () => {
       frame = null;
       const a = origin;
@@ -72,9 +74,12 @@ export function useRubberBand(props: {
         bottom: Math.max(a.y, b.y),
       };
       setBand(rect);
-      const indices = bandIndices(latest.current.layout, rect);
-      if (covered !== null && sameIndices(indices, covered)) return;
-      covered = indices;
+      const { layout, items } = latest.current;
+      const indices = bandIndices(layout, rect);
+      // A new listing can put other items in the same places.
+      if (covered !== null && covered.items === items && sameIndices(indices, covered.indices))
+        return;
+      covered = { items, indices };
       latest.current.onBand(indices, additive, base);
     };
     const onMove = (m: PointerEvent) => {
