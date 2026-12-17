@@ -257,7 +257,13 @@ export interface OpenOutcome {
   path: WirePath;
   action: OpenAction;
   location: Location | null;
+  /** Why the path did not open: set only with `failed`. */
   error: WireError | null;
+  /**
+   * Something to know about a path that did open. The backend also shows it in the window that
+   * holds the file (kern://open-error), so a caller has nothing to show for it.
+   */
+  warning: WireError | null;
 }
 
 /**

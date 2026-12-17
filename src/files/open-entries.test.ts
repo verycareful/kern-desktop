@@ -17,6 +17,7 @@ const outcome = (over: Partial<OpenOutcome>): OpenOutcome => ({
   action: "doc_tab",
   location: null,
   error: null,
+  warning: null,
   ...over,
 });
 
@@ -89,6 +90,18 @@ test("a_file_that_failed_to_open_is_not_put_in_Recent", async () => {
   ]);
   expect(await openFiles([p("/d/x")], false)).toHaveLength(2);
   expect(ipc.recentTouch).not.toHaveBeenCalled();
+});
+
+// A warning is about a file that did open, and the backend shows it in the file's window.
+test("a_file_opened_with_a_warning_is_not_an_open_error_and_goes_into_Recent", async () => {
+  const warning = { kind: "OpenCheck", message: "could not check", path: null, details: null };
+  ipc.openPaths.mockResolvedValue([
+    outcome({ path: p("/d/new.md"), action: "doc_tab", warning }),
+    outcome({ path: p("/d/open.md"), action: "focus", warning }),
+  ]);
+  expect(await openFiles([p("/d/new.md"), p("/d/open.md")], false)).toEqual([]);
+  expect(ipc.recentTouch.mock.calls.map((c) => c[0])).toEqual([p("/d/open.md")]);
+  expect(useOps.getState().notice).toBeNull();
 });
 
 test("a_Recent_entry_that_cannot_be_written_is_said_and_is_not_an_open_error", async () => {

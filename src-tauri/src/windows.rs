@@ -779,7 +779,11 @@ pub struct OpenOutcome {
     /// `failed`.
     pub action: &'static str,
     pub location: Option<Location>,
+    /// Why the path did not open. Set only with `failed`.
     pub error: Option<WireError>,
+    /// Something to know about a path that did open. The same note is sent to the window that
+    /// shows the file, as [`EVENT_OPEN_ERROR`].
+    pub warning: Option<WireError>,
 }
 
 impl OpenOutcome {
@@ -789,6 +793,7 @@ impl OpenOutcome {
             action: "failed",
             location: None,
             error: Some(error),
+            warning: None,
         }
     }
 }
@@ -1048,7 +1053,7 @@ pub async fn open_paths_in<R: Runtime>(
     let mut inside = None;
     for path in paths {
         match try_open(app, home, &path, (origin, gesture), &mut inside, token).await {
-            Ok(Step::Done(o)) => out.push(o),
+            Ok(Step::Done(o)) => out.push(*o),
             Ok(Step::DefaultApp(p, other)) => {
                 let file = (out.len(), p);
                 match other {
@@ -1063,6 +1068,7 @@ pub async fn open_paths_in<R: Runtime>(
                     action: "default_app",
                     location: None,
                     error: None,
+                    warning: None,
                 });
             }
             Err(e) => out.push(OpenOutcome::failed(&path, e)),
@@ -1106,7 +1112,7 @@ enum Placement {
 }
 
 enum Step {
-    Done(OpenOutcome),
+    Done(Box<OpenOutcome>),
     /// For the application named, or the file's default application.
     DefaultApp(PathBuf, Option<String>),
 }
@@ -1177,16 +1183,17 @@ async fn place<R: Runtime>(
         )
     });
     let done = |action, location| {
-        Step::Done(OpenOutcome {
+        Step::Done(Box::new(OpenOutcome {
             path: wp.clone(),
             action,
             location,
-            error: if matches!(action, "doc_tab" | "doc_window") {
+            error: None,
+            warning: if matches!(action, "doc_tab" | "doc_window") {
                 unchecked.clone()
             } else {
                 None
             },
-        })
+        }))
     };
     match plan {
         Placement::FolderTab(p) => {
@@ -1232,6 +1239,9 @@ async fn place<R: Runtime>(
             if !resolved.other.unseen.is_empty() {
                 say_unseen(app, &window, &p, &resolved.other.unseen);
             }
+            if let Some(note) = &unchecked {
+                say(app, &window, note.clone());
+            }
             Ok(done("doc_tab", None))
         }
         Placement::NewDoc {
@@ -1262,6 +1272,9 @@ async fn place<R: Runtime>(
                 },
             )?;
             focus(app, &label, &token)?;
+            if let Some(note) = &unchecked {
+                say(app, &label, note.clone());
+            }
             Ok(done("doc_window", Some(loc)))
         }
         Placement::Focus(loc) => {
@@ -1334,6 +1347,12 @@ fn say_unseen<R: Runtime>(app: &AppHandle<R>, label: &str, path: &Path, unseen: 
         ),
         Some(path),
     );
+    say(app, label, said);
+}
+
+/// Shows `said`, a note on an open that succeeded, in window `label`; in `main` if that window
+/// cannot be told.
+fn say<R: Runtime>(app: &AppHandle<R>, label: &str, said: WireError) {
     if let Err(e) = send(app, label, EVENT_OPEN_ERROR, json!(said)) {
         show_errors(app, &[said, e], "");
     }
@@ -1566,6 +1585,7 @@ pub async fn open_paths<R: Runtime>(
                 action: "failed",
                 location: None,
                 error: Some(WireError::from(e)),
+                warning: None,
             })),
         }
     }
