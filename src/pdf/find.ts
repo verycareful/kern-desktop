@@ -11,6 +11,8 @@ export interface FindOptions {
   wholeWord: boolean;
   /** The page to begin at, counted from 0; the search goes on to the last page and then from the first. */
   from?: number;
+  /** Only these pages are read (counted from 0), in the same order from `from`; every page when absent. */
+  only?: readonly number[];
 }
 
 /** One match: where it stands on its page, and the page. */
@@ -48,11 +50,13 @@ export async function findAll(
   if (query.trim() === "") return;
   const pages = doc.pages;
   const from = Math.min(Math.max(0, opts.from ?? 0), Math.max(0, pages - 1));
+  const order = Array.from({ length: pages }, (_, i) => (from + i) % pages);
+  const only = opts.only === undefined ? null : new Set(opts.only);
+  const toRead = only ? order.filter((page) => only.has(page)) : order;
   running.add(job);
   try {
-    for (let i = 0; i < pages; i++) {
+    for (const page of toRead) {
       if (stopped.has(job)) return;
-      const page = (from + i) % pages;
       let matches: PdfSearchMatch[];
       try {
         matches = await pdfSearch(handle, page, query, opts.caseSensitive, opts.wholeWord, job);

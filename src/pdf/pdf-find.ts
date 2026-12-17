@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { create } from "zustand";
 import type { PdfSearchMatch } from "../ipc";
-import { stepHit, type HitRef, type PageHits } from "./find";
+import { orderedHits, stepHit, type HitRef, type PageHits } from "./find";
 
 // The find bar of each PDF tab: what is asked, what was found, and which match is the current
 // one. The search itself runs in `usePdfFind`; the pages draw the matches from here and the
@@ -46,7 +46,13 @@ interface PdfFindState {
   setWholeWord(tabId: string, on: boolean): void;
   /** A search starts: nothing found yet. */
   begin(tabId: string): void;
-  /** What the search found on a page; the first match found becomes the current one. */
+  /** Some pages are read again, after an edit: what was found stays until they are. */
+  resume(tabId: string): void;
+  /**
+   * What the search found on a page, in place of what it held. With no current match, the first
+   * match found becomes the current one. A current match on this page keeps its place among the
+   * page's matches; when the page has fewer, the next match after the page becomes current.
+   */
   report(tabId: string, page: number, matches: PdfSearchMatch[]): void;
   /** The search is over, or stopped with `error`. */
   finish(tabId: string, error: string | null): void;
@@ -55,6 +61,16 @@ interface PdfFindState {
   /** Makes the next or the previous match the current one. */
   step(tabId: string, direction: 1 | -1): void;
   forget(tabId: string): void;
+}
+
+// The current match once `page` holds the matches of `hits`. A match on another page stays; the
+// first match found becomes current when there was none.
+function currentAfter(current: HitRef | null, hits: PageHits, page: number): HitRef | null {
+  const found = hits[page]?.length ?? 0;
+  if (current === null) return found > 0 ? { page, index: 0 } : null;
+  if (current.page !== page || current.index < found) return current;
+  const all = orderedHits(hits);
+  return all.find((h) => h.page > page) ?? all[0] ?? null;
 }
 
 const patch = (state: PdfFindState, tabId: string, change: Partial<FindState>) => ({
@@ -81,14 +97,15 @@ export const usePdfFind = create<PdfFindState>()((set) => ({
   setWholeWord: (tabId, wholeWord) => set((s) => patch(s, tabId, { wholeWord })),
   begin: (tabId) =>
     set((s) => patch(s, tabId, { hits: {}, current: null, searching: true, error: null })),
+  resume: (tabId) => set((s) => patch(s, tabId, { searching: true, error: null })),
   report: (tabId, page, matches) =>
     set((s) => {
-      if (matches.length === 0) return s;
       const was = s.byTab[tabId] ?? FRESH;
-      return patch(s, tabId, {
-        hits: { ...was.hits, [page]: matches },
-        current: was.current ?? { page, index: 0 },
-      });
+      if (matches.length === 0 && !(page in was.hits)) return s;
+      const hits = { ...was.hits };
+      if (matches.length === 0) delete hits[page];
+      else hits[page] = matches;
+      return patch(s, tabId, { hits, current: currentAfter(was.current, hits, page) });
     }),
   finish: (tabId, error) => set((s) => patch(s, tabId, { searching: false, error })),
   reset: (tabId) =>
