@@ -823,6 +823,39 @@ fn every_change_to_the_registry_moves_its_generation_and_a_no_op_does_not() {
     assert_ne!(survey.generation, reg.generation());
 }
 
+#[test]
+fn a_conditional_write_lands_only_on_the_generation_it_was_decided_on() {
+    let reg = OpenRegistry::new();
+    let a = Path::new("/a");
+    let looked = reg.generation();
+    // Written on the registry it looked at: it lands and moves the generation.
+    assert!(reg.insert_if(looked, a, tab("main", "t1")));
+    let after = reg.generation();
+    assert!(after > looked);
+    assert_eq!(
+        reg.snapshot().unlooked(a, None).lookup_asked().location,
+        Some(tab("main", "t1"))
+    );
+    // Something changed since the look: nothing is written and the generation stays.
+    assert!(!reg.insert_if(looked, a, tab("editor-1", "t2")));
+    assert!(!reg.reserve_if(looked, Path::new("/b"), tab("main", "t1")));
+    assert_eq!(reg.generation(), after);
+    assert_eq!(
+        reg.snapshot().unlooked(a, None).lookup_asked().location,
+        Some(tab("main", "t1"))
+    );
+    assert_eq!(
+        reg.snapshot()
+            .unlooked(Path::new("/b"), None)
+            .lookup_asked()
+            .location,
+        None
+    );
+    // A hold on the current generation lands.
+    assert!(reg.reserve_if(after, Path::new("/b"), tab("main", "t1")));
+    assert!(reg.generation() > after);
+}
+
 /// A stat that blocks on the paths in `hung` until the returned sender is dropped or sent to, and
 /// counts its calls.
 fn blocking_stat(

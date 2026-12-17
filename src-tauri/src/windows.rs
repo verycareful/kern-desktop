@@ -325,6 +325,11 @@ impl WindowState {
 /// for a new look (it has changed the registry, or found a window gone);
 /// it must not change the registry and then return `None` for any other
 /// reason. `None` comes back only when even the last pass asked again.
+///
+/// Some writers change the registry without the gate, and one can land
+/// between the compare and `act`'s own write. So `act` writes what it decided
+/// with [`OpenRegistry::insert_if`] or [`OpenRegistry::reserve_if`] and the
+/// look's generation, and asks for a new look when the write is refused.
 async fn under_gate<T>(
     st: &WindowState,
     path: &Path,
@@ -1312,12 +1317,15 @@ fn decide<R: Runtime>(
             } else {
                 MAIN.to_owned()
             };
-            st.open.insert(
+            if !st.open.insert_if(
+                survey.generation,
                 &p,
                 Location::Opening {
                     window: window.clone(),
                 },
-            );
+            ) {
+                return Ok(None);
+            }
             Placement::DocTab {
                 path: p,
                 window,
@@ -1327,12 +1335,17 @@ fn decide<R: Runtime>(
         Target::DefaultApp(p) => Placement::DefaultApp(p),
         Target::DocWindow(p) => {
             let label = reserve_doc_label(app, st, token);
-            st.open.insert(
+            if !st.open.insert_if(
+                survey.generation,
                 &p,
                 Location::Window {
                     label: label.clone(),
                 },
-            );
+            ) {
+                // Labels only grow, so the one reserved is simply left unused.
+                built(st, &label);
+                return Ok(None);
+            }
             Placement::NewDoc {
                 path: p,
                 label,
@@ -1577,10 +1590,10 @@ pub async fn doc_opened<R: Runtime>(
                         ),
                         Some(&p),
                     ))),
-                    _ => {
-                        st.open.insert(&p, location.clone());
-                        Some(Ok(()))
-                    }
+                    _ => st
+                        .open
+                        .insert_if(survey.generation, &p, location.clone())
+                        .then_some(Ok(())),
                 }
             })
             .await?;
@@ -1727,8 +1740,11 @@ pub async fn doc_open_elsewhere<R: Runtime>(
     let st = state(&app)?;
     let (answer, looked) = under_gate(&st, &p, |survey| {
         let held = survey.held_by_asked(&own);
-        if reserve == Some(true) && held == Ok(Held::Free) {
-            st.open.reserve(&p, own.clone());
+        if reserve == Some(true)
+            && held == Ok(Held::Free)
+            && !st.open.reserve_if(survey.generation, &p, own.clone())
+        {
+            return None;
         }
         Some((held, survey.looked))
     })
@@ -1827,15 +1843,20 @@ pub async fn detach_doc<R: Runtime>(
             _ => {}
         }
         let label = reserve_doc_label(&app, &st, "");
-        let (tx, rx) = mpsc::channel();
-        st.lock().detaching.insert(label.clone(), tx);
         // The window takes the registration over from the tab now.
-        st.open.insert(
+        if !st.open.insert_if(
+            survey.generation,
             &p,
             Location::Window {
                 label: label.clone(),
             },
-        );
+        ) {
+            // Labels only grow, so the one reserved is simply left unused.
+            built(&st, &label);
+            return None;
+        }
+        let (tx, rx) = mpsc::channel();
+        st.lock().detaching.insert(label.clone(), tx);
         Some(Ok((label, prior, rx)))
     })
     .await?;
