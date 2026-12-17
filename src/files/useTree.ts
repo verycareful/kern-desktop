@@ -174,10 +174,38 @@ export function useTree(opts: TreeOptions): TreeApi {
     let current: TreeModel = newModel(root);
     setModel(current);
     setNotes([]);
+
+    // ---- opening folders without a click: Expand all, and the way down to a revealed row ----
+    // Both work through the listings: a folder wanted open is opened when the folder it is in has
+    // listed, and its own listing then opens what is wanted below it. `wave` holds the folders
+    // Expand all opened that have not listed yet; when it empties, Expand all is over, so a folder
+    // opened by hand afterwards opens alone.
+    const want = {
+      keys: new Set<string>(),
+      all: false,
+      budget: 0,
+      opened: 0,
+      wave: new Set<string>(),
+    };
+    // While Expand all opens folders, their listings and watches answer one by one, and each answer
+    // drawn on its own would flatten the whole tree again: during the wave the tree is drawn once a
+    // frame with what has come in. A change that changes nothing is not drawn.
+    let frame: number | null = null;
+    const draw = () => {
+      frame = null;
+      if (alive) setModel(current);
+    };
     const commit = (f: (m: TreeModel) => TreeModel) => {
       if (!alive) return;
-      current = f(current);
-      setModel(current);
+      const next = f(current);
+      if (next === current) return;
+      current = next;
+      if (want.wave.size > 0) {
+        frame ??= requestAnimationFrame(draw);
+        return;
+      }
+      if (frame !== null) cancelAnimationFrame(frame);
+      draw();
     };
     const say = (text: string) => alive && notify(text);
 
@@ -197,7 +225,10 @@ export function useTree(opts: TreeOptions): TreeApi {
           watching.add(key);
           // Closed while the watch was being placed: end it again.
           if (!current.folders.has(key)) stopWatch(key);
-          else commit((m) => updateFolder(m, key, (n) => ({ ...n, watchError: null })));
+          else
+            commit((m) =>
+              updateFolder(m, key, (n) => (n.watchError === null ? n : { ...n, watchError: null }))
+            );
         } catch (e) {
           const error = toWireError(e);
           commit((m) => updateFolder(m, key, (n) => ({ ...n, watchError: error })));
@@ -327,18 +358,6 @@ export function useTree(opts: TreeOptions): TreeApi {
     };
     const refresh = () => [...current.folders.keys()].forEach((k) => void listFolder(k));
 
-    // ---- opening folders without a click: Expand all, and the way down to a revealed row ----
-    // Both work through the listings: a folder wanted open is opened when the folder it is in has
-    // listed, and its own listing then opens what is wanted below it. `wave` holds the folders
-    // Expand all opened that have not listed yet; when it empties, Expand all is over, so a folder
-    // opened by hand afterwards opens alone.
-    const want = {
-      keys: new Set<string>(),
-      all: false,
-      budget: 0,
-      opened: 0,
-      wave: new Set<string>(),
-    };
     const endWave = () => {
       want.all = false;
       want.wave.clear();
@@ -465,6 +484,7 @@ export function useTree(opts: TreeOptions): TreeApi {
 
     return () => {
       alive = false;
+      if (frame !== null) cancelAnimationFrame(frame);
       ctl.current = NONE;
       unlisten.forEach((u) => u());
       sorter.dispose();

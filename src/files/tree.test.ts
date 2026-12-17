@@ -64,6 +64,13 @@ test("flatten_lists_the_entries_of_an_open_folder_right_after_it", () => {
   expect(c!.parentKey).toBe(pathKey(p("/r/a")));
 });
 
+test("an_update_that_changes_nothing_keeps_the_model", () => {
+  const m = sample();
+  expect(updateFolder(m, pathKey(p("/r/a")), (n) => n)).toBe(m);
+  expect(updateFolder(m, pathKey(p("/r/gone")), (n) => ({ ...n, watchError: null }))).toBe(m);
+  expect(updateFolder(m, pathKey(p("/r/a")), (n) => ({ ...n }))).not.toBe(m);
+});
+
 test("a_folder_not_yet_listed_or_failed_or_empty_or_unwatched_says_so_in_a_row_of_its_own", () => {
   const key = pathKey(p("/r"));
   let m = newModel(p("/r"));

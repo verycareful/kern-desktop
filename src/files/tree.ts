@@ -70,8 +70,11 @@ export function updateFolder(
 ): TreeModel {
   const node = model.folders.get(key);
   if (!node) return model;
+  const next = f(node);
+  // A change that changes nothing keeps the model, so the tree is not drawn again for it.
+  if (next === node) return model;
   const folders = new Map(model.folders);
-  folders.set(key, f(node));
+  folders.set(key, next);
   return { ...model, folders };
 }
 
