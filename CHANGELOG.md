@@ -4,6 +4,16 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.3.4] - 2026-12-17 13:08 (IST)
+
+### Tests
+
+- The PDF default zoom test waits for the zoom that fits the width. It could read the zoom before the page sizes were known and fail at random (part of #62).
+
+### Results
+
+- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+
 ## [0.2.3.3] - 2026-12-17 13:08 (IST)
 
 ### Fixed
@@ -628,7 +638,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.3...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.4...HEAD
+[0.2.3.4]: https://github.com/verycareful/kern-desktop/compare/0.2.3.3...0.2.3.4
 [0.2.3.3]: https://github.com/verycareful/kern-desktop/compare/0.2.3.2...0.2.3.3
 [0.2.3.2]: https://github.com/verycareful/kern-desktop/compare/0.2.3.1...0.2.3.2
 [0.2.3.1]: https://github.com/verycareful/kern-desktop/compare/0.2.3.0...0.2.3.1
