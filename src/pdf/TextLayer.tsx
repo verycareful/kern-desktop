@@ -57,10 +57,13 @@ export const TextLayer = memo(function TextLayer(props: {
   const [dragging, setDragging] = useState(false);
   const drag = useRef<{ x: number; y: number; moved: boolean; selecting: boolean } | null>(null);
   const layer = useRef<HTMLDivElement>(null);
-  const selection = usePdfSelection((s) => s.byTab[tabId]);
+  // Only this page's part of the selection: a selection on another page leaves this one alone.
+  const mine = usePdfSelection((s) => {
+    const selection = s.byTab[tabId];
+    return selection?.page === page ? selection : undefined;
+  });
   const select = usePdfSelection((s) => s.select);
   const clear = usePdfSelection((s) => s.clear);
-  const mine = selection?.page === page ? selection : undefined;
   const hits = usePdfFind((s) => s.byTab[tabId]?.hits[page]);
   const currentHit = usePdfFind((s) => {
     const c = s.byTab[tabId]?.current;
