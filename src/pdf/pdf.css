@@ -489,12 +489,17 @@
   flex: none;
 }
 
+/* The ring of a pressed icon is a border: a border is snapped to whole device pixels on each side,
+   so all four edges show at a fractional interface size. It is always there, transparent until
+   pressed, so pressing never changes the button's size. */
 .kern-pdf-tool[data-collapsed="true"] {
   justify-content: center;
+  box-sizing: border-box;
   width: 34px;
   height: 34px;
   min-height: 0;
   padding: 0;
+  border: 1px solid transparent;
   border-radius: var(--kern-radius-small);
 }
 
@@ -511,7 +516,8 @@
 }
 
 .kern-pdf-tool[data-collapsed="true"][aria-pressed="true"] {
-  box-shadow: inset 0 0 0 1px var(--kern-accent);
+  border-color: var(--kern-accent);
+  box-shadow: none;
 }
 
 .kern-pdf-tool:disabled {
