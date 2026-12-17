@@ -4,6 +4,20 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.3.3] - 2026-12-17 13:08 (IST)
+
+### Fixed
+
+- **A key pressed as a dialog appears no longer reaches the page behind it** (#56). For a moment after a dialog was on screen, the folder view still had the keyboard, so a fast second Delete or Enter could act on the selection behind a confirmation. The dialog now takes the focus and the keys before it is drawn.
+
+### Tests
+
+- A dialog holds the focus and holds back a Delete as soon as it is in place, and gives the focus back when it closes.
+
+### Results
+
+- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+
 ## [0.2.3.2] - 2026-12-17 13:07 (IST)
 
 ### Fixed
@@ -614,7 +628,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.2...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.3...HEAD
+[0.2.3.3]: https://github.com/verycareful/kern-desktop/compare/0.2.3.2...0.2.3.3
 [0.2.3.2]: https://github.com/verycareful/kern-desktop/compare/0.2.3.1...0.2.3.2
 [0.2.3.1]: https://github.com/verycareful/kern-desktop/compare/0.2.3.0...0.2.3.1
 [0.2.3.0]: https://github.com/verycareful/kern-desktop/compare/0.2.2.0...0.2.3.0
