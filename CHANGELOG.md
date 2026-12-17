@@ -4,6 +4,20 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.3.14] - 2026-12-17 13:08 (IST)
+
+### Fixed
+
+- **Expand all stops at 256 open folders in all** (#44). The limit counted only the folders one click opened, so each further click opened up to 256 more, and each open folder uses a watch from the system's allowance. When 256 are open already, Expand all opens nothing and says so. Opening folders by hand has no limit.
+
+### Tests
+
+- Expand all twice over a large tree, after opening folders by hand, and after Collapse all.
+
+### Results
+
+- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+
 ## [0.2.3.13] - 2026-12-17 13:08 (IST)
 
 ### Fixed
@@ -766,7 +780,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.13...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.14...HEAD
+[0.2.3.14]: https://github.com/verycareful/kern-desktop/compare/0.2.3.13...0.2.3.14
 [0.2.3.13]: https://github.com/verycareful/kern-desktop/compare/0.2.3.12...0.2.3.13
 [0.2.3.12]: https://github.com/verycareful/kern-desktop/compare/0.2.3.11...0.2.3.12
 [0.2.3.11]: https://github.com/verycareful/kern-desktop/compare/0.2.3.10...0.2.3.11
