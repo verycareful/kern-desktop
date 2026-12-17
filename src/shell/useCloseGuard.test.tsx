@@ -67,14 +67,49 @@ const answer = (choice: "save" | "discard" | "cancel") =>
   act(() => useCloseGuard.getState().answer(choice));
 
 test("a_clean_document_whose_file_was_deleted_asks_before_it_closes", async () => {
-  // Its text is the only copy left, so closing it unasked would lose it.
+  // What is open is the only copy left, so closing it unasked would lose it.
   registerDoc("a", doc({ closeRisk: () => deleted }));
   render(<ClosePrompt />);
   act(() => closeTab("a"));
   const prompt = await screen.findByTestId("close-prompt");
   expect(prompt).toHaveTextContent("Save a.md again before closing?");
-  expect(prompt).toHaveTextContent(/deleted on disk; this is the only copy of its text/);
+  expect(prompt).toHaveTextContent(/deleted on disk; this is now the only copy of it\./);
+  expect(prompt).toHaveTextContent(/Closing it without saving loses it\./);
   expect(useTabs.getState().tabs.map((t) => t.id)).toEqual(["f", "a", "b"]);
+});
+
+test("the_close_prompt_words_fit_any_document_whatever_its_format", async () => {
+  // A PDF holds pages, pictures and annotations, not only text.
+  const cases = [
+    {
+      risk: deleted,
+      why: /book\.pdf was deleted on disk; this is now the only copy of it\./,
+      loses: /loses it\./,
+    },
+    { risk: dirty, why: /book\.pdf has unsaved changes\./, loses: /loses the changes\./ },
+    {
+      risk: { dirty: true, deleted: true, readOnly: false },
+      why: /book\.pdf has unsaved changes, and its file was deleted on disk\./,
+      loses: /loses it\./,
+    },
+  ];
+  for (const c of cases) {
+    useTabs.setState({
+      tabs: [{ id: "p", kind: "doc", path: p("/home/a/book.pdf"), dirty: false }],
+      activeId: "p",
+    });
+    useCloseGuard.getState().reset();
+    const off = register("p", doc({ closeRisk: () => c.risk }));
+    const { unmount } = render(<ClosePrompt />);
+    act(() => closeTab("p"));
+    const prompt = await screen.findByTestId("close-prompt");
+    expect(prompt).toHaveTextContent(c.why);
+    expect(prompt).toHaveTextContent(c.loses);
+    expect(prompt).not.toHaveTextContent(/text/);
+    answer("cancel");
+    unmount();
+    off();
+  }
 });
 
 test("save_all_stops_at_the_first_document_that_was_not_saved_and_closes_nothing", async () => {

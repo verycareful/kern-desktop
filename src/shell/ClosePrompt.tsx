@@ -11,7 +11,7 @@ import { useCloseGuard, type AtRisk } from "./useCloseGuard";
 
 function why(item: AtRisk): string {
   if (item.deleted && item.dirty) return "has unsaved changes, and its file was deleted on disk";
-  if (item.deleted) return "was deleted on disk; this is the only copy of its text";
+  if (item.deleted) return "was deleted on disk; this is now the only copy of it";
   return "has unsaved changes";
 }
 
@@ -44,7 +44,7 @@ export function ClosePrompt() {
       {only ? (
         <p className="kern-modal-text">
           {only.name} {why(only)}. Closing {what === "window" ? "the window" : "it"} without saving
-          loses {only.deleted ? "the text" : "the changes"}.
+          loses {only.deleted ? "it" : "the changes"}.
         </p>
       ) : (
         <>
