@@ -4,6 +4,21 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.3.12] - 2026-12-17 13:08 (IST)
+
+### Fixed
+
+- **The path of a file typed in the location bar shows the file selected in its folder** (#38). Kern tried to open the file as a folder and showed two errors. A path that does not exist now keeps the bar open with the error, and the tab stays where it was.
+- **A folder that cannot be read shows one message.** It also said that changes to the folder would not appear by themselves.
+
+### Tests
+
+- A file, a link to a file, a link to a folder and a missing path typed in the location bar, and one message for a folder that can be neither read nor watched.
+
+### Results
+
+- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+
 ## [0.2.3.11] - 2026-12-17 13:08 (IST)
 
 ### Fixed
@@ -736,7 +751,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.11...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.12...HEAD
+[0.2.3.12]: https://github.com/verycareful/kern-desktop/compare/0.2.3.11...0.2.3.12
 [0.2.3.11]: https://github.com/verycareful/kern-desktop/compare/0.2.3.10...0.2.3.11
 [0.2.3.10]: https://github.com/verycareful/kern-desktop/compare/0.2.3.9...0.2.3.10
 [0.2.3.9]: https://github.com/verycareful/kern-desktop/compare/0.2.3.8...0.2.3.9
