@@ -119,6 +119,12 @@ export const ROWS = {
     label: "Ctrl+T opens",
     words: "new tab here current folder ctrl+t ctrl+shift+t shortcut swap",
   },
+  tab_after_close: {
+    category: "files",
+    group: "New tabs",
+    label: "After closing a tab",
+    words: "close tab ctrl+w last used recent previous neighbour neighbor beside next order",
+  },
   view_mode: { category: "files", group: "New folder views", label: "View", words: "list grid" },
   show_hidden: {
     category: "files",

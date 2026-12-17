@@ -892,6 +892,22 @@ test("ctrl_t_opens_the_new_tab_folder_or_the_current_folder", async () => {
   expect(sent("settings_set").map((s) => s.args.patch)).toEqual([{ new_tab_default: "current" }]);
 });
 
+test("after_closing_a_tab_goes_to_the_tab_used_last_or_the_one_beside_it", async () => {
+  await mount();
+  nav("Files");
+  const label = "After closing a tab";
+  expect(pressed(label, "Go to the tab used last")).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(pressed(label, "Go to the tab beside it"));
+  await save();
+  expect(sent("settings_set").map((s) => s.args.patch)).toEqual([{ tab_after_close: "neighbour" }]);
+});
+
+test("a_search_for_ctrl_w_finds_the_after_closing_a_tab_row", async () => {
+  await mount();
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "ctrl+w" } });
+  expect(screen.getByText("After closing a tab")).toBeInTheDocument();
+});
+
 test("the_time_of_day_in_dates_follows_the_system_or_is_set_to_12_or_24_hours", async () => {
   await mount();
   nav("Files");

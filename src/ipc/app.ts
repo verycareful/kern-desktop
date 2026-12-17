@@ -15,6 +15,8 @@ export type ViewMode = "list" | "grid";
 
 /** Which of the two new tabs Ctrl+T opens; the other is on Ctrl+Shift+T. */
 export type NewTabDefault = "folder" | "current";
+/** Which tab comes forward when the tab in front closes (store.rs TabAfterClose). */
+export type TabAfterClose = "recent" | "neighbour";
 export type PdfLayout = "scroll" | "single" | "spread" | "grid";
 /** A panel beside an open PDF (store.rs PdfPanels). */
 export type PdfPanelId = "thumbnails" | "tools";
@@ -80,6 +82,8 @@ export interface Settings {
   new_tab_folder: WirePath | null;
   /** What Ctrl+T opens: the new tab folder, or the folder of the tab in front (store.rs NewTabDefault). */
   new_tab_default: NewTabDefault;
+  /** Which tab comes forward when the tab in front closes: the tab used last, or the one beside it. */
+  tab_after_close: TabAfterClose;
   /** The clock the time of day is shown in (store.rs Settings::time_format). */
   time_format: TimeFormat;
   /** The shape of the folder view's right-click menu (store.rs Settings::folder_menu). */

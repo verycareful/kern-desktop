@@ -8,6 +8,7 @@ import {
   type FolderMenu,
   type LayoutKind,
   type NewTabDefault,
+  type TabAfterClose,
   type TimeFormat,
   type Settings,
   type ViewMode,
@@ -41,6 +42,11 @@ const LAYOUTS: readonly { value: LayoutKind; label: string; disabled?: boolean }
 const NEW_TAB_DEFAULTS: readonly { value: NewTabDefault; label: string }[] = [
   { value: "folder", label: "New tab folder" },
   { value: "current", label: "Current folder" },
+];
+
+const TAB_AFTER_CLOSE: readonly { value: TabAfterClose; label: string }[] = [
+  { value: "recent", label: "Go to the tab used last" },
+  { value: "neighbour", label: "Go to the tab beside it" },
 ];
 
 const FOLDER_MENUS: readonly { value: FolderMenu; label: string }[] = [
@@ -256,7 +262,7 @@ export function FilesSection(props: { settings: Settings }) {
           />
         </Row>
       </Group>
-      <Group rows={["new_tab_folder", "new_tab_default"]}>
+      <Group rows={["new_tab_folder", "new_tab_default", "tab_after_close"]}>
         <NewTabFolder settings={settings} />
         <Row
           id="new_tab_default"
@@ -267,6 +273,14 @@ export function FilesSection(props: { settings: Settings }) {
             value={settings.new_tab_default}
             options={NEW_TAB_DEFAULTS}
             onChange={(new_tab_default) => edit({ new_tab_default })}
+          />
+        </Row>
+        <Row id="tab_after_close" note="When the tab in front is closed, in every window">
+          <Choices
+            label="After closing a tab"
+            value={settings.tab_after_close}
+            options={TAB_AFTER_CLOSE}
+            onChange={(tab_after_close) => edit({ tab_after_close })}
           />
         </Row>
       </Group>
