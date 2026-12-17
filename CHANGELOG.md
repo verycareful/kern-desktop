@@ -4,6 +4,20 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.3.6] - 2026-12-17 13:08 (IST)
+
+### Changed
+
+- **A PDF page away from the view lets go of its text lines** (#30). Every page that had been on screen kept them for as long as the tab was open. A page that holds the selection keeps its text while the selection lasts.
+
+### Tests
+
+- A page's text goes when the page leaves the view and comes back without being read again, and stays while the page holds the selection.
+
+### Results
+
+- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+
 ## [0.2.3.5] - 2026-12-17 13:08 (IST)
 
 ### Changed
@@ -652,7 +666,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.5...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.6...HEAD
+[0.2.3.6]: https://github.com/verycareful/kern-desktop/compare/0.2.3.5...0.2.3.6
 [0.2.3.5]: https://github.com/verycareful/kern-desktop/compare/0.2.3.4...0.2.3.5
 [0.2.3.4]: https://github.com/verycareful/kern-desktop/compare/0.2.3.3...0.2.3.4
 [0.2.3.3]: https://github.com/verycareful/kern-desktop/compare/0.2.3.2...0.2.3.3
