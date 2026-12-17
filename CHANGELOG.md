@@ -4,6 +4,20 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.3.18] - 2026-12-17 13:19 (IST)
+
+### Fixed
+
+- **A file closed or moved to another window at the moment it is opened again opens as it should** (#46). Between looking at which files are open and acting on it, the list could change, and the open could be refused or sent to a tab that had just let the file go. Kern now looks again when the list has changed.
+
+### Tests
+
+- A decision made on the current list is written, and one made on an older list writes nothing.
+
+### Results
+
+- 2339 frontend tests across 201 files and 515 Rust tests, all passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+
 ## [0.2.3.17] - 2026-12-17 13:19 (IST)
 
 ### Changed
@@ -822,7 +836,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.17...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.18...HEAD
+[0.2.3.18]: https://github.com/verycareful/kern-desktop/compare/0.2.3.17...0.2.3.18
 [0.2.3.17]: https://github.com/verycareful/kern-desktop/compare/0.2.3.16...0.2.3.17
 [0.2.3.16]: https://github.com/verycareful/kern-desktop/compare/0.2.3.15...0.2.3.16
 [0.2.3.15]: https://github.com/verycareful/kern-desktop/compare/0.2.3.14...0.2.3.15
