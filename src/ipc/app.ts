@@ -467,6 +467,12 @@ export interface DefaultAppsTypes {
 export interface DefaultAppsChanged {
   /** The types for which another default still stands. */
   not_taken: string[];
+  /**
+   * When the folder default changed, why the file that lets other applications start Kern to
+   * show a folder could not be written (Kern chosen) or removed (another application chosen).
+   * The default changed either way.
+   */
+  fm_service: WireError | null;
 }
 
 export const defaultAppsOverview = () => invoke<DefaultAppsOverview>("default_apps_overview");

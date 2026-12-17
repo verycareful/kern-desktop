@@ -12,6 +12,7 @@ const backend = vi.hoisted(() => ({
   sent: [] as unknown[][],
   replaced: 0,
   notTaken: [] as string[],
+  fmService: null as unknown,
   fails: false,
   overview: null as unknown,
   types: null as unknown,
@@ -25,7 +26,7 @@ vi.mock("../ipc", async (orig) => ({
   defaultAppsSetGroup: (group: string, id: string) => {
     backend.sent.push(["group", group, id]);
     if (backend.fails) return Promise.reject({ kind: "Apps", message: "xdg-mime failed" });
-    return Promise.resolve({ not_taken: backend.notTaken });
+    return Promise.resolve({ not_taken: backend.notTaken, fm_service: backend.fmService });
   },
   defaultAppsSetType: (mime: string, id: string) => {
     backend.sent.push(["type", mime, id]);
@@ -38,6 +39,7 @@ beforeEach(() => {
   backend.sent = [];
   backend.replaced = 0;
   backend.notTaken = [];
+  backend.fmService = null;
   backend.fails = false;
   backend.overview = {
     folders: { current: NAUTILUS, mixed: false, choices: [NAUTILUS, KERN] },
@@ -115,6 +117,27 @@ test("a_type_that_did_not_take_is_named", async () => {
   render(<DefaultApps />);
   fireEvent.change(await select("Folders"), { target: { value: KERN.id } });
   expect(await screen.findByRole("alert")).toHaveTextContent("inode/directory");
+});
+
+// The default changed; only the file that lets other programs start Kern could not be written.
+test("a_service_file_that_could_not_be_written_is_said_and_the_choice_is_shown", async () => {
+  backend.fmService = {
+    kind: "NotKerns",
+    message: "Kern is the default file manager, but other applications cannot start it",
+    path: null,
+    details: null,
+  };
+  render(<DefaultApps />);
+  await select("Folders");
+  backend.overview = {
+    ...(backend.overview as DefaultAppsOverview),
+    folders: { current: KERN, mixed: false, choices: [NAUTILUS, KERN] },
+  };
+  fireEvent.change(await select("Folders"), { target: { value: KERN.id } });
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Kern is the default file manager, but other applications cannot start it."
+  );
+  await waitFor(async () => expect((await select("Folders")).value).toBe(KERN.id));
 });
 
 test("a_failure_is_said", async () => {

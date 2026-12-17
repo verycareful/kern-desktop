@@ -163,7 +163,7 @@ Kern Desktop is in alpha.
   other text that another kind of app is for are left to those. You can make it the
   default for folders, PDFs, text and code files, or single types, in Settings
   or the installer. As the default file manager it also answers other programs'
-  "Show in folder". A
+  "Show in folder", and they can start it for that when it is closed. A
   second launch hands its files to the running instance over D-Bus.
   `kern --version` prints the version, and `kern --help` the options.
 - **No network.** Kern opens no network connection, in its code, its

@@ -23,8 +23,9 @@
 //!
 //! A call is a launch: it is counted in [`Launches`] before the method
 //! returns, so an exiting instance does not drop it, and an instance that
-//! is already exiting refuses it. D-Bus activation when Kern is not running
-//! needs a service file, which packaging installs.
+//! is already exiting refuses it. While Kern is the default file manager,
+//! the person's service file (fm_service.rs) lets the bus start Kern for a
+//! call when it is not running.
 //!
 //! Frontend contract, beyond `kern://open` (a folder tab):
 //! - `kern://select { tab, paths }`: select `paths` in the folder tab of

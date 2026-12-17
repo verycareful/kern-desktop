@@ -10,6 +10,7 @@ import {
   defaultAppsTypes,
   fm1Status,
   toWireError,
+  type DefaultAppsChanged,
   type DefaultAppsGroup,
   type DefaultAppsOverview,
   type DefaultAppsSlot,
@@ -36,6 +37,12 @@ const notTaken = (mimes: string[]) =>
     ? null
     : `Another default still stands for: ${mimes.join(", ")}. A list your desktop keeps may outrank the choice.`;
 
+/** What a change of defaults leaves to say: the types it did not take, and the service file. */
+const leftOver = (done: DefaultAppsChanged) =>
+  [notTaken(done.not_taken), done.fm_service && `${done.fm_service.message}.`]
+    .filter(Boolean)
+    .join(" ") || null;
+
 function Unread(props: { lists: readonly UnreadableList[] | undefined }) {
   return props.lists?.map(({ why, own }) => (
     <p key={why} role="alert" className="kern-modal-error">
@@ -51,7 +58,12 @@ const GROUPS: readonly {
   label: string;
   note: string;
 }[] = [
-  { group: "folders", row: "default_folders", label: "Folders", note: "What opens a folder." },
+  {
+    group: "folders",
+    row: "default_folders",
+    label: "Folders",
+    note: "What opens a folder. With Kern chosen, other programs can start Kern to show a folder.",
+  },
   { group: "pdf", row: "default_pdf", label: "PDF documents", note: "What opens a PDF." },
   {
     group: "text",
@@ -124,7 +136,7 @@ function SingleTypes(props: { close(): void }) {
     setError(null);
     try {
       const done = await defaultAppsSetType(mime, id);
-      setError(notTaken(done.not_taken));
+      setError(leftOver(done));
       await load();
     } catch (e) {
       setError(said(`The default for ${mime} could not be changed`, e));
@@ -235,7 +247,7 @@ export function DefaultApps() {
     setError(null);
     try {
       const done = await defaultAppsSetGroup(group, id);
-      setError(notTaken(done.not_taken));
+      setError(leftOver(done));
       await load();
     } catch (e) {
       setError(said("The default could not be changed", e));
