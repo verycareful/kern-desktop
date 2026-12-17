@@ -21,6 +21,7 @@ import {
   displayPath,
   dragOut,
   on,
+  parent,
   pathKey,
   toWireError,
   type DragAction,
@@ -153,13 +154,18 @@ function LoadedFolder({ tab }: { tab: FolderTab }) {
   const [editing, setEditing] = useState(false);
   // The name search shows in place of the items; another folder ends it.
   const [searching, setSearching] = useState(false);
-  // A selection asked for in one folder is not for the next one the tab shows.
+  // A selection asked for in one folder is not for the next one the tab shows, apart from the item
+  // this view moved to its folder to show (`reveal`), which is asked for once the folder is shown.
   const shownKey = useRef(key);
+  const revealing = useRef<WirePath | null>(null);
   useEffect(() => {
     setSearching(false);
     if (shownKey.current === key) return;
     shownKey.current = key;
     useTabs.getState().clearSelectRequest(tab.id);
+    const item = revealing.current;
+    revealing.current = null;
+    if (item) useTabs.getState().requestSelect(tab.id, [item]);
   }, [key, tab.id]);
   const [openErrors, setOpenErrors] = useState<WireError[]>([]);
   const [revealTick, setRevealTick] = useState(0);
@@ -221,6 +227,21 @@ function LoadedFolder({ tab }: { tab: FolderTab }) {
       useTabs.getState().navigateTab(tab.id, p);
     },
     [tab.id]
+  );
+  // Shows an item of another folder (a file typed into the location bar) selected in its folder.
+  const reveal = useCallback(
+    (p: WirePath) => {
+      const dir = parent(p);
+      if (!dir) return;
+      if (pathKey(dir) === key) {
+        focusSoon.current = true;
+        useTabs.getState().requestSelect(tab.id, [p]);
+        return;
+      }
+      revealing.current = p;
+      navigate(dir);
+    },
+    [navigate, key, tab.id]
   );
 
   // The controller reads the latest view state without being re-registered. It is stored in a
@@ -719,6 +740,7 @@ function LoadedFolder({ tab }: { tab: FolderTab }) {
           <LocationBar
             path={tab.path}
             onNavigate={navigate}
+            onReveal={reveal}
             onClose={(how) => {
               setEditing(false);
               // Enter and Escape hand the keyboard to the list; focus that left on its own stays where it went.
@@ -746,7 +768,8 @@ function LoadedFolder({ tab }: { tab: FolderTab }) {
           <RepeatFlash watch={folder.sortError} />
         </div>
       )}
-      {folder.watchError && (
+      {/* A folder that cannot be read has nothing to watch: its read error says it all. */}
+      {folder.watchError && !folder.error && (
         <div role="alert" className="kern-banner">
           <span>
             Changes to this folder will not appear by themselves (press F5 to refresh):{" "}
