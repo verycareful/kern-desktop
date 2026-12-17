@@ -4,6 +4,20 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.3.20] - 2026-12-17 13:19 (IST)
+
+### Fixed
+
+- **Moving or renaming an open file onto another open file leaves no tab without a file** (#50). With nothing unsaved, the tab of the moved file closes and the tab of the other file comes forward. With unsaved changes, it stays open read-only, with a banner that asks for Save As. Text and PDF tabs both do this, in whichever window they are.
+
+### Tests
+
+- A text tab and a PDF tab, with and without unsaved changes, Save As afterwards, a folder moved with one such file in it, and a tab in another window.
+
+### Results
+
+- 2345 frontend tests across 201 files and 518 Rust tests, all passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+
 ## [0.2.3.19] - 2026-12-17 13:19 (IST)
 
 ### Fixed
@@ -850,7 +864,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.19...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.20...HEAD
+[0.2.3.20]: https://github.com/verycareful/kern-desktop/compare/0.2.3.19...0.2.3.20
 [0.2.3.19]: https://github.com/verycareful/kern-desktop/compare/0.2.3.18...0.2.3.19
 [0.2.3.18]: https://github.com/verycareful/kern-desktop/compare/0.2.3.17...0.2.3.18
 [0.2.3.17]: https://github.com/verycareful/kern-desktop/compare/0.2.3.16...0.2.3.17
