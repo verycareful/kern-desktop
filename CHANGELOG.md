@@ -4,6 +4,21 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.3.22] - 2026-12-17 13:19 (IST)
+
+### Fixed
+
+- **`kern --version` and `kern --help` answer in the terminal** (#5), without opening a window. `--version` was taken as the path of a file.
+- **An unknown option is refused** with exit status 2, and nothing is opened. A file whose name starts with `-` opens as `./-name` or after `--`.
+
+### Tests
+
+- The two options alone and with other arguments, an unknown option before and after `--`, the exit statuses, and an unknown option sent to a running Kern.
+
+### Results
+
+- 2346 frontend tests across 201 files and 526 Rust tests, all passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+
 ## [0.2.3.21] - 2026-12-17 13:19 (IST)
 
 ### Fixed
@@ -878,7 +893,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.21...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.22...HEAD
+[0.2.3.22]: https://github.com/verycareful/kern-desktop/compare/0.2.3.21...0.2.3.22
 [0.2.3.21]: https://github.com/verycareful/kern-desktop/compare/0.2.3.20...0.2.3.21
 [0.2.3.20]: https://github.com/verycareful/kern-desktop/compare/0.2.3.19...0.2.3.20
 [0.2.3.19]: https://github.com/verycareful/kern-desktop/compare/0.2.3.18...0.2.3.19
