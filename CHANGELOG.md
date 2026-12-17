@@ -4,6 +4,20 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.3.25] - 2026-12-17 13:25 (IST)
+
+### Changed
+
+- **A folder of pictures in grid view fills in with less work** (#36). Each thumbnail that arrived drew the whole grid again. Those that arrive in one frame are now drawn together.
+
+### Tests
+
+- Three thumbnails arriving together are drawn in one render, and a frame still waiting is cancelled when the view closes.
+
+### Results
+
+- 2340 frontend tests across 201 files, all passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+
 ## [0.2.3.24] - 2026-12-17 13:25 (IST)
 
 ### Fixed
@@ -923,7 +937,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.24...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.25...HEAD
+[0.2.3.25]: https://github.com/verycareful/kern-desktop/compare/0.2.3.24...0.2.3.25
 [0.2.3.24]: https://github.com/verycareful/kern-desktop/compare/0.2.3.23...0.2.3.24
 [0.2.3.23]: https://github.com/verycareful/kern-desktop/compare/0.2.3.22...0.2.3.23
 [0.2.3.22]: https://github.com/verycareful/kern-desktop/compare/0.2.3.21...0.2.3.22
