@@ -4,6 +4,20 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.3.2] - 2026-12-17 13:07 (IST)
+
+### Fixed
+
+- **The prompt on closing a document whose file was deleted fits any document** (#63). It said that closing loses the text, though a PDF's pages, pictures and annotations are lost too. It now says that this is the only copy of the document, and that closing it without saving loses it.
+
+### Tests
+
+- The prompt's words for a deleted text file, and for a PDF that is deleted, changed, or both.
+
+### Results
+
+- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+
 ## [0.2.3.1] - 2026-12-17 12:38 (IST)
 
 ### Fixed
@@ -600,7 +614,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.1...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.2...HEAD
+[0.2.3.2]: https://github.com/verycareful/kern-desktop/compare/0.2.3.1...0.2.3.2
 [0.2.3.1]: https://github.com/verycareful/kern-desktop/compare/0.2.3.0...0.2.3.1
 [0.2.3.0]: https://github.com/verycareful/kern-desktop/compare/0.2.2.0...0.2.3.0
 [0.2.2.0]: https://github.com/verycareful/kern-desktop/compare/0.2.1.2...0.2.2.0
