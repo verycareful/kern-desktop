@@ -7,9 +7,11 @@ Every test builds a world in a temporary directory (TMPDIR): a home with its own
 directories, a fixture release (a fake AppImage that extracts a fake Kern, a
 deb, uninstall.sh and SHA256SUMS), and a bin directory of stand-ins for the
 system commands the scripts call (sudo, xdg-mime, busctl, apt-get,
-update-desktop-database). The stand-ins append each call to calls.log. Nothing
-outside the world is read or written, and nothing touches the network: the
-release comes from --from.
+update-desktop-database). The stand-ins append each call to calls.log. The
+system scope is staged under the world's sysroot through DESTDIR, so an
+install on the host is never seen or touched. Nothing outside the world is
+read or written, and nothing touches the network: the release comes from
+--from.
 """
 
 import hashlib
@@ -203,6 +205,7 @@ class World:
         self._tmp = tempfile.TemporaryDirectory(prefix="installer-")
         self.root = Path(self._tmp.name)
         self.home = self.root / "home"
+        self.sysroot = self.root / "sysroot"
         self.bin = self.root / "bin"
         self.release = self.root / "release"
         for d in (self.home, self.bin, self.release):
@@ -252,6 +255,7 @@ class World:
             "XDG_STATE_HOME": str(self.home / ".local" / "state"),
             "XDG_DATA_HOME": str(self.home / ".local" / "share"),
             "W": str(self.root),
+            "DESTDIR": str(self.sysroot),
             "TMPDIR": str(self.root),
             "TERM": "xterm-256color",
             "NO_COLOR": "1",
@@ -262,11 +266,17 @@ class World:
         body: str,
         sources=("ui.sh", "common.sh", "release.sh", "layout.sh"),
         path: str | None = None,
+        env_changes: dict | None = None,
     ) -> subprocess.CompletedProcess:
         prelude = "".join(f"source {INSTALLER / s}; " for s in sources)
         env = self.env()
         if path is not None:
             env["PATH"] = path
+        for key, value in (env_changes or {}).items():
+            if value is None:
+                env.pop(key, None)
+            else:
+                env[key] = value
         return subprocess.run(
             ["/usr/bin/bash", "--noprofile", "--norc", "-c", prelude + body],
             capture_output=True,
@@ -430,6 +440,102 @@ class Layout(unittest.TestCase):
         self.assertTrue((self.w.lib / VERSION / "AppRun").is_file())
         self.assertDirsOpenToAll(self.w.lib / VERSION)
         self.assertEqual([p.name for p in self.w.lib.glob(".stage-*")], [])
+
+    def install_system(self) -> subprocess.CompletedProcess:
+        return self.w.bash(
+            f'd=$(mktemp -d -p "$W"); release_fetch "{self.w.release}" "$d" && '
+            'layout_install system appimage "$REL_VERSION" "$REL_APPIMAGE" "$REL_DEB" "$REL_UNINSTALL" && '
+            'record_write system appimage "$REL_VERSION" ""'
+        )
+
+    def test_system_paths_are_fixed_without_destdir(self) -> None:
+        show = 'scope_paths system; echo "$L_LIB|$L_BIN|$L_SHARE"'
+        fixed = "/opt/kern|/usr/local/bin/kern|/usr/local/share"
+        for destdir in (None, "", "/", "//"):
+            r = self.w.bash(show, env_changes={"DESTDIR": destdir})
+            self.assertEqual(r.stdout.strip(), fixed, destdir)
+        r = self.w.bash(show, env_changes={"DESTDIR": "/stage/root/"})
+        self.assertEqual(
+            r.stdout.strip(),
+            "/stage/root/opt/kern|/stage/root/usr/local/bin/kern|/stage/root/usr/local/share",
+        )
+        r = self.w.bash('scope_paths user; echo "$L_LIB"')
+        self.assertEqual(r.stdout.strip(), str(self.w.lib))
+
+    def test_relative_destdir_is_refused(self) -> None:
+        r = self.w.bash('scope_paths system; echo reached', env_changes={"DESTDIR": "stage"})
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("DESTDIR must be an absolute path", r.stderr)
+        self.assertNotIn("reached", r.stdout)
+
+    def test_system_install_under_destdir_writes_only_there(self) -> None:
+        r = self.install_system()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        stage = self.w.sysroot
+        lib = stage / "opt" / "kern"
+        self.assertTrue((lib / VERSION / "AppRun").is_file())
+        self.assertEqual(os.readlink(lib / "current"), VERSION)
+        self.assertTrue((lib / "uninstall.sh").is_file())
+        self.assertIn("KERN_SCOPE=system", (lib / "install.env").read_text().splitlines())
+        # The files name the paths they have once the tree is copied to /.
+        launcher = stage / "usr" / "local" / "bin" / "kern"
+        self.assertIn("exec /opt/kern/current/AppRun ", launcher.read_text())
+        share = stage / "usr" / "local" / "share"
+        entry = (share / "applications" / f"{APP_ID}.desktop").read_text()
+        self.assertIn("Exec=/usr/local/bin/kern %F", entry)
+        self.assertTrue((share / "icons/hicolor/scalable/apps/kern.svg").is_file())
+        self.assertTrue((share / f"metainfo/{APP_ID}.metainfo.xml").is_file())
+        placed = (lib / "installed-files").read_text().splitlines()
+        self.assertIn("/usr/local/bin/kern", placed)
+        self.assertIn(f"/usr/local/share/applications/{APP_ID}.desktop", placed)
+        self.assertTrue(all(p.startswith("/usr/local/") for p in placed), placed)
+        # The world's user can write the stage, so nothing runs through sudo,
+        # and apt is never asked.
+        self.assertNotIn("sudo", self.w.calls())
+        self.assertNotIn("apt-get", self.w.calls())
+        self.assertFalse(self.w.lib.exists())
+
+    def test_installed_kern_finds_a_system_install_under_destdir(self) -> None:
+        self.assertEqual(self.install_system().returncode, 0)
+        r = self.w.bash('installed_kern; echo "$FOUND|$KERN_SCOPE|$KERN_VERSION"')
+        self.assertEqual(r.stdout.strip(), f"record-system|system|{VERSION}")
+
+    def test_a_foreign_system_entry_under_destdir_is_reported(self) -> None:
+        apps = self.w.sysroot / "usr" / "share" / "applications"
+        apps.mkdir(parents=True)
+        (apps / f"{APP_ID}.desktop").write_text(DESKTOP)
+        r = self.w.bash('installed_kern; echo "$FOUND"')
+        self.assertEqual(r.stdout.strip(), f"foreign {apps / f'{APP_ID}.desktop'}")
+
+    def test_a_staged_root_is_never_given_the_hosts_deb(self) -> None:
+        # dpkg-query answers that the host has Kern's deb: a staged root
+        # neither adopts it nor installs the deb itself.
+        self.w.script(
+            self.w.bin / "dpkg-query",
+            f'printf "install ok installed|{CARGO_VERSION}"',
+        )
+        sources = ("ui.sh", "common.sh", "release.sh", "layout.sh", "install-main.sh")
+        r = self.w.bash('installed_kern; echo "$FOUND"; format_for system', sources=sources)
+        self.assertEqual(r.stdout.split(), ["none", "appimage"])
+        r = self.w.bash(
+            'installed_kern; echo "$FOUND"; format_for system',
+            sources=sources,
+            env_changes={"DESTDIR": None},
+        )
+        self.assertEqual(r.stdout.split(), ["deb", "deb"])
+
+    def test_remove_under_destdir_deletes_the_staged_files(self) -> None:
+        self.assertEqual(self.install_system().returncode, 0)
+        share = self.w.sysroot / "usr" / "local" / "share"
+        other = share / "applications" / "other.desktop"
+        other.write_text("[Desktop Entry]\n")
+        r = self.w.bash('installed_kern; layout_remove')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse((self.w.sysroot / "opt" / "kern").exists())
+        self.assertFalse((self.w.sysroot / "usr" / "local" / "bin" / "kern").exists())
+        self.assertFalse((share / "applications" / f"{APP_ID}.desktop").exists())
+        self.assertFalse((share / "icons/hicolor/scalable/apps/kern.svg").exists())
+        self.assertTrue(other.exists())
 
     def test_record_read_parses_without_sourcing(self) -> None:
         self.assertEqual(self.install().returncode, 0)
@@ -657,9 +763,18 @@ class Flows(unittest.TestCase):
         self.config = self.w.home / ".config" / "kern"
         self.state = self.w.home / ".local" / "state" / "kern"
 
+    def script_env(self, script: Path) -> dict:
+        """The world's environment. The uninstaller gets no DESTDIR, with which it
+        looks only at the stage: these tests remove the user's own install, which
+        is found before any system path is looked at."""
+        env = self.w.env()
+        if script == UNINSTALL:
+            del env["DESTDIR"]
+        return env
+
     def run_script(self, script: Path, *args: str) -> Session:
         quoted = " ".join(f"'{a}'" for a in args)
-        return Session(f"bash {script} {quoted}", env=self.w.env())
+        return Session(f"bash {script} {quoted}", env=self.script_env(script))
 
     def install(self, *args: str) -> Session:
         return self.run_script(INSTALL, "--from", str(self.w.release), *args)
@@ -672,7 +787,22 @@ class Flows(unittest.TestCase):
         a = ["--from", str(self.w.release)] if script == INSTALL else []
         return subprocess.run(
             ["setsid", "bash", str(script), *a, "--defaults", *args],
-            capture_output=True, text=True, env=self.w.env(),
+            capture_output=True, text=True, env=self.script_env(script),
+            stdin=subprocess.DEVNULL, timeout=60,
+        )
+
+    def stage(self) -> Path:
+        """Stages an install for everyone under DESTDIR, beside the user's own."""
+        s = self.reinstall((), (), everyone=True)
+        self.answer(s, b"everything it opens", DOWN)
+        self.answer(s, b"Launch Kern now?", DOWN)
+        self.assertEqual(s.finish(), 0)
+        return self.w.sysroot / "opt" / "kern"
+
+    def staged_uninstall(self, destdir: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            ["setsid", "bash", str(UNINSTALL), "--defaults"],
+            capture_output=True, text=True, env={**self.w.env(), "DESTDIR": destdir},
             stdin=subprocess.DEVNULL, timeout=60,
         )
 
@@ -754,7 +884,8 @@ class Flows(unittest.TestCase):
         self.assertFalse((self.w.lib / OLD_VERSION).exists())
         self.assertIn(f"KERN_VERSION={VERSION}", (self.w.lib / "install.env").read_text())
 
-    def reinstall(self, settings_keys: tuple, pins_keys: tuple, binds_keys: tuple | None = None) -> Session:
+    def reinstall(self, settings_keys: tuple, pins_keys: tuple, binds_keys: tuple | None = None,
+                  everyone: bool = False) -> Session:
         # Kern is at the latest release, so Fresh reinstall is the first entry. The binds question
         # is asked only when a binds.json is there, so a test that has one passes its answer.
         s = self.install()
@@ -765,7 +896,7 @@ class Flows(unittest.TestCase):
         self.answer(s, b"Pins and recents", *pins_keys)
         if binds_keys is not None:
             self.answer(s, b"Key and mouse binds", *binds_keys)
-        self.answer(s, b"Install Kern for")
+        self.answer(s, b"Install Kern for", *((DOWN,) if everyone else ()))
         return s
 
     def binds_file(self) -> tuple[Path, bytes]:
@@ -1204,6 +1335,38 @@ class Flows(unittest.TestCase):
         self.answer(s, b"everything it opens", UP)
         self.updated(s)
         self.assertIn("kern --make-default", self.w.calls())
+
+    def test_staging_for_everyone_leaves_the_users_own_install(self) -> None:
+        self.assertEqual(self.unattended().returncode, 0)
+        record = (self.w.lib / "install.env").read_bytes()
+        stage = self.stage()
+        self.assertTrue((stage / "install.env").is_file())
+        self.assertEqual((self.w.lib / "install.env").read_bytes(), record)
+        self.assertTrue((self.w.lib / "current" / "AppRun").is_file())
+        self.assertTrue((self.w.home / ".local" / "bin" / "kern").is_file())
+
+    def test_uninstall_under_destdir_removes_the_stage_and_nothing_of_the_users(self) -> None:
+        self.assertEqual(self.unattended().returncode, 0)
+        files = self.user_data()
+        stage = self.stage()
+        r = self.staged_uninstall(str(self.w.sysroot))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(stage.exists())
+        self.assertTrue((self.w.lib / "install.env").is_file())
+        for path, body in files.items():
+            self.assertEqual(path.read_bytes(), body)
+        self.assertNotIn("--restore-defaults", self.w.calls())
+
+    def test_uninstall_under_an_empty_or_relative_destdir_leaves_the_users_own_install(self) -> None:
+        self.assertEqual(self.unattended().returncode, 0)
+        r = self.staged_uninstall(str(self.w.sysroot))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("No Kern is staged under", r.stdout + r.stderr)
+        r = self.staged_uninstall("stage")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("DESTDIR must be an absolute path", r.stderr)
+        self.assertTrue((self.w.lib / "install.env").is_file())
+        self.assertNotIn("--restore-defaults", self.w.calls())
 
     def test_uninstall_keep_leaves_kern_dirs(self) -> None:
         self.assertEqual(self.unattended().returncode, 0)

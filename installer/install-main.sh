@@ -18,7 +18,12 @@ reinstalls it when it is already installed.
   --from DIR   Install from release files already downloaded to DIR
                (SHA256SUMS, the deb, the AppImage and uninstall.sh). Nothing
                is downloaded.
-  --help       Show this text."
+  --help       Show this text.
+
+Environment:
+  DESTDIR      Stage an install for everyone under this directory, as a
+               package build does: the files go below DESTDIR and name the
+               paths they have once the tree is copied to /. apt is not used."
 
 OPT_DEFAULTS=0
 OPT_FROM=""
@@ -88,9 +93,11 @@ welcome() {
 }
 
 # The format for a scope: the deb where apt manages packages, else the
-# extracted AppImage.
+# extracted AppImage. A staged install is never the deb, since apt installs
+# into the host and not under DESTDIR.
 format_for() {
-    if [[ $1 == system ]] && command -v apt-get >/dev/null 2>&1 && command -v dpkg-query >/dev/null 2>&1; then
+    scope_paths "$1"
+    if [[ $1 == system && -z $L_ROOT ]] && command -v apt-get >/dev/null 2>&1 && command -v dpkg-query >/dev/null 2>&1; then
         printf deb
     else
         printf appimage
@@ -266,6 +273,12 @@ ask_install_questions() {
 # launch. PREV_FM is the file manager to give back on uninstall.
 do_install() {
     local prev_fm=$1 format kern f
+    destdir_root
+    if [[ -n $L_ROOT && $OLD_SCOPE != "$Q_SCOPE" ]]; then
+        # A staged tree is for another machine than the user's own install, so
+        # neither replaces the other: the one found stays as it is.
+        OLD_SCOPE="" OLD_FORMAT="" OLD_VERSION="" prev_fm=""
+    fi
     format=$(format_for "$Q_SCOPE")
     fetch_release
     ui_say "Installing Kern $REL_VERSION..."
