@@ -251,6 +251,45 @@ test("the_tools_are_not_offered_while_the_document_cannot_be_changed", async () 
   expect(screen.queryByTestId("pdf-ink-surface")).toBeNull();
 });
 
+test("the_drawing_surfaces_are_mounted_on_the_pages_near_the_view_only", async () => {
+  const { view, doc } = await layer();
+  const at = (visible: boolean) => (
+    <AnnotationLayer
+      tabId={TAB}
+      doc={doc}
+      page={0}
+      size={size}
+      cssWidth={SIZE}
+      visible={visible}
+      current
+    />
+  );
+  const keydown = vi.spyOn(window, "addEventListener");
+  view.rerender(at(false));
+  tool("ink");
+  expect(screen.queryByTestId("pdf-ink-surface")).toBeNull();
+  expect(keydown.mock.calls.filter(([type]) => type === "keydown")).toHaveLength(0);
+  tool("note");
+  expect(screen.queryByTestId("pdf-note-surface")).toBeNull();
+  view.rerender(at(true));
+  expect(screen.getByTestId("pdf-note-surface")).toBeInTheDocument();
+  tool("ink");
+  expect(screen.getByTestId("pdf-ink-surface")).toBeInTheDocument();
+  // A page being redrawn after an edit keeps its surface, and the lines on it stay on show.
+  view.rerender(
+    <AnnotationLayer
+      tabId={TAB}
+      doc={doc}
+      page={0}
+      size={size}
+      cssWidth={SIZE}
+      visible
+      current={false}
+    />
+  );
+  expect(screen.getByTestId("pdf-ink-surface")).toBeInTheDocument();
+});
+
 test("the_boxes_of_the_annotations_are_not_offered_while_a_tool_is_in_hand", async () => {
   await layer();
   expect(screen.getAllByTestId("pdf-annotation")).toHaveLength(1);

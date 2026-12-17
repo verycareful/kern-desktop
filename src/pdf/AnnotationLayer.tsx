@@ -180,7 +180,9 @@ export const AnnotationLayer = memo(function AnnotationLayer(props: {
           )}
         </>
       )}
-      {tool === "ink" && canEdit && (
+      {/* The drawing surfaces are mounted on the pages near the view only. A page whose picture
+          is being redrawn after an edit keeps its surface, so lines just drawn stay on show. */}
+      {tool === "ink" && canEdit && visible && (
         <InkTool
           colour={colourFor(tabId, "ink")}
           widthPt={inkWidth}
@@ -197,7 +199,7 @@ export const AnnotationLayer = memo(function AnnotationLayer(props: {
           }}
         />
       )}
-      {tool === "note" && canEdit && (
+      {tool === "note" && canEdit && visible && (
         <div
           ref={noteSurface}
           className="kern-pdf-note-surface"
