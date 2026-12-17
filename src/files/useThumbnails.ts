@@ -64,7 +64,8 @@ const stampOf = (e: WireEntry) => `${e.modified_ms ?? ""}|${e.len}`;
 /**
  * The thumbnail state per path key of the images in `visible`. `key` names the
  * view to the backend; a new key or size starts afresh and cancels the old.
- * The returned map is updated in place, and the hook re-renders its caller.
+ * The returned map is updated in place, and the hook re-renders its caller once a frame while
+ * thumbnails arrive.
  */
 export function useThumbnails(
   key: string,
@@ -79,6 +80,15 @@ export function useThumbnails(
     let unlisten: (() => void) | undefined;
     const mine = (book.current = newBook());
     bump();
+    // The thumbnails that arrive in one frame are drawn in one render: each one changes a single
+    // card, and a render per thumbnail would draw the whole grid again for each.
+    let frame: number | null = null;
+    const bumpThisFrame = () => {
+      frame ??= requestAnimationFrame(() => {
+        frame = null;
+        if (alive) bump();
+      });
+    };
     on(EVENT_THUMB, (ev) => {
       if (!alive || ev.key !== key) return;
       const k = pathKey(ev.path);
@@ -92,7 +102,7 @@ export function useThumbnails(
           mine.states.set(k, { state: "error", error: toWireError(e) });
         }
       } else mine.states.set(k, { state: "none" });
-      bump();
+      bumpThisFrame();
     }).then(
       (u) => (alive ? (unlisten = u) : u()),
       (e: unknown) => {
@@ -107,6 +117,7 @@ export function useThumbnails(
     );
     return () => {
       alive = false;
+      if (frame !== null) cancelAnimationFrame(frame);
       unlisten?.();
       thumbCancel(key).catch((e: unknown) => console.error("thumb_cancel failed", e));
     };
