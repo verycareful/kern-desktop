@@ -4,6 +4,20 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.3.5] - 2026-12-17 13:08 (IST)
+
+### Changed
+
+- **Scrolling a long PDF does less work** (#29). Passing from one page to the next rendered every page of the document again. Now it renders none, and a page coming near the view or leaving it renders only the pages whose state changed.
+
+### Tests
+
+- Scrolling two pages on renders no page again, and a page coming near the view renders only itself and the one that left.
+
+### Results
+
+- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+
 ## [0.2.3.4] - 2026-12-17 13:08 (IST)
 
 ### Tests
@@ -638,7 +652,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.4...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.5...HEAD
+[0.2.3.5]: https://github.com/verycareful/kern-desktop/compare/0.2.3.4...0.2.3.5
 [0.2.3.4]: https://github.com/verycareful/kern-desktop/compare/0.2.3.3...0.2.3.4
 [0.2.3.3]: https://github.com/verycareful/kern-desktop/compare/0.2.3.2...0.2.3.3
 [0.2.3.2]: https://github.com/verycareful/kern-desktop/compare/0.2.3.1...0.2.3.2
