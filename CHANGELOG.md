@@ -4,6 +4,24 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.4.0] - 2026-12-17 13:25 (IST)
+
+### Added
+
+- **After closing a tab**, in Settings under Files: what comes forward when the tab in front closes. Go to the tab used last is the default, and Go to the tab beside it keeps the old order. The installer asks about it too (#42).
+
+### Changed
+
+- **Closing the tab in front goes to the tab used last** (#42). It went to the tab beside it. The order of use is kept for each window, and not across restarts.
+
+### Tests
+
+- Both choices, several tabs closed one after another, a tab closed behind the one in front, the setting in Settings and its search, the stored value, and the installer's question.
+
+### Results
+
+- 2347 frontend tests across 201 files, 519 Rust tests and 73 of the installer, all passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+
 ## [0.2.3.28] - 2026-12-17 13:25 (IST)
 
 ### Fixed
@@ -979,7 +997,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.28...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.4.0...HEAD
+[0.2.4.0]: https://github.com/verycareful/kern-desktop/compare/0.2.3.28...0.2.4.0
 [0.2.3.28]: https://github.com/verycareful/kern-desktop/compare/0.2.3.27...0.2.3.28
 [0.2.3.27]: https://github.com/verycareful/kern-desktop/compare/0.2.3.26...0.2.3.27
 [0.2.3.26]: https://github.com/verycareful/kern-desktop/compare/0.2.3.25...0.2.3.26
