@@ -4,6 +4,20 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.3.27] - 2026-12-17 13:25 (IST)
+
+### Fixed
+
+- **Rows of the search results and the Library no longer show above the header** (#57). At 90 and 125% interface size, a line of the rows scrolling under the header was visible just above it.
+
+### Tests
+
+- In the real app, the line above the header in Search and the Library at 90, 100, 110 and 125%, at eleven scroll positions.
+
+### Results
+
+- 2339 frontend tests across 201 files and 8 in the real app, all passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+
 ## [0.2.3.26] - 2026-12-17 13:25 (IST)
 
 ### Fixed
@@ -951,7 +965,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.26...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.27...HEAD
+[0.2.3.27]: https://github.com/verycareful/kern-desktop/compare/0.2.3.26...0.2.3.27
 [0.2.3.26]: https://github.com/verycareful/kern-desktop/compare/0.2.3.25...0.2.3.26
 [0.2.3.25]: https://github.com/verycareful/kern-desktop/compare/0.2.3.24...0.2.3.25
 [0.2.3.24]: https://github.com/verycareful/kern-desktop/compare/0.2.3.23...0.2.3.24
