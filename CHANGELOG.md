@@ -4,6 +4,20 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.3.11] - 2026-12-17 13:08 (IST)
+
+### Fixed
+
+- **Pin and Ctrl+D pin the folder you are in when nothing is selected** (#41). They were greyed out, while Pin as editor worked there.
+
+### Tests
+
+- What Pin acts on with and without a selection, from the shortcut and from the menu on empty space.
+
+### Results
+
+- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+
 ## [0.2.3.10] - 2026-12-17 13:08 (IST)
 
 ### Changed
@@ -722,7 +736,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.10...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.11...HEAD
+[0.2.3.11]: https://github.com/verycareful/kern-desktop/compare/0.2.3.10...0.2.3.11
 [0.2.3.10]: https://github.com/verycareful/kern-desktop/compare/0.2.3.9...0.2.3.10
 [0.2.3.9]: https://github.com/verycareful/kern-desktop/compare/0.2.3.8...0.2.3.9
 [0.2.3.8]: https://github.com/verycareful/kern-desktop/compare/0.2.3.7...0.2.3.8
