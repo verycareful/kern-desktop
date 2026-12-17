@@ -4,6 +4,20 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.3.17] - 2026-12-17 13:19 (IST)
+
+### Changed
+
+- **Dragging a selection band over a folder does less work** (#37). Every movement of the pointer replaced the selection and drew the folder again. The band now follows the pointer once a frame, and the selection changes only when the band covers other items.
+
+### Tests
+
+- Several movements in one frame, movements over the same items, letting go before the next frame, a band over nothing, and a folder listed again under the band.
+
+### Results
+
+- 2344 frontend tests, all passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+
 ## [0.2.3.16] - 2026-12-17 13:08 (IST)
 
 ### Fixed
@@ -808,7 +822,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.16...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.17...HEAD
+[0.2.3.17]: https://github.com/verycareful/kern-desktop/compare/0.2.3.16...0.2.3.17
 [0.2.3.16]: https://github.com/verycareful/kern-desktop/compare/0.2.3.15...0.2.3.16
 [0.2.3.15]: https://github.com/verycareful/kern-desktop/compare/0.2.3.14...0.2.3.15
 [0.2.3.14]: https://github.com/verycareful/kern-desktop/compare/0.2.3.13...0.2.3.14
