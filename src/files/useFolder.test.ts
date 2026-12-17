@@ -328,6 +328,31 @@ test("a_slow_old_listing_never_overwrites_a_newer_one", async () => {
   expect(names(result.current.entries)).toEqual(["new"]);
 });
 
+test("a_listing_lands_while_changes_keep_coming_and_one_more_follows", async () => {
+  ipc.listDir.mockResolvedValue([entry("a")]);
+  const { result } = renderHook(() => useFolder("tab-1", p("/d"), OPTS));
+  await waitFor(() => expect(result.current.phase).toBe("ready"));
+  const landing: (() => void)[] = [];
+  let listed = 1;
+  ipc.listDir.mockImplementation(() => {
+    const n = (listed += 1);
+    return new Promise<WireEntry[]>((r) => landing.push(() => r([entry(`v${n}`)])));
+  });
+  const change = () => act(() => void handlers["kernkraft://dir-changed"]!({ key: "tab-1" }));
+  change();
+  // Changes keep coming before the listing lands: it is not replaced, and none of them lists.
+  change();
+  change();
+  expect(ipc.listDir).toHaveBeenCalledTimes(2);
+  await act(async () => landing.shift()!());
+  expect(names(result.current.entries)).toEqual(["v2"]);
+  // The changes that came meanwhile are listed once.
+  await waitFor(() => expect(ipc.listDir).toHaveBeenCalledTimes(3));
+  await act(async () => landing.shift()!());
+  expect(names(result.current.entries)).toEqual(["v3"]);
+  expect(ipc.listDir).toHaveBeenCalledTimes(3);
+});
+
 test("sorting_runs_once_per_listing_even_under_strict_mode", async () => {
   // StrictMode runs a state updater twice, so a sort inside one would run twice.
   sortSpy.mockClear();

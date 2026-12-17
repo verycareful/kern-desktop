@@ -21,6 +21,7 @@ import {
 import { logError } from "../ops/error-log";
 import { errorText } from "../ops/error-text";
 import { baseName } from "../ops/labels";
+import { changeListing } from "./change-listing";
 import { isFolder } from "./file-type";
 import { DEFAULT_SORT, type SortSpec } from "./folder-ui";
 import { createSorter, type Sorter } from "./sort-async";
@@ -445,6 +446,19 @@ export function useTree(opts: TreeOptions): TreeApi {
 
     // ---- changes ----
     const unlisten: UnlistenFn[] = [];
+    // One change listing at a time for each folder.
+    const changeListings = new Map<string, () => void>();
+    const changedFolder = (key: string) => {
+      let listChange = changeListings.get(key);
+      if (!listChange) {
+        listChange = changeListing(
+          () => listFolder(key),
+          () => alive && current.folders.has(key)
+        );
+        changeListings.set(key, listChange);
+      }
+      listChange();
+    };
     const folderOf = (eventKey: string) =>
       eventKey.startsWith(prefix) ? eventKey.slice(prefix.length) : null;
     (async () => {
@@ -453,7 +467,7 @@ export function useTree(opts: TreeOptions): TreeApi {
         const [changed, gone] = await Promise.all([
           on(EVENT_DIR_CHANGED, (ev) => {
             const key = folderOf(ev.key);
-            if (key !== null && current.folders.has(key)) void listFolder(key);
+            if (key !== null && current.folders.has(key)) changedFolder(key);
           }),
           on(EVENT_DIR_GONE, (ev) => {
             const key = folderOf(ev.key);

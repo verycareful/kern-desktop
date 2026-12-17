@@ -16,6 +16,7 @@ import {
   type WireError,
   type WirePath,
 } from "../ipc";
+import { changeListing } from "./change-listing";
 import { empty, type Sel } from "./selection";
 import { dropPageTextSelection } from "../keys/text-selection";
 import { sortEntries, type SortBy, type SortDir } from "./sort";
@@ -329,6 +330,7 @@ export function useFolder(tabId: string, path: WirePath, opts: FolderOptions): F
         return false;
       }
     };
+    const listChange = changeListing(load, () => alive);
     reload.current = () => {
       const settled = new Promise<boolean>((settle) => waiting.push({ min: seq + 1, settle }));
       if (watchFailed) void startWatch();
@@ -343,7 +345,7 @@ export function useFolder(tabId: string, path: WirePath, opts: FolderOptions): F
       try {
         const [changed, gone] = await Promise.all([
           on(EVENT_DIR_CHANGED, (ev) => {
-            if (ev.key === tabId) void load();
+            if (ev.key === tabId) listChange();
           }),
           on(EVENT_DIR_GONE, async (ev) => {
             if (ev.key !== tabId) return;
