@@ -4,6 +4,21 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.3.13] - 2026-12-17 13:08 (IST)
+
+### Fixed
+
+- **A key given to a Pinned, Recent or volume action works on the focused row** (#65). Such a key did nothing, since the action only knew the row whose menu was open. The same goes for the actions on Search and Library results, which act on the result at the cursor.
+- **Mouse binds are shown in words**, such as `Ctrl+Back button` in place of `Ctrl+MouseBack`, in the Keys list, menus and tooltips. The filter in Keys finds them by either form.
+
+### Tests
+
+- A bound key on a focused Pinned row, volume and search result, and nothing happening once the focus has left; the words for each mouse button, and the Keys filter.
+
+### Results
+
+- CI passed on the change's own branch. The full suite is run once for 0.2.3.2 to 0.2.4.1; its results are under 0.2.4.1.
+
 ## [0.2.3.12] - 2026-12-17 13:08 (IST)
 
 ### Fixed
@@ -751,7 +766,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.12...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.3.13...HEAD
+[0.2.3.13]: https://github.com/verycareful/kern-desktop/compare/0.2.3.12...0.2.3.13
 [0.2.3.12]: https://github.com/verycareful/kern-desktop/compare/0.2.3.11...0.2.3.12
 [0.2.3.11]: https://github.com/verycareful/kern-desktop/compare/0.2.3.10...0.2.3.11
 [0.2.3.10]: https://github.com/verycareful/kern-desktop/compare/0.2.3.9...0.2.3.10
