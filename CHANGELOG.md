@@ -4,6 +4,48 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.2.5.0] - 2026-12-18 18:11 (IST)
+
+### Added
+
+- **Ctrl+V pastes a picture on the clipboard** (#39). A screenshot, or an image copied in a browser, with no files beside it, is pasted into the folder as a new file named `Pasted image <date> <time>.png` (local time, no colon, a number added when the name is taken) and selected. `image/png` is read when offered, otherwise the first other picture format, and the bytes are written as given, never re-encoded and never sent to the webview. Ctrl+Z moves the new file to the Trash. With neither files nor a picture, the message is unchanged.
+- **A banner says so when a program Kern started closes at once** (#52). For Open with, a file's default application and a terminal opened in a folder, the window that started it shows, for example, "Text Editor closed at once (exit status 1): gedit: cannot open display", or the signal that ended it. Details holds what the program wrote to standard error (the first 8 KiB). At most four banners show at once, and the same line goes to the error log under `launch`. A document window does not show it yet.
+
+### Changed
+
+- **kernkraft moves from 0.2.7.0 to 0.2.13.0.**
+- **The deleted-file banners and prompts say "moved or deleted"**, since Kern cannot tell which when a file leaves its folder.
+
+### Fixed
+
+- **A PDF whose cross-reference was rebuilt, or an earlier revision of a file, opens** (#43). It showed "could not be opened" and offered only a compacted copy. It now shows its pages with a read-only banner that says why, and a Save a compacted copy button writes the copy from the open document. Edits, Save and Save As are refused with the reason.
+- **Undo and Redo of a rename or move take the open tabs with the file** (#48), as the rename or move did. The tab stayed on the new name, and then said its file was deleted.
+- **A tab follows a file another program renamed in its folder** (#49), as it does for a rename made in Kern, with its unsaved text. It said the file was deleted, and saving created the old name again. An editor that saves by renaming the file aside is not taken for a rename, and a file moved out of its folder is still shown as gone.
+- **A GTK program opened from an installed Kern keeps your GTK theme** (#53). The bundle replaced `GTK_THEME` with Adwaita before Kern started, so every program it opened inherited Adwaita. The installed `kern` launcher now records the value from before the bundle runs, and kernkraft gives it back.
+- **A PDF link opens with the environment Kern was started with left out** (#55). The browser inherited the AppImage variables and the vblank timer. The link is now opened through kernkraft, like every other program Kern starts, with the Terminal setting, and a scheme with no application says so in the link prompt.
+
+### Removed
+
+- **The compacted copy offer on a PDF that failed to open**, and Kern's call for a compacted copy of a file by its path, which nothing uses any more.
+
+### Security
+
+- **No window holds a permission of the opener plugin any more**, and every window is refused its `open_path`, `reveal_item_in_dir` and `open_url`. The document and editor windows are also refused the compacted copy by path.
+
+### Tests
+
+- The picture to paste (png first, then another picture, the extension for each type, none for a type with no plain extension, the name without a colon), the paste into the folder with its undo and selection, and the windows that may paste one.
+- A PDF opened read-only for each of the two reasons: its banner and button, its refused edits, Save and Save As, and the copy written from the open document.
+- Undo and Redo handing the moves they made, and an undo that stopped partway, to the open tabs.
+- A link opened through kernkraft with the Terminal setting, a scheme with no application, and every window refused the opener plugin.
+- A renamed text file and PDF followed, a chain of renames, a save by rename, a rename onto another file, a burst of renames, a move out of the folder, and the new wording.
+- The installed launcher recording the GTK theme, an empty one, and none, with a stale record left in the environment.
+- The failed-launch banner: its wording for an exit status and a signal, the first line and Details, the four-banner limit, a window that started nothing, and each way of starting a program.
+
+### Results
+
+- 3256 tests across 266 suites, all passed (266s, CachyOS x86-64, rustc 1.99.1, Python 3.14.10, Chromium through Playwright, and the real-app driver suite).
+
 ## [0.2.4.1] - 2026-12-17 13:33 (IST)
 
 ### Fixed
@@ -1012,7 +1054,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.4.1...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.5.0...HEAD
+[0.2.5.0]: https://github.com/verycareful/kern-desktop/compare/0.2.4.1...0.2.5.0
 [0.2.4.1]: https://github.com/verycareful/kern-desktop/compare/0.2.4.0...0.2.4.1
 [0.2.4.0]: https://github.com/verycareful/kern-desktop/compare/0.2.3.28...0.2.4.0
 [0.2.3.28]: https://github.com/verycareful/kern-desktop/compare/0.2.3.27...0.2.3.28
