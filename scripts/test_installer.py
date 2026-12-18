@@ -78,6 +78,7 @@ if [[ "$1" == --restore-defaults ]]; then
 fi
 echo "launch $*" >> "$w/calls.log"
 echo "${OWD-unset}" > "$w/owd.log"
+echo "${KERNKRAFT_OUTER_GTK_THEME-none}|${KERNKRAFT_OUTER_GTK_THEME_UNSET-none}" > "$w/theme.log"
 """
 
 # The fake AppImage: --appimage-extract makes squashfs-root in the working
@@ -567,6 +568,30 @@ class Layout(unittest.TestCase):
         r = subprocess.run([str(launcher), "CLAUDE.md"], cwd=here, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual((self.w.root / "owd.log").read_text().strip(), str(here))
+
+    def run_launcher(self, env: dict[str, str]) -> str:
+        """Starts the installed launcher with `env` and answers the GTK_THEME record Kern got."""
+        launcher = self.w.home / ".local" / "bin" / "kern"
+        r = subprocess.run([str(launcher)], env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return (self.w.root / "theme.log").read_text().strip()
+
+    def test_launcher_records_the_gtk_theme_set_before_the_bundle_replaces_it(self) -> None:
+        self.assertEqual(self.install().returncode, 0)
+        base = {k: v for k, v in os.environ.items() if not k.startswith(("GTK_THEME", "KERNKRAFT_"))}
+        self.assertEqual(self.run_launcher({**base, "GTK_THEME": "Breeze:dark"}), "Breeze:dark|none")
+        # A record left from an earlier start is replaced, not kept beside the new one.
+        stale = {**base, "GTK_THEME": "Arc", "KERNKRAFT_OUTER_GTK_THEME_UNSET": "1"}
+        self.assertEqual(self.run_launcher(stale), "Arc|none")
+        # Set but empty is still set: the program Kern starts gets it empty, as the desktop had it.
+        self.assertEqual(self.run_launcher({**base, "GTK_THEME": ""}), "|none")
+
+    def test_launcher_records_that_no_gtk_theme_was_set(self) -> None:
+        self.assertEqual(self.install().returncode, 0)
+        base = {k: v for k, v in os.environ.items() if not k.startswith(("GTK_THEME", "KERNKRAFT_"))}
+        self.assertEqual(self.run_launcher(base), "none|1")
+        stale = {**base, "KERNKRAFT_OUTER_GTK_THEME": "Adwaita:dark"}
+        self.assertEqual(self.run_launcher(stale), "none|1")
 
     def test_reinstall_replaces_a_symlinked_launcher(self) -> None:
         self.assertEqual(self.install().returncode, 0)

@@ -617,8 +617,22 @@ layout_install() {
         # inside the bundle, so the script exports the directory it was run
         # from as OWD, as the AppImage runtime does, and Kern resolves a
         # relative path argument from there.
-        # shellcheck disable=SC2016 # $PWD is for the launcher to expand when it runs
-        printf '#!/usr/bin/env bash\nexport OWD="$PWD"\nexec %q "$@"\n' "$(final_path "$L_LIB/current/AppRun")" >"$work/kern.launcher"
+        # AppRun's GTK hook replaces GTK_THEME with Adwaita before Kern
+        # starts, so the script also records the user's own value, or that
+        # there was none, for kernkraft to give back to the programs Kern
+        # starts. Exactly one record is set, whatever an earlier start left.
+        # shellcheck disable=SC2016 # the variables are for the launcher to expand when it runs
+        {
+            printf '%s\n' '#!/usr/bin/env bash' 'export OWD="$PWD"'
+            printf '%s\n' 'if [[ -n "${GTK_THEME+set}" ]]; then'
+            printf '%s\n' '    export KERNKRAFT_OUTER_GTK_THEME="$GTK_THEME"'
+            printf '%s\n' '    unset KERNKRAFT_OUTER_GTK_THEME_UNSET'
+            printf '%s\n' 'else'
+            printf '%s\n' '    export KERNKRAFT_OUTER_GTK_THEME_UNSET=1'
+            printf '%s\n' '    unset KERNKRAFT_OUTER_GTK_THEME'
+            printf '%s\n' 'fi'
+            printf 'exec %q "$@"\n' "$(final_path "$L_LIB/current/AppRun")"
+        } >"$work/kern.launcher"
         as_scope rm -f "$L_BIN"
         as_scope install -D -m 0755 "$work/kern.launcher" "$L_BIN"
         placed+=("$(final_path "$L_BIN")")
