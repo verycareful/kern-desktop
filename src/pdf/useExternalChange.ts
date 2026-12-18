@@ -18,11 +18,13 @@ import {
   toWireError,
   unwatchDir,
   watchDir,
+  type DirEvent,
   type UnlistenFn,
   type WireError,
   type WirePath,
   type WireStamp,
 } from "../ipc";
+import { followRename } from "../editor/follow-rename";
 import { watchKeyOf } from "../editor/useTextDoc";
 import { errorText } from "../ops/error-text";
 import { baseName } from "../ops/labels";
@@ -106,6 +108,20 @@ export function useExternalChange(args: ExternalChangeArgs): ExternalChangeState
     [check]
   );
 
+  // A change in the folder: the file is followed when another program renamed it there, and
+  // checked at its path otherwise. A save in progress is left alone: its own check comes after it.
+  const dirChanged = useCallback(
+    async (ev: DirEvent) => {
+      const { path: at, stamp } = latest.current;
+      const expected = stamp.current;
+      if (expected !== undefined && !held.current && (await followRename(at, expected, ev))) {
+        return;
+      }
+      await check();
+    },
+    [check]
+  );
+
   // The watch on the folder, for as long as the document is open at this path.
   const chain = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
@@ -155,7 +171,7 @@ export function useExternalChange(args: ExternalChangeArgs): ExternalChangeState
       try {
         const [changed, gone] = await Promise.all([
           on(EVENT_DIR_CHANGED, (ev) => {
-            if (ev.key === watchKey) void check();
+            if (ev.key === watchKey) void dirChanged(ev);
           }),
           on(EVENT_DIR_GONE, (ev) => {
             if (ev.key !== watchKey) return;
@@ -186,7 +202,7 @@ export function useExternalChange(args: ExternalChangeArgs): ExternalChangeState
       unlisten.forEach((u) => u());
       stop();
     };
-  }, [ready, tabId, key, check]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, tabId, key, check, dirChanged]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = useCallback((next: ExternalChange) => {
     checking.current += 1;

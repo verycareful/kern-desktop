@@ -28,6 +28,7 @@ import {
   type Location,
   type TextExpect,
   type UnlistenFn,
+  type DirEvent,
   type WireEntry,
   type WireError,
   type WirePath,
@@ -41,6 +42,7 @@ import { repeatsAfter } from "../ops/raised-text";
 import { useOps } from "../ops/useOps";
 import { useTabs } from "../store/tabs";
 import { registerDoc } from "./doc-controller";
+import { followRename } from "./follow-rename";
 import { sameEntry } from "./same-entry";
 import { useDocStatus } from "./doc-status";
 import type { HandedDoc } from "./handed-doc";
@@ -426,6 +428,17 @@ export function useTextDoc(tabId: string, path: WirePath, opts: TextDocOptions =
     checkRef.current = check;
   });
 
+  // A change in the folder: the file is followed when another program renamed it there, and
+  // checked at its path otherwise. A followed file is checked at its new path once it has moved.
+  const dirChangedRef = useRef<(ev: DirEvent) => Promise<void>>(() => Promise.resolve());
+  useLayoutEffect(() => {
+    dirChangedRef.current = async (ev) => {
+      const f = file.current;
+      if (f && (await followRename(f.path, f.stamp, ev))) return;
+      await check();
+    };
+  });
+
   // True once the tab's component has unmounted: the tab is gone, as against an effect that runs
   // again for a new path (Save As) or place. Declared before the effects whose cleanups read it,
   // so on an unmount it is set first.
@@ -563,7 +576,7 @@ export function useTextDoc(tabId: string, path: WirePath, opts: TextDocOptions =
       try {
         const [changed, gone] = await Promise.all([
           on(EVENT_DIR_CHANGED, (ev) => {
-            if (ev.key === watchKey) void checkRef.current();
+            if (ev.key === watchKey) void dirChangedRef.current(ev);
           }),
           on(EVENT_DIR_GONE, (ev) => {
             if (ev.key !== watchKey) return;

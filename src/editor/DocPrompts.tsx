@@ -73,7 +73,7 @@ export function ExternalModificationPrompt(props: {
   );
 }
 
-/** The file was deleted on disk: saving would create it again. */
+/** The file was moved or deleted on disk: saving would create it again at its path. */
 export function RecreatePrompt(props: {
   path: WirePath;
   onRecreate(): void;
@@ -84,14 +84,14 @@ export function RecreatePrompt(props: {
   return (
     <Modal
       role="alertdialog"
-      label="The file was deleted"
+      label="The file was moved or deleted"
       initialFocus={cancel}
       onEscape={props.onCancel}
       testId="recreate-prompt"
     >
-      <h2 className="kern-modal-title">{baseName(props.path)} was deleted</h2>
+      <h2 className="kern-modal-title">{baseName(props.path)} was moved or deleted</h2>
       <p className="kern-modal-text">
-        This file is no longer on the disk. Saving creates it again at {displayPath(props.path)}.
+        Nothing is at its path any more. Saving creates it again at {displayPath(props.path)}.
       </p>
       <div className="kern-modal-actions">
         <button type="button" className="kern-button" onClick={props.onRecreate}>

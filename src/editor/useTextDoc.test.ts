@@ -17,6 +17,8 @@ const ipc = vi.hoisted(() => ({
   textOpen: vi.fn(),
   textSave: vi.fn(),
   textCheck: vi.fn(),
+  sameFile: vi.fn(),
+  docMoved: vi.fn(),
   entryOf: vi.fn(),
   linkTarget: vi.fn(),
   watchDir: vi.fn(),
@@ -71,6 +73,12 @@ beforeEach(() => {
   ipc.textOpen.mockResolvedValue(opened());
   ipc.textSave.mockResolvedValue(S1);
   ipc.textCheck.mockResolvedValue("same");
+  ipc.sameFile.mockResolvedValue(false);
+  // The backend retargets the documents it holds and tells every window, as for a rename in Kern.
+  ipc.docMoved.mockImplementation((pairs: { from: WirePath; to: WirePath }[]) => {
+    pairs.forEach((pair) => handlers[EVENT_DOC_MOVED]?.(pair));
+    return Promise.resolve();
+  });
   ipc.entryOf.mockRejectedValue(wireError("NotFound"));
   ipc.watchDir.mockResolvedValue(undefined);
   ipc.unwatchDir.mockResolvedValue(undefined);
@@ -1580,4 +1588,87 @@ test("a_move_onto_an_open_file_of_another_tab_is_not_this_tabs", async () => {
   await emit(EVENT_DOC_MOVED_ONTO_OPEN, { from: p("/home/a/else.txt"), to: OTHER });
   expect(hook.result.current.readOnly).toBeNull();
   expect(useTabs.getState().tabs).toHaveLength(1);
+});
+
+// ---- the file is renamed by another program ----
+
+const IDEAS = p("/home/a/ideas.txt");
+/** The disk after `mv notes.txt ideas.txt`: nothing at the old path, the same file at the new one. */
+const renamedByAnother = (to = IDEAS) => {
+  ipc.textCheck.mockImplementation((path: WirePath, stamp: string) =>
+    Promise.resolve(
+      path.v === FILE.v ? "deleted" : stamp === S_RENAMED ? "same" : ("changed" as const)
+    )
+  );
+  ipc.sameFile.mockImplementation((path: WirePath, stamp: string) =>
+    Promise.resolve(path.v === to.v && stamp === S0)
+  );
+  ipc.textOpen.mockImplementation((path: WirePath) =>
+    Promise.resolve(path.v === to.v ? opened({ path: to, stamp: S_RENAMED }) : opened())
+  );
+};
+const renamedInFolder = (...pairs: [WirePath, WirePath][]) =>
+  emit("kernkraft://dir-changed", { key: "doc:t1", renamed: pairs });
+
+test("a_file_renamed_by_another_program_is_followed_and_saved_under_its_new_name", async () => {
+  const hook = await mount();
+  type(hook, "hello world");
+  renamedByAnother();
+  await renamedInFolder([FILE, IDEAS]);
+  await waitFor(() => expect(useTabs.getState().tabs[0]).toMatchObject({ path: IDEAS }));
+
+  expect(ipc.docMoved).toHaveBeenCalledWith([{ from: FILE, to: IDEAS }]);
+  expect(ipc.sameFile).toHaveBeenCalledWith(IDEAS, S0);
+  await waitFor(() => expect(hook.result.current.stamp).toBe(S_RENAMED));
+  expect(hook.result.current.deletedOnDisk).toBe(false);
+  expect(hook.result.current.dirty).toBe(true);
+
+  await act(() => hook.result.current.save());
+  expect(ipc.textSave).toHaveBeenCalledWith(IDEAS, "hello world", "lf", false, {
+    kind: "unchanged",
+    stamp: S_RENAMED,
+  });
+});
+
+test("a_chain_of_renames_is_followed_to_its_end", async () => {
+  await mount();
+  const between = p("/home/a/draft.txt");
+  renamedByAnother();
+  await renamedInFolder([FILE, between], [between, IDEAS]);
+  await waitFor(() => expect(useTabs.getState().tabs[0]).toMatchObject({ path: IDEAS }));
+  expect(ipc.docMoved).toHaveBeenCalledWith([{ from: FILE, to: IDEAS }]);
+});
+
+test("a_save_by_rename_leaves_the_tab_on_its_path_and_shows_the_change", async () => {
+  const hook = await mount();
+  // An editor moved the file aside and wrote a new one in its place.
+  ipc.textCheck.mockResolvedValue("changed");
+  ipc.sameFile.mockResolvedValue(true);
+  await renamedInFolder([FILE, p("/home/a/notes.txt~")]);
+  await waitFor(() => expect(hook.result.current.changedOnDisk).toBe(true));
+  expect(ipc.docMoved).not.toHaveBeenCalled();
+  expect(useTabs.getState().tabs[0]).toMatchObject({ path: FILE });
+});
+
+test("a_rename_onto_the_name_of_another_file_is_not_followed", async () => {
+  const hook = await mount();
+  renamedByAnother();
+  // What is at the new name now is not the file this tab opened.
+  ipc.sameFile.mockResolvedValue(false);
+  await renamedInFolder([FILE, IDEAS]);
+  await waitFor(() => expect(hook.result.current.deletedOnDisk).toBe(true));
+  expect(ipc.docMoved).not.toHaveBeenCalled();
+});
+
+test("renames_past_what_one_event_holds_are_not_followed", async () => {
+  const hook = await mount();
+  renamedByAnother();
+  await emit("kernkraft://dir-changed", {
+    key: "doc:t1",
+    renamed: [[FILE, IDEAS]],
+    renamed_overflow: true,
+  });
+  await waitFor(() => expect(hook.result.current.deletedOnDisk).toBe(true));
+  expect(ipc.docMoved).not.toHaveBeenCalled();
+  expect(ipc.sameFile).not.toHaveBeenCalled();
 });

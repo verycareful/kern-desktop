@@ -20,7 +20,7 @@ export function ChangedOnDiskBanner(props: {
     >
       <p>
         {deleted
-          ? "This file was deleted from the disk. Your text is still here; saving creates the file again."
+          ? "This file was moved or deleted on the disk. Your text is still here; saving creates the file again where it was."
           : "This file was changed on the disk by another program. Saving would replace those changes."}
       </p>
       <span className="kern-doc-banner-actions">

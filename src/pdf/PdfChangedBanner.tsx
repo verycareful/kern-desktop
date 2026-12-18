@@ -20,7 +20,7 @@ export function PdfChangedBanner(props: {
     >
       <p>
         {gone
-          ? "This file was deleted from the disk. The PDF is still open here; saving creates the file again."
+          ? "This file was moved or deleted on the disk. The PDF is still open here; saving creates the file again where it was."
           : "This file was changed on the disk by another program. Saving would replace those changes."}
       </p>
       <span className="kern-doc-banner-actions">
