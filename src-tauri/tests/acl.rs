@@ -886,57 +886,52 @@ fn opener_grants(name: &str) -> Vec<(String, Vec<String>)> {
         .collect()
 }
 
-/// A link in a PDF is handed to the system for the four schemes Kern Android also opens, and for
-/// nothing else: no file path, no reveal in the file manager, no other scheme.
+/// No window may start a program through the opener plugin, which would hand it Kern's whole
+/// environment: a PDF's link is opened through kernkraft, like every other launch.
 #[test]
-fn the_windows_that_show_a_pdf_may_open_only_web_mail_and_phone_addresses() {
-    let schemes = ["https://*", "http://*", "mailto:*", "tel:*"];
+fn no_window_may_open_anything_through_the_opener_plugin() {
     for (file, window) in [
         ("doc.json", "doc-1"),
         ("editor.json", "editor-1"),
         ("main.json", "main"),
+        ("settings.json", "settings"),
     ] {
-        let grants = opener_grants(file);
-        assert_eq!(
-            grants,
-            vec![(
-                "opener:allow-open-url".to_owned(),
-                schemes.iter().map(|s| (*s).to_owned()).collect()
-            )],
-            "{file}"
-        );
+        assert!(opener_grants(file).is_empty(), "{file}");
         let e = env(window);
         for (cmd, args) in [
             ("open_path", json!({"path": "/etc/hostname"})),
             ("reveal_item_in_dir", json!({"path": "/etc/hostname"})),
-            ("open_url", json!({"url": "file:///etc/hostname"})),
-            ("open_url", json!({"url": "ftp://example.org/a"})),
-            ("open_url", json!({"url": "javascript:alert(1)"})),
+            ("open_url", json!({"url": "https://example.org"})),
         ] {
             let err = invoke(&e, &format!("plugin:opener|{cmd}"), args.clone()).unwrap_err();
-            // A command no capability grants is "not allowed"; an address outside the scope of
-            // the grant is "Not allowed to open url".
             assert!(
-                err.as_str().unwrap().to_lowercase().contains("not allowed"),
+                err.as_str().unwrap().contains("not allowed"),
                 "{window} {cmd} {args}: {err}"
             );
         }
     }
 }
 
-/// Only the windows that show a PDF hold the grant (a PDF opened inside the app is a tab of the
-/// main window): the settings window has none.
+/// The windows that show a PDF reach kernkraft's `open_url`, which takes web, mail and phone
+/// addresses only and refuses anything else itself.
 #[test]
-fn the_settings_window_may_not_open_an_address() {
-    assert!(opener_grants("settings.json").is_empty());
-    let e = env("settings");
-    let err = invoke(
-        &e,
-        "plugin:opener|open_url",
-        json!({"url": "https://example.org"}),
-    )
-    .unwrap_err();
-    assert!(err.as_str().unwrap().contains("not allowed"), "{err}");
+fn the_windows_that_show_a_pdf_may_open_an_address_through_kernkraft() {
+    for window in ["doc-1", "editor-1", "main"] {
+        let e = env(window);
+        for url in [
+            "file:///etc/hostname",
+            "ftp://example.org/a",
+            "javascript:alert(1)",
+        ] {
+            let err = invoke(
+                &e,
+                &kernkraft("open_url"),
+                json!({"url": url, "terminal": null}),
+            )
+            .unwrap_err();
+            assert_eq!(err["kind"], "InvalidArgument", "{window} {url}: {err}");
+        }
+    }
 }
 
 #[test]
