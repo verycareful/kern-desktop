@@ -36,7 +36,6 @@
     "kernkraft-tauri:allow-pdf-redo",
     "kernkraft-tauri:allow-pdf-save",
     "kernkraft-tauri:allow-pdf-compact",
-    "kernkraft-tauri:allow-pdf-compact-file",
     "kernkraft-tauri:allow-pdf-cancel-job",
     "kernkraft-tauri:allow-pdf-merge",
     "kernkraft-tauri:allow-pdf-extract",

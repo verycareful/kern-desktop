@@ -20,7 +20,6 @@ const ipc = vi.hoisted(() => ({
   pdfUndo: vi.fn(),
   pdfSave: vi.fn(),
   pdfCompact: vi.fn(),
-  pdfCompactFile: vi.fn(),
   docOpened: vi.fn(),
   docClosed: vi.fn(),
   docOpenElsewhere: vi.fn(),
@@ -59,6 +58,7 @@ const opened = (over: Partial<WirePdfOpened> = {}): WirePdfOpened => ({
   handle: HANDLE,
   pages: 3,
   revision: 0,
+  editable: true,
   stamp: "s1:opened",
   ...over,
 });
@@ -109,7 +109,6 @@ beforeEach(() => {
   ipc.pdfApply.mockResolvedValue(answer());
   ipc.pdfSave.mockResolvedValue("s2:saved");
   ipc.pdfCompact.mockResolvedValue(undefined);
-  ipc.pdfCompactFile.mockResolvedValue(undefined);
   ipc.docOpened.mockResolvedValue(undefined);
   ipc.docClosed.mockResolvedValue(undefined);
   ipc.docOpenElsewhere.mockResolvedValue({ state: "free" });
@@ -476,7 +475,6 @@ test("a_compacted_copy_never_targets_the_open_file", async () => {
   });
   expect(outcome).toMatchObject({ status: "failed", message: expect.stringMatching(/open file/) });
   expect(ipc.pdfCompact).not.toHaveBeenCalled();
-  expect(ipc.pdfCompactFile).not.toHaveBeenCalled();
 });
 
 test("a_compacted_copy_of_an_open_document_holds_the_changes_made_before_it", async () => {
@@ -504,34 +502,54 @@ test("a_compacted_copy_over_a_file_is_refused_with_words", async () => {
   });
 });
 
-test.each(["RebuiltNotEditable", "RevisionNotEditable"])(
-  "a_%s_refusal_offers_a_compacted_copy_of_the_file",
-  async (kind) => {
-    ipc.pdfOpen.mockRejectedValue(wireError(kind));
-    const { result } = mount();
-    await waitFor(() => expect(result.current.phase).toBe("failed"));
-    expect(result.current.error?.kind).toBe(kind);
-    let outcome;
-    await act(async () => {
-      outcome = await result.current.saveCompactedCopy(OTHER);
-    });
-    expect(outcome).toEqual({ status: "saved" });
-    expect(ipc.pdfCompactFile).toHaveBeenCalledWith({ path: FILE, password: undefined }, OTHER);
-    expect(ipc.pdfCompact).not.toHaveBeenCalled();
-  }
-);
-
-test("a_compacted_copy_of_an_encrypted_file_that_did_not_open_sends_its_password", async () => {
-  ipc.pdfOpen.mockImplementation(async (_path: WirePath, password?: string) => {
-    if (password === undefined) throw wireError("WrongPassword");
-    throw wireError("RebuiltNotEditable");
-  });
+test("a_compacted_copy_is_refused_when_no_document_is_open", async () => {
+  ipc.pdfOpen.mockRejectedValue(wireError("BadHeader"));
   const { result } = mount();
-  await waitFor(() => expect(result.current.phase).toBe("needs-password"));
-  await act(() => result.current.open("secret"));
   await waitFor(() => expect(result.current.phase).toBe("failed"));
-  await act(() => result.current.saveCompactedCopy(OTHER));
-  expect(ipc.pdfCompactFile).toHaveBeenCalledWith({ path: FILE, password: "secret" }, OTHER);
+  let outcome;
+  await act(async () => {
+    outcome = await result.current.saveCompactedCopy(OTHER);
+  });
+  expect(outcome).toMatchObject({ status: "failed", message: expect.stringMatching(/no open/) });
+  expect(ipc.pdfCompact).not.toHaveBeenCalled();
+});
+
+test("a_compacted_copy_of_a_document_open_for_reading_only_is_written_from_its_handle", async () => {
+  ipc.pdfOpen.mockResolvedValue(opened({ editable: false, not_editable: "RebuiltNotEditable" }));
+  const { result } = mount();
+  await waitFor(() => expect(result.current.phase).toBe("ready"));
+  let outcome;
+  await act(async () => {
+    outcome = await result.current.saveCompactedCopy(OTHER);
+  });
+  expect(outcome).toEqual({ status: "saved" });
+  expect(ipc.pdfCompact).toHaveBeenCalledWith(HANDLE, OTHER);
+});
+
+test("save_as_of_a_document_open_for_reading_only_points_to_a_compacted_copy", async () => {
+  ipc.pdfOpen.mockResolvedValue(opened({ editable: false, not_editable: "RebuiltNotEditable" }));
+  const { result } = mount();
+  await waitFor(() => expect(result.current.phase).toBe("ready"));
+  let outcome;
+  await act(async () => {
+    outcome = await result.current.saveAs(OTHER, null);
+  });
+  expect(outcome).toEqual({
+    status: "failed",
+    message: "Kern does not change this PDF in place. Save a compacted copy to edit it.",
+  });
+  expect(ipc.pdfSave).not.toHaveBeenCalled();
+});
+
+test("saving_a_document_open_for_reading_only_points_to_a_compacted_copy", async () => {
+  ipc.pdfOpen.mockResolvedValue(opened({ editable: false, not_editable: "RevisionNotEditable" }));
+  const { result } = mount();
+  await waitFor(() => expect(result.current.phase).toBe("ready"));
+  await act(() => result.current.save());
+  expect(ipc.pdfSave).not.toHaveBeenCalled();
+  expect(useOps.getState().notice?.text).toBe(
+    "Kern does not change this PDF in place. Save a compacted copy to edit it."
+  );
 });
 
 // ---- the copy before the first edit ----

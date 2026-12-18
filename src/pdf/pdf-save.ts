@@ -52,9 +52,19 @@ export async function runSave(
   }
 }
 
-/** Whether opening refused because the file has to be saved as a compacted copy instead. */
-export const needsCompactedCopy = (error: WireError | undefined): boolean =>
-  error?.kind === "RebuiltNotEditable" || error?.kind === "RevisionNotEditable";
+/**
+ * Whether a document's read-only reason means the engine holds the file for reading only, so it
+ * can be edited only as a compacted copy.
+ */
+export const needsCompactedCopy = (reason: { kind: string } | null | undefined): boolean =>
+  reason?.kind === "RebuiltNotEditable" || reason?.kind === "RevisionNotEditable";
+
+/** What a Save of a read-only PDF answers, for the reason it is read-only. */
+export function readOnlySaveText(reason: { kind: string }): string {
+  return needsCompactedCopy(reason)
+    ? "Kern does not change this PDF in place. Save a compacted copy to edit it."
+    : "This PDF is open in another place, so it is read-only here. Use Save As to keep your changes in another file.";
+}
 
 /**
  * What the file at `path` is, looked at while its stamp still says it is the one that was opened or

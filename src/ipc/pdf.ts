@@ -54,6 +54,10 @@ export interface WirePdfOpened {
   revision: number;
   /** The file as it was before it was read; hand it back as `unchanged` to save. */
   stamp: WireStamp;
+  /** False when the document is held for reading only: every change and save is refused. */
+  editable: boolean;
+  /** Why it is held for reading only: `RebuiltNotEditable` or `RevisionNotEditable`. */
+  not_editable?: string;
 }
 
 export interface PdfPageInfo {
@@ -387,14 +391,6 @@ export const pdfSave = (
 /** Writes a compacted copy to `out` (never over a file); answers its path. */
 export const pdfCompact = (handle: PdfHandle, out: WirePath, job?: JobId) =>
   invoke<WirePath>(cmd("pdf_compact"), { handle, out, job });
-
-/**
- * Writes a compacted copy of the file `source` to `out` (never over a file); answers its path. For
- * a file `pdfOpen` refuses with `RebuiltNotEditable` or `RevisionNotEditable`, which has no
- * document to `pdfCompact`.
- */
-export const pdfCompactFile = (source: PdfSource, out: WirePath, job?: JobId) =>
-  invoke<WirePath>(cmd("pdf_compact_file"), { source, out, job });
 
 // ---- drawing ----
 

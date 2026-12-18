@@ -1163,9 +1163,9 @@ fn every_window_reads_the_binds_and_only_the_settings_window_changes_them() {
 
 /// The kernkraft PDF commands a window that shows a PDF sends: opening and closing it, a page's
 /// size, picture, text, search hits, links and annotations, an edit with its undo and redo, the
-/// save and the compacted copy, the jobs, and the font list read once at start. Merge, extract and
-/// split are in PDF_FILE_COMMANDS.
-const PDF_VIEW_COMMANDS: [&str; 18] = [
+/// save and the compacted copy of the open document, the jobs, and the font list read once at
+/// start. Merge, extract and split are in PDF_FILE_COMMANDS.
+const PDF_VIEW_COMMANDS: [&str; 17] = [
     "pdf_open",
     "pdf_close",
     "pdf_page_info",
@@ -1180,7 +1180,6 @@ const PDF_VIEW_COMMANDS: [&str; 18] = [
     "pdf_redo",
     "pdf_save",
     "pdf_compact",
-    "pdf_compact_file",
     "pdf_cancel_job",
     "pdf_job_progress",
     "pdf_set_system_fonts",
@@ -1247,6 +1246,19 @@ fn merge_extract_and_split_are_allowed_in_doc_and_editor_windows() {
         for cmd in PICK_COMMANDS {
             assert!(kern_cmds.iter().any(|c| c == cmd), "{file}: {cmd}");
         }
+    }
+}
+
+/// A compacted copy is made from the open document (`pdf_compact`); a file that is not open has
+/// no document to copy from, so no window that shows a PDF asks for one by its path.
+#[test]
+fn doc_and_editor_windows_are_refused_a_compacted_copy_of_a_file_by_its_path() {
+    for label in ["doc-1", "editor-1"] {
+        let err = invoke(&env(label), &kernkraft("pdf_compact_file"), json!({})).unwrap_err();
+        assert!(
+            err.as_str().unwrap().contains("not allowed"),
+            "{label}: {err}"
+        );
     }
 }
 

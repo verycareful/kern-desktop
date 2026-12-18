@@ -9,7 +9,7 @@ const ipc = vi.hoisted(() => ({
   pdfPageInfo: vi.fn(),
   pdfClose: vi.fn(),
   pdfApply: vi.fn(),
-  pdfCompactFile: vi.fn(),
+  pdfCompact: vi.fn(),
   docOpened: vi.fn(),
   docClosed: vi.fn(),
   on: vi.fn(),
@@ -38,6 +38,7 @@ const opened = (over: Partial<WirePdfOpened> = {}): WirePdfOpened => ({
   handle: 11,
   pages: 3,
   revision: 0,
+  editable: true,
   stamp: "s1:opened",
   ...over,
 });
@@ -80,7 +81,7 @@ beforeEach(() => {
   ipc.entryOf.mockRejectedValue(wireError("NotFound"));
   ipc.watchDir.mockResolvedValue(undefined);
   ipc.unwatchDir.mockResolvedValue(undefined);
-  ipc.pdfCompactFile.mockResolvedValue(undefined);
+  ipc.pdfCompact.mockResolvedValue(undefined);
   disk = "same";
   handlers = {};
 });
@@ -204,29 +205,37 @@ test("a_tab_not_shown_does_not_ask_for_the_password_over_the_tab_that_is", async
   expect(screen.queryByTestId("password-prompt")).toBeNull();
 });
 
-test.each(["RebuiltNotEditable", "RevisionNotEditable"])(
-  "a_file_refused_as_%s_offers_a_compacted_copy_that_is_written_from_the_file",
-  async (kind) => {
-    ipc.pdfOpen.mockRejectedValue(wireError(kind, "cannot edit in place"));
+test("a_file_open_elsewhere_offers_no_compacted_copy", async () => {
+  ipc.docOpened.mockRejectedValue(wireError("AlreadyOpen", "open in editor-2"));
+  viewer();
+  const banner = await screen.findByTestId("read-only-banner");
+  expect(within(banner).queryByRole("button")).toBeNull();
+});
+
+test.each([
+  ["RebuiltNotEditable", "its cross-reference was rebuilt"],
+  ["RevisionNotEditable", "it is an earlier revision"],
+])(
+  "a_file_opened_for_reading_only_as_%s_shows_its_pages_and_offers_a_compacted_copy",
+  async (kind, why) => {
+    ipc.pdfOpen.mockResolvedValue(opened({ editable: false, not_editable: kind }));
     viewer();
-    const failed = await screen.findByTestId("pdf-failed");
-    expect(failed).toHaveTextContent("book.pdf could not be opened");
-    fireEvent.click(within(failed).getByRole("button", { name: "Save a compacted copy…" }));
+    expect(await screen.findByTestId("pdf-pages")).toBeInTheDocument();
+    const banner = await screen.findByTestId("read-only-banner");
+    expect(banner).toHaveTextContent(why);
+    fireEvent.click(within(banner).getByRole("button", { name: "Save a compacted copy…" }));
 
     const field = await screen.findByLabelText("Path of the new file");
     expect(field).toHaveValue("/home/a/book_compacted.pdf");
     fireEvent.keyDown(field, { key: "Enter" });
     await waitFor(() =>
-      expect(ipc.pdfCompactFile).toHaveBeenCalledWith(
-        { path: FILE, password: undefined },
-        p("/home/a/book_compacted.pdf")
-      )
+      expect(ipc.pdfCompact).toHaveBeenCalledWith(11, p("/home/a/book_compacted.pdf"))
     );
     await waitFor(() => expect(screen.queryByTestId("save-as-dialog")).toBeNull());
   }
 );
 
-test("other_failures_offer_no_compacted_copy", async () => {
+test("a_file_that_did_not_open_offers_no_compacted_copy", async () => {
   ipc.pdfOpen.mockRejectedValue(wireError("BadHeader"));
   viewer();
   const failed = await screen.findByTestId("pdf-failed");
