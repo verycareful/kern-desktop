@@ -96,17 +96,6 @@ export function PdfViewer(props: {
       <div className="kern-doc-note" role="alert" data-testid="pdf-failed">
         <p>{name} could not be opened.</p>
         {doc.error && <p>{errorText(doc.error)}</p>}
-        {needsCompactedCopy(doc.error) && (
-          <>
-            <p>
-              Kern does not change this file in place. A compacted copy is a new file that can be
-              opened and edited.
-            </p>
-            <button type="button" className="kern-button" onClick={doc.askCompactedCopy}>
-              Save a compacted copy…
-            </button>
-          </>
-        )}
       </div>
     );
   } else if (doc.pages === 0) {
@@ -127,7 +116,18 @@ export function PdfViewer(props: {
       data-testid="pdf-viewer"
       data-tab-id={tabId}
     >
-      {doc.phase === "ready" && doc.readOnly && <ReadOnlyBanner readOnly={doc.readOnly} />}
+      {doc.phase === "ready" && doc.readOnly && (
+        <ReadOnlyBanner
+          readOnly={doc.readOnly}
+          action={
+            needsCompactedCopy(doc.readOnly) && (
+              <button type="button" className="kern-button" onClick={doc.askCompactedCopy}>
+                Save a compacted copy…
+              </button>
+            )
+          }
+        />
+      )}
       {doc.phase === "ready" && doc.externalChange !== "none" && (
         <PdfChangedBanner
           kind={doc.externalChange}

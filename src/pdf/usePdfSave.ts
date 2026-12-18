@@ -15,7 +15,6 @@ import {
   entryOf,
   pathKey,
   pdfCompact,
-  pdfCompactFile,
   recentTouch,
   textCheck,
   toWireError,
@@ -24,6 +23,7 @@ import {
   type PdfHandle,
   type WireEntry,
   type WirePath,
+  type WireReadOnly,
   type WireStamp,
 } from "../ipc";
 import { sameEntry } from "../editor/same-entry";
@@ -33,7 +33,7 @@ import { baseName } from "../ops/labels";
 import { useOps } from "../ops/useOps";
 import { useTabs } from "../store/tabs";
 import { copyBeside } from "./pdf-copy";
-import { runSave, type SaveResult } from "./pdf-save";
+import { needsCompactedCopy, readOnlySaveText, runSave, type SaveResult } from "./pdf-save";
 import type { DocRegistrationHandle } from "./useDocRegistration";
 import type { ExternalChangeState } from "./useExternalChange";
 
@@ -62,9 +62,6 @@ export type PdfPrompt =
 
 export type CopyFirstChoice = "copy" | "without" | "cancel";
 
-const READ_ONLY_SAVE =
-  "This PDF is open in another place, so it is read-only here. Use Save As to keep your changes in another file.";
-
 /** What the saving hook reads and does of the document it belongs to. */
 export interface SaveCore {
   tabId: string;
@@ -78,7 +75,8 @@ export interface SaveCore {
   generation: MutableRefObject<number>;
   latest: MutableRefObject<{
     ready: boolean;
-    readOnly: boolean;
+    /** Why the document is not changed or saved here, or null. */
+    readOnly: WireReadOnly | null;
     modified: boolean;
     moving: boolean;
   }>;
@@ -215,7 +213,7 @@ export function usePdfSave(core: SaveCore): PdfSave {
     const stamp = k.stamp.current;
     if (!now.ready || now.moving || busy.current || stamp === undefined) return null;
     if (now.readOnly) {
-      say(READ_ONLY_SAVE);
+      say(readOnlySaveText(now.readOnly));
       return null;
     }
     if (k.external.change === "gone") {
@@ -322,6 +320,9 @@ export function usePdfSave(core: SaveCore): PdfSave {
       }
       if (now.moving) {
         return { status: "failed", message: "The document is moving to another window." };
+      }
+      if (now.readOnly && needsCompactedCopy(now.readOnly)) {
+        return { status: "failed", message: readOnlySaveText(now.readOnly) };
       }
       if (busy.current) return { status: "failed", message: "A save is already under way." };
       const targetKey = pathKey(target);
@@ -432,14 +433,13 @@ export function usePdfSave(core: SaveCore): PdfSave {
         message:
           "A file with that name is already there. Kern never writes a compacted copy over a file; choose another name.",
       };
+      const h = k.handle.current;
+      if (h === null || !k.latest.current.ready) {
+        return { status: "failed", message: "There is no open document to copy." };
+      }
       try {
-        const h = k.handle.current;
-        if (h !== null && k.latest.current.ready) {
-          // After every change asked before it, so the copy holds them.
-          await k.enqueue(() => pdfCompact(h, out));
-        } else {
-          await pdfCompactFile({ path: from, password: k.password.current }, out);
-        }
+        // After every change asked before it, so the copy holds them.
+        await k.enqueue(() => pdfCompact(h, out));
       } catch (e) {
         const err = toWireError(e);
         return err.kind === "Exists" ? exists : { status: "failed", message: errorText(err) };

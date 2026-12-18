@@ -37,6 +37,7 @@ const opened = (over: Partial<WirePdfOpened> = {}): WirePdfOpened => ({
   handle: HANDLE,
   pages: 3,
   revision: 0,
+  editable: true,
   stamp: "s1:opened",
   ...over,
 });
@@ -286,6 +287,23 @@ test("a_document_open_in_another_place_takes_no_change_and_says_so", async () =>
     "The change was not made: book.pdf is open in another place and cannot be changed here."
   );
 });
+
+test.each(["RebuiltNotEditable", "RevisionNotEditable"])(
+  "a_document_opened_for_reading_only_as_%s_takes_no_change_and_says_so",
+  async (kind) => {
+    ipc.pdfOpen.mockResolvedValue(opened({ editable: false, not_editable: kind }));
+    const view = renderHook(() => usePdfDoc("t1", FILE));
+    await waitFor(() => expect(view.result.current.phase).toBe("ready"));
+    await waitFor(() => expect(ipc.docOpened).toHaveBeenCalled());
+    expect(view.result.current.readOnly?.kind).toBe(kind);
+    expect(view.result.current.canEdit).toBe(false);
+    await act(() => view.result.current.apply({ op: "rotate", pages: [0], degrees: 90 }));
+    expect(ipc.pdfApply).not.toHaveBeenCalled();
+    expect(useOps.getState().notice?.text).toBe(
+      "The change was not made: book.pdf is open for reading only."
+    );
+  }
+);
 
 test("a_document_that_is_not_open_takes_no_change_and_says_so", async () => {
   ipc.pdfOpen.mockRejectedValue({ kind: "NotFound", message: "gone", path: null, details: null });
