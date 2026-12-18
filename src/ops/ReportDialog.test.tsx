@@ -162,6 +162,7 @@ test("an_undo_that_stopped_partway_lists_what_was_and_was_not_undone", () => {
     error: err("Partial", "stopped after 1 of 2 items", {
       k: "Partial",
       done: [p("/d/a")],
+      moved: [],
       not_done: [p("/d/b")],
       cause: err("Changed", "/d/b is gone"),
       warnings: [item("/d/a", "XattrsNotKept", "x")],

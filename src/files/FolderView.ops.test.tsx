@@ -760,8 +760,8 @@ test("the_shortcuts_behind_the_new_name_dialog_do_not_fire", async () => {
 test("ctrl_z_undoes_and_ctrl_y_and_ctrl_shift_z_redo", async () => {
   await mount([entry("a")]);
   useOps.setState({ undoLabel: "Undo trash of a", redoLabel: "Redo copy of b" });
-  ipc.undo.mockResolvedValue({ done: [p("/d/a")], warnings: [] });
-  ipc.redo.mockResolvedValue({ done: [p("/d/b")], warnings: [] });
+  ipc.undo.mockResolvedValue({ done: [p("/d/a")], moved: [], warnings: [] });
+  ipc.redo.mockResolvedValue({ done: [p("/d/b")], moved: [], warnings: [] });
   key("z", { ctrlKey: true });
   await waitFor(() => expect(ipc.undo).toHaveBeenCalledTimes(1));
   useOps.setState({ redoLabel: "Redo copy of b" });
@@ -1567,7 +1567,7 @@ test("a_key_in_the_pane_is_left_to_the_pane", async () => {
 test("undo_and_redo_are_not_tied_to_the_view", async () => {
   await mount([entry("a")], "/d", { strip: true });
   useOps.setState({ undoLabel: "Undo trash of a" });
-  ipc.undo.mockResolvedValue({ done: [], warnings: [] });
+  ipc.undo.mockResolvedValue({ done: [], moved: [], warnings: [] });
   const strip = screen.getByRole("button", { name: "Strip button" });
   fireEvent.keyDown(strip, { key: "z", ctrlKey: true });
   await waitFor(() => expect(ipc.undo).toHaveBeenCalledTimes(1));

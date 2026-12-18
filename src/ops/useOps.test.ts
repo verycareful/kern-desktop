@@ -427,7 +427,7 @@ test("nothing_to_undo_is_said_in_a_notice", async () => {
 test("a_successful_undo_says_what_it_undid_and_refreshes_the_labels", async () => {
   ipc.undoState.mockResolvedValueOnce({ undo: "Undo trash of notes.md", redo: null });
   await useOps.getState().refreshUndo();
-  ipc.undo.mockResolvedValueOnce({ done: [p("/d/notes.md")], warnings: [] });
+  ipc.undo.mockResolvedValueOnce({ done: [p("/d/notes.md")], moved: [], warnings: [] });
   ipc.undoState.mockResolvedValueOnce({ undo: null, redo: "Redo trash of notes.md" });
   const before = useOps.getState().changes;
   await useOps.getState().runUndo("undo");
@@ -441,7 +441,7 @@ test("a_successful_undo_says_what_it_undid_and_refreshes_the_labels", async () =
 
 test("an_undo_with_warnings_lists_them_in_a_report", async () => {
   const warnings = [{ path: p("/d/a"), error: err("XattrsNotKept", "xattrs") }];
-  ipc.redo.mockResolvedValueOnce({ done: [p("/d/a")], warnings });
+  ipc.redo.mockResolvedValueOnce({ done: [p("/d/a")], moved: [], warnings });
   await useOps.getState().runUndo("redo");
   expect(useOps.getState().reports[0]!.outcome.report?.warnings).toEqual(warnings);
 });
@@ -452,12 +452,51 @@ test("an_undo_that_stopped_partway_lists_what_was_and_was_not_done", async () =>
     err("Partial", "stopped after 1 of 2 items", {
       k: "Partial",
       done: [p("/d/a")],
+      moved: [],
       not_done: [p("/d/b")],
       cause,
       warnings: [],
     })
   );
   await useOps.getState().runUndo("undo");
+  expect(useOps.getState().reports[0]!.outcome.error).toMatchObject({ kind: "Partial" });
+});
+
+test.each(["undo", "redo"] as const)(
+  "the_documents_moved_by_%s_follow_them_as_after_a_rename_inside_kern",
+  async (which) => {
+    ipc.docMoved.mockResolvedValue({ kept: [] });
+    const moved = [
+      { from: p("/d/b.txt"), to: p("/d/a.txt") },
+      { from: p("/e/dir"), to: p("/d/dir") },
+    ];
+    ipc[which].mockResolvedValueOnce({ done: [p("/d/a.txt"), p("/d/dir")], moved, warnings: [] });
+    await useOps.getState().runUndo(which);
+    expect(ipc.docMoved).toHaveBeenCalledExactlyOnceWith(moved);
+  }
+);
+
+test("an_undo_that_moves_nothing_does_not_ask_the_backend_to_move_documents", async () => {
+  ipc.undo.mockResolvedValueOnce({ done: [p("/d/notes.md")], moved: [], warnings: [] });
+  await useOps.getState().runUndo("undo");
+  expect(ipc.docMoved).not.toHaveBeenCalled();
+});
+
+test("the_documents_an_undo_moved_before_it_stopped_follow_what_it_moved", async () => {
+  ipc.docMoved.mockResolvedValue({ kept: [] });
+  const moved = [{ from: p("/d/b.txt"), to: p("/d/a.txt") }];
+  ipc.undo.mockRejectedValueOnce(
+    err("Partial", "stopped after 1 of 2 items", {
+      k: "Partial",
+      done: [p("/d/a.txt")],
+      moved,
+      not_done: [p("/d/c.txt")],
+      cause: err("Changed", "/d/c.txt is gone"),
+      warnings: [],
+    })
+  );
+  await useOps.getState().runUndo("undo");
+  expect(ipc.docMoved).toHaveBeenCalledExactlyOnceWith(moved);
   expect(useOps.getState().reports[0]!.outcome.error).toMatchObject({ kind: "Partial" });
 });
 
