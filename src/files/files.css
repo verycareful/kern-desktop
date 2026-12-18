@@ -171,6 +171,19 @@
   padding-left: 16px;
 }
 
+/* A program that closed at once: its line, and under Details what it wrote, kept to the banner. */
+.kern-launch-failed {
+  min-width: 0;
+}
+
+.kern-launch-output {
+  max-height: 30vh;
+  margin: 4px 0 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /*
  * A banner with a dismiss button in its top right corner: the same 8px above the button as to its
  * right, and the text lined up with the button's top.

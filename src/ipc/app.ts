@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { invoke, type WireError, type WireItemError } from "./invoke";
+import { noteLaunch } from "./launches";
 import type { WirePath } from "./wire-path";
 import type { Density, Follow, KernAccent, OpId, ThemeMode } from "./kernkraft";
 
@@ -323,8 +324,11 @@ export interface Queued {
   payload: unknown;
 }
 
-export const openPaths = (paths: WirePath[], origin: Origin, gesture: Gesture = "default") =>
-  invoke<OpenOutcome[]>("open_paths", { paths, origin, gesture });
+/** Opens files where they belong: a file that is not Kern's goes to its application. */
+export const openPaths = (paths: WirePath[], origin: Origin, gesture: Gesture = "default") => {
+  noteLaunch();
+  return invoke<OpenOutcome[]>("open_paths", { paths, origin, gesture });
+};
 
 /**
  * Registers `path` as open at `location`, a place of the calling window. `adoptingFrom` names the
