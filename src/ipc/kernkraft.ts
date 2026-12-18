@@ -193,6 +193,15 @@ export interface DirEvent {
   key: string;
   /** Set only on dir-gone, when the watch itself failed. */
   error?: WireError | null;
+  /** The renames inside the folder since the last event, as `[from, to]` in the order they
+   *  happened; a name renamed twice gives two pairs, followed as a chain. */
+  renamed?: [WirePath, WirePath][];
+  /** More renames happened than `renamed` holds: the burst is to be taken as unknown changes. */
+  renamed_overflow?: boolean;
+  /** The other entries that changed, named as they are after the renames. */
+  changed?: WirePath[];
+  /** Some change is not in `changed`: the folder is to be listed again. */
+  relist?: boolean;
 }
 
 export const watchDir = (key: string, path: WirePath) =>
@@ -252,6 +261,11 @@ export type TextCheck = "same" | "changed" | "deleted";
 
 export const textCheck = (path: WirePath, stamp: WireStamp) =>
   invoke<TextCheck>(cmd("text_check"), { path, stamp });
+
+/** Whether `path` is the same file (device and inode) as the one `stamp` was taken of, whatever
+ *  its contents now; false when nothing is at `path`. */
+export const sameFile = (path: WirePath, stamp: WireStamp) =>
+  invoke<boolean>(cmd("same_file"), { path, stamp });
 
 // ---- thumbnails ----
 

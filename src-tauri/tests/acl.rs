@@ -341,7 +341,15 @@ fn an_editor_window_is_granted_every_command_its_capability_names() {
     let e = env("editor-1");
     let (kernkraft_cmds, kern_cmds) = granted_to_editors();
     // The page needs at least the commands of its tabs, its tree and its text.
-    for needed in ["list_dir", "text_open", "text_save", "mime_of", "watch_dir"] {
+    for needed in [
+        "list_dir",
+        "text_open",
+        "text_save",
+        "text_check",
+        "same_file",
+        "mime_of",
+        "watch_dir",
+    ] {
         assert!(kernkraft_cmds.iter().any(|c| c == needed), "{needed}");
     }
     for needed in ["doc_opened", "doc_closed", "detach_doc", "confirm_close"] {
@@ -701,7 +709,13 @@ fn a_document_window_is_granted_every_command_its_capability_names() {
     let e = env("doc-1");
     let (kernkraft_cmds, kern_cmds) = granted("doc.json", "doc-*");
     // The page needs at least its document's text, its registration, and the hand-over.
-    for needed in ["text_open", "text_save", "text_check", "watch_dir"] {
+    for needed in [
+        "text_open",
+        "text_save",
+        "text_check",
+        "same_file",
+        "watch_dir",
+    ] {
         assert!(kernkraft_cmds.iter().any(|c| c == needed), "{needed}");
     }
     for needed in [

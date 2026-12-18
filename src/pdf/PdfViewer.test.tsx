@@ -256,6 +256,7 @@ test("a_file_deleted_on_disk_shows_its_banner_without_reload", async () => {
   disk = "deleted";
   await act(async () => handlers[EVENT_DIR_CHANGED]?.({ key: "doc:t1" }));
   const banner = await screen.findByTestId("pdf-gone-banner");
+  expect(banner).toHaveTextContent(/moved or deleted/);
   expect(within(banner).queryByRole("button", { name: /reload/i })).toBeNull();
 });
 

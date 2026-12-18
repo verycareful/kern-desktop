@@ -10,8 +10,9 @@ import { useCloseGuard, type AtRisk } from "./useCloseGuard";
 // cancelling, and is asked about again once the others are saved.
 
 function why(item: AtRisk): string {
-  if (item.deleted && item.dirty) return "has unsaved changes, and its file was deleted on disk";
-  if (item.deleted) return "was deleted on disk; this is now the only copy of it";
+  if (item.deleted && item.dirty)
+    return "has unsaved changes, and its file was moved or deleted on disk";
+  if (item.deleted) return "was moved or deleted on disk; this may be the only copy of it";
   return "has unsaved changes";
 }
 
