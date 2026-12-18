@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import { invoke, type WireError, type WireItemError } from "./invoke";
+import { invoke, type WireError, type WireItemError, type WireMove } from "./invoke";
 import type { WirePath } from "./wire-path";
 
 // One typed function per command of the `kernkraft` plugin
@@ -32,6 +32,8 @@ export interface WireEntry {
 
 export interface WireUndoOutcome {
   done: WirePath[];
+  /** Each move or rename the undo or redo made, in the order they ran; a folder is one pair. */
+  moved: WireMove[];
   warnings: WireItemError[];
 }
 

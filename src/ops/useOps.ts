@@ -345,6 +345,8 @@ export const useOps = create<OpsState>()((set, get) => ({
     const title = label ?? (which === "undo" ? "Undo" : "Redo");
     try {
       const out = await (which === "undo" ? undo() : redo());
+      // The tabs open on what it moved back or again follow, as after a rename inside Kern.
+      await get().documentsMoved(out.moved);
       if (out.warnings.length > 0) {
         get().report({
           title,
@@ -362,6 +364,8 @@ export const useOps = create<OpsState>()((set, get) => ({
       get().notify(undoneText(which, label));
     } catch (e) {
       const err = toWireError(e);
+      // What an undo that stopped partway had already moved stays moved.
+      if (err.details?.k === "Partial") await get().documentsMoved(err.details.moved);
       if (err.kind === "Busy") get().notify(BUSY_TEXT(which === "undo" ? "Undo" : "Redo"));
       else if (err.kind === "NothingToUndo") get().notify("Nothing to undo.");
       else if (err.kind === "NothingToRedo") get().notify("Nothing to redo.");
