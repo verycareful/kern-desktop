@@ -66,6 +66,7 @@
     "allow-default-apps-record",
     "allow-clip-set",
     "allow-clip-get",
+    "allow-clip-paste-image",
     "allow-clip-clear-if",
     "allow-clip-text",
     "allow-drag-out",

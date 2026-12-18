@@ -574,6 +574,13 @@ export type DragTarget =
 export const clipSet = (op: ClipOp, paths: WirePath[]) => invoke<void>("clip_set", { op, paths });
 export const clipText = (text: string) => invoke<void>("clip_text", { text });
 export const clipGet = () => invoke<ClipContents | null>("clip_get");
+/**
+ * Pastes the picture on the clipboard (a screenshot, an image copied in a browser) into `dest` as
+ * a new file, `Pasted image <date> <time>.<ext>`; resolves to its path, or null when the clipboard
+ * holds no picture. The bytes stay on the Rust side. Undone as a created file is.
+ */
+export const clipPasteImage = (dest: WirePath) =>
+  invoke<WirePath | null>("clip_paste_image", { dest });
 /** Clears the clipboard only if it still holds exactly this operation on exactly these paths; resolves to whether it did. */
 export const clipClearIf = (op: ClipOp, paths: WirePath[]) =>
   invoke<boolean>("clip_clear_if", { op, paths });

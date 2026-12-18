@@ -68,6 +68,7 @@ fn env(label: &str) -> Env {
             kern_lib::windows::adopted,
             kern_lib::windows::refuse_adoption,
             kern_lib::clipboard::clip_get,
+            kern_lib::clipboard::clip_paste_image,
             kern_lib::clipboard::clip_set,
             kern_lib::clipboard::clip_text,
             kern_lib::clipboard::clip_clear_if,
@@ -228,6 +229,30 @@ fn a_window_the_capability_does_not_name_may_not_clear_the_clipboard() {
     )
     .unwrap_err();
     assert!(err.as_str().unwrap().contains("not allowed"), "{err}");
+}
+
+/// A picture on the clipboard is pasted into a folder by the windows that show folders: the main
+/// window and the editor's tree.
+#[test]
+fn the_main_and_editor_windows_may_paste_a_picture_and_no_other_window_may() {
+    let dest = json!({"dest": {"k": "Utf8", "v": "/a"}});
+    for label in ["main", "editor-1"] {
+        // Reached, so refused or answered by the command (it wants a focused window), never by
+        // the access control.
+        if let Err(err) = invoke(&env(label), "clip_paste_image", dest.clone()) {
+            assert!(
+                !err.as_str().is_some_and(|s| s.contains("not allowed")),
+                "{label}: {err}"
+            );
+        }
+    }
+    for label in ["settings", "stranger"] {
+        let err = invoke(&env(label), "clip_paste_image", dest.clone()).unwrap_err();
+        assert!(
+            err.as_str().unwrap().contains("not allowed"),
+            "{label}: {err}"
+        );
+    }
 }
 
 #[test]
@@ -647,7 +672,7 @@ fn every_window_that_holds_documents_may_report_a_rename_and_a_stranger_may_not(
 /// (drags out, the clipboard of files, drops, the default file manager), moving a tab to a window
 /// or taking a document in, and the files of other places. It does write the settings, for a PDF's
 /// panels and page layout.
-const NOT_FOR_DOCUMENT_WINDOWS: [&str; 25] = [
+const NOT_FOR_DOCUMENT_WINDOWS: [&str; 26] = [
     "binds_set",
     "binds_clear",
     "layout_get",
@@ -665,6 +690,7 @@ const NOT_FOR_DOCUMENT_WINDOWS: [&str; 25] = [
     "dnd_target",
     "remove_start_op",
     "clip_get",
+    "clip_paste_image",
     "clip_set",
     "fm1_status",
     "default_apps_overview",
@@ -824,7 +850,7 @@ fn a_document_window_may_put_text_on_the_clipboard_and_not_touch_the_clipboard_o
             "{err}"
         );
     }
-    for cmd in ["clip_get", "clip_set", "clip_clear_if"] {
+    for cmd in ["clip_get", "clip_paste_image", "clip_set", "clip_clear_if"] {
         assert!(!kern_cmds.iter().any(|c| c == cmd), "{cmd}");
         let err = invoke(&e, cmd, json!({})).unwrap_err();
         assert!(

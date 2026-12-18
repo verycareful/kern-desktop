@@ -195,6 +195,7 @@ pub fn run() {
             default_apps::default_apps_record,
             clipboard::clip_set,
             clipboard::clip_get,
+            clipboard::clip_paste_image,
             clipboard::clip_clear_if,
             clipboard::clip_text,
             dnd::drag_out,
