@@ -100,6 +100,7 @@
     "allow-remove-start-op",
     "allow-clip-set",
     "allow-clip-get",
+    "allow-clip-paste-image",
     "allow-clip-clear-if",
     "allow-clip-text"
   ]

@@ -40,6 +40,13 @@
 //! offers, GTK's `owner-change` for anyone else's) and clears in the same
 //! main-loop turn that decides, never after a change.
 //!
+//! A picture on the clipboard with no files beside it (a screenshot copied
+//! there, an image copied in a browser) is pasted as a new file by
+//! [`clip_paste_image`]: `image/png` when offered, else the first other
+//! `image/*` target, written as given, never re-encoded. The bytes are read
+//! and written on the Rust side, so a large picture never crosses to the
+//! webview.
+//!
 //! A path with a `.` or `..` segment is refused: another application
 //! collapses such segments textually (RFC 3986, section 5.2.4), which names
 //! a different file when a symbolic link is involved.
@@ -65,12 +72,24 @@ use std::time::Duration;
 
 use gtk::gdk;
 use gtk::glib::{self, ObjectExt};
-use kernkraft_tauri::{WireError, WirePath};
+use kernkraft_tauri::{KernkraftExt, WireError, WirePath};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
 
 use crate::cli::{file_uri_encode, file_uri_path};
 use crate::windows::{blocking, wire_error};
+
+/// The picture target read first when the clipboard offers it.
+pub const TARGET_PNG: &str = "image/png";
+/// The target that lists the others (ICCCM, section 2.6.2).
+const TARGETS: &str = "TARGETS";
+/// What every picture target starts with.
+const IMAGE_TARGET_PREFIX: &str = "image/";
+/// The name of a pasted picture, before its date and time.
+pub const PASTED_IMAGE_STEM: &str = "Pasted image";
+/// The date and time in a pasted picture's name (`g_date_time_format`). No
+/// colon, which FAT, exFAT and NTFS refuse in a name.
+const PASTED_IMAGE_TIME: &str = "%Y-%m-%d %H-%M-%S";
 
 /// The GNOME convention's target.
 pub const TARGET_GNOME: &str = "x-special/gnome-copied-files";
@@ -559,6 +578,107 @@ fn request_files(tx: Sender<Result<Option<ClipContents>, WireError>>) {
             held.map(|h| h.map(|(op, paths)| contents(op, &paths)))
                 .map_err(|e| clip_error(&e)),
         );
+    });
+}
+
+/// The picture target to paste from `targets`: [`TARGET_PNG`] when offered,
+/// else the first other `image/*` target that [`image_extension`] names.
+pub fn image_target(targets: &[String]) -> Option<&str> {
+    targets
+        .iter()
+        .find(|t| t.as_str() == TARGET_PNG)
+        .or_else(|| targets.iter().find(|t| image_extension(t).is_some()))
+        .map(String::as_str)
+}
+
+/// The file extension for picture target `mime`, from its subtype: `jpeg`
+/// is `jpg`, `svg+xml` is `svg`, the icon types are `ico`, and any other
+/// subtype is used as it is, without an `x-` prefix. `None` for a target
+/// that is not `image/*`, or whose subtype is not letters and digits alone.
+pub fn image_extension(mime: &str) -> Option<String> {
+    let subtype = mime.strip_prefix(IMAGE_TARGET_PREFIX)?.to_ascii_lowercase();
+    let ext = match subtype.as_str() {
+        "jpeg" | "pjpeg" => "jpg",
+        "svg+xml" => "svg",
+        "x-icon" | "vnd.microsoft.icon" => "ico",
+        other => other.strip_prefix("x-").unwrap_or(other),
+    };
+    (!ext.is_empty() && ext.bytes().all(|b| b.is_ascii_alphanumeric())).then(|| ext.to_owned())
+}
+
+/// The name, without its extension, of a picture pasted at `at`:
+/// `Pasted image 2026-12-18 14-05-09`.
+pub fn pasted_image_stem(at: &glib::DateTime) -> Result<String, WireError> {
+    let time = at.format(PASTED_IMAGE_TIME).map_err(|e| {
+        wire_error(
+            "Clipboard",
+            format!("the time cannot be written: {e}"),
+            None,
+        )
+    })?;
+    Ok(format!("{PASTED_IMAGE_STEM} {time}"))
+}
+
+/// A picture read from the clipboard: its target and its bytes.
+type Picture = (String, Vec<u8>);
+
+/// Pastes the picture on the system clipboard into folder `dest` as a new
+/// file (see the module documentation), and answers its path, or `None`
+/// when the clipboard holds no picture. The file is named
+/// [`pasted_image_stem`] at the local time, with a number added when that
+/// name is taken; nothing is replaced, and the paste is undone as a created
+/// file is.
+#[tauri::command]
+pub async fn clip_paste_image<R: Runtime>(
+    window: WebviewWindow<R>,
+    dest: WirePath,
+) -> Result<Option<WirePath>, WireError> {
+    focused(&window).await?;
+    let app = window.app_handle().clone();
+    let Some((target, bytes)) = on_main(&app, request_picture).await? else {
+        return Ok(None);
+    };
+    let ext = image_extension(&target)
+        .ok_or_else(|| wire_error("Clipboard", format!("no file extension for {target}"), None))?;
+    let now = glib::DateTime::now_local()
+        .map_err(|e| wire_error("Clipboard", format!("the local time is unknown: {e}"), None))?;
+    let stem = pasted_image_stem(&now)?;
+    blocking(move || {
+        window
+            .kernkraft()
+            .create_file_with(dest, stem, ext, bytes)
+            .map(Some)
+    })
+    .await
+}
+
+/// Reads the picture target [`image_target`] picks, if the clipboard offers
+/// one. Runs on the GTK main thread, as [`read_held`] does.
+fn request_picture(tx: Sender<Result<Option<Picture>, WireError>>) {
+    let clipboard = gtk::Clipboard::get(&gdk::SELECTION_CLIPBOARD);
+    clipboard.request_contents(&gdk::Atom::intern(TARGETS), move |clipboard, offered| {
+        let names: Vec<String> = offered
+            .targets()
+            .into_iter()
+            .flatten()
+            .map(|a| a.name().to_string())
+            .collect();
+        let Some(target) = image_target(&names).map(str::to_owned) else {
+            let _ = tx.send(Ok(None));
+            return;
+        };
+        clipboard.request_contents(&gdk::Atom::intern(&target), move |_, data| {
+            // A negative length is GTK's answer for a target the owner lacks.
+            let _ = tx.send(if data.length() > 0 {
+                Ok(Some((target, data.data())))
+            } else {
+                Err(wire_error(
+                    "Clipboard",
+                    format!("the clipboard offered {target} and gave no picture"),
+                    None,
+                ))
+            });
+        });
     });
 }
 

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   clipGet,
+  clipPasteImage,
   clipSet,
   createDir,
   createFile,
@@ -236,7 +237,14 @@ export function useFileOps(args: FileOpsArgs) {
     try {
       const clip = await clipGet();
       if (!clip) {
-        useOps.getState().notify("The clipboard holds no files.");
+        // No files: a picture on the clipboard is pasted as a new file, selected once listed.
+        const pasted = await clipPasteImage(dest);
+        if (!pasted) {
+          useOps.getState().notify("The clipboard holds no files.");
+          return;
+        }
+        void useOps.getState().refreshUndo();
+        showResult([pasted]);
         return;
       }
       void useOps.getState().start({
@@ -258,7 +266,7 @@ export function useFileOps(args: FileOpsArgs) {
     } catch (e) {
       fail(e);
     }
-  }, [fail, showDone]);
+  }, [fail, showDone, showResult]);
 
   const startRename = useCallback(() => {
     const list = latest.current.selected();

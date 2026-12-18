@@ -56,6 +56,7 @@ const ipc = vi.hoisted(() => ({
   docMoved: vi.fn(),
   clipSet: vi.fn(),
   clipGet: vi.fn(),
+  clipPasteImage: vi.fn(() => Promise.resolve(null)),
   dragOut: vi.fn(),
   clipClearIf: vi.fn(),
   sameFilesystem: vi.fn(),
@@ -446,7 +447,7 @@ test("paste_after_a_cut_moves_them", async () => {
   await waitFor(() => expect(ipc.startOp).toHaveBeenCalledWith("move", [p("/other/x")], p("/d")));
 });
 
-test("paste_with_no_files_on_the_clipboard_says_so", async () => {
+test("paste_with_neither_files_nor_a_picture_on_the_clipboard_says_so", async () => {
   await mount([entry("a")]);
   ipc.clipGet.mockResolvedValue(null);
   key("v", { ctrlKey: true });
