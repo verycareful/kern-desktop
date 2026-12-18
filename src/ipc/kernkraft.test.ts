@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("./invoke", () => ({ invoke }));
 
-import { textSave } from "./kernkraft";
+import { launchApp, openDefault, openTerminal, openUrl, textSave } from "./kernkraft";
+import { forgetLaunches, launchedWithin } from "./launches";
 import type { WirePath } from "./wire-path";
 
 const PATH: WirePath = { k: "Utf8", v: "/home/a/notes.md" };
@@ -31,6 +32,26 @@ describe("textSave", () => {
         bom: false,
         expect: expect_,
       });
+    }
+  });
+});
+
+describe("launches", () => {
+  beforeEach(() => {
+    invoke.mockReset();
+    invoke.mockResolvedValue(undefined);
+  });
+
+  test("each_way_of_starting_a_program_marks_this_window_as_the_one_that_started_it", async () => {
+    for (const start of [
+      () => launchApp("org.gnome.gedit.desktop", [PATH]),
+      () => openDefault([PATH]),
+      () => openUrl("https://example.org"),
+      () => openTerminal(PATH),
+    ]) {
+      forgetLaunches();
+      await start();
+      expect(launchedWithin(1000)).toBe(true);
     }
   });
 });

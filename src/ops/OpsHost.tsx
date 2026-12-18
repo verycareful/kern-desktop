@@ -3,14 +3,16 @@
 import { useEffect } from "react";
 import { ConflictDialog } from "./ConflictDialog";
 import { DropHover } from "./DropHover";
+import { LaunchFailedBanner } from "./LaunchFailedBanner";
+import { listenForLaunchFailures } from "./launch-failed";
 import { ProgressPanel } from "./ProgressPanel";
 import { ReportDialog } from "./ReportDialog";
 import { UndoBanner } from "./UndoBanner";
 import { useOps } from "./useOps";
 
-// The window's part of the file operations: the progress panel,
-// the name conflict being asked, and the reports waiting to be read. Reads the
-// undo history once at the start so the Edit menu has its labels, and says so
+// The window's part of the file operations (the progress panel, the name conflict being asked,
+// the reports waiting to be read) and the banners for programs it started that closed at once
+// (launch-failed.ts). Reads the undo history once at the start so the Edit menu has its labels, and says so
 // (UndoBanner) when it cannot. An editor window hosts it for what is dropped on its tree
 // (`editor`).
 export function OpsHost(props: { editor?: boolean }) {
@@ -20,12 +22,28 @@ export function OpsHost(props: { editor?: boolean }) {
   useEffect(() => {
     void useOps.getState().refreshUndo();
   }, []);
+  useEffect(() => {
+    let off: (() => void) | null = null;
+    let alive = true;
+    listenForLaunchFailures().then(
+      (u) => {
+        if (alive) off = u;
+        else u();
+      },
+      (e: unknown) => console.error("kern: failed launches will not be shown:", e)
+    );
+    return () => {
+      alive = false;
+      off?.();
+    };
+  }, []);
   // The oldest question is asked first; the other operations stay blocked until their turn.
   const asking = ops.filter((o) => o.conflict !== null).sort((a, b) => a.askedAt - b.askedAt);
   const first = asking[0];
   return (
     <>
       <UndoBanner />
+      <LaunchFailedBanner />
       <DropHover editor={props.editor} />
       <ProgressPanel />
       {first?.conflict && (
