@@ -19,10 +19,11 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use kernkraft_fs::base_dirs;
 use kernkraft_xdg_apps::{
-    default_groups, launch_groups, set_defaults, AppRegistry, MimeDb, TerminalPrefs,
+    default_groups, launch_groups, set_defaults, AppRegistry, LaunchReport, MimeDb, TerminalPrefs,
 };
 
 use crate::cli::{self, Plan};
@@ -309,7 +310,10 @@ fn launch_default(base: &kernkraft_fs::BaseDirs, db: &MimeDb, files: &[PathBuf])
         setting: terminal.as_deref(),
         base: Some(base),
     };
-    launch_groups(&groups, &prefs)
+    // This process exits as soon as the programs are started, before a
+    // program that fails at once could be reported, so nothing listens.
+    let report: LaunchReport = Arc::new(|_| {});
+    launch_groups(&groups, &prefs, &report)
         .into_iter()
         .filter_map(|o| o.result.err().map(|e| format!("{}: {e}", o.app)))
         .collect()

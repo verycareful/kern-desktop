@@ -579,6 +579,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "const-oid"
+version = "0.10.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
+
+[[package]]
 name = "cookie"
 version = "0.18.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -715,7 +721,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 2.0.119",
+ "syn 3.0.9",
 ]
 
 [[package]]
@@ -844,6 +850,17 @@ checksum = "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
 dependencies = [
  "block-buffer 0.10.4",
  "crypto-common 0.1.7",
+]
+
+[[package]]
+name = "digest"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
+dependencies = [
+ "block-buffer 0.12.1",
+ "const-oid",
+ "crypto-common 0.2.2",
 ]
 
 [[package]]
@@ -1578,14 +1595,15 @@ dependencies = [
 
 [[package]]
 name = "harfrust"
-version = "0.12.0"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c03d949a14aa089bbb282f7dd76a498a7f684428e4257202efc119ec010376f9"
+checksum = "865dcc4105d51c323d8fedbb2d75b5e9c8ecddf5613f74c82f851d0afbc97114"
 dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
- "read-fonts 0.41.0",
+ "read-fonts 0.46.0",
  "smallvec",
+ "yoke",
 ]
 
 [[package]]
@@ -1907,7 +1925,7 @@ dependencies = [
  "color_quant",
  "gif",
  "image-webp",
- "moxcms",
+ "moxcms 0.8.1",
  "num-traits",
  "png",
  "zune-core",
@@ -2053,9 +2071,24 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b2b005715dcbeb0089a3c0dab99f2ff1cc3b2525323552703d648585d342a383"
 dependencies = [
  "defmt",
- "jiff-core",
- "jiff-static",
+ "jiff-core 0.1.1",
+ "jiff-static 0.2.38",
  "jiff-tzdb-platform",
+ "log",
+ "portable-atomic",
+ "portable-atomic-util",
+ "serde_core",
+ "windows-link",
+]
+
+[[package]]
+name = "jiff"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec"
+dependencies = [
+ "jiff-core 1.1.1",
+ "jiff-static 1.1.1",
  "log",
  "portable-atomic",
  "portable-atomic-util",
@@ -2074,15 +2107,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "jiff-core"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b1f918f02a7e79250969f68b51dd20caaf737427f9d48d66067690338cbce62c"
+dependencies = [
+ "log",
+]
+
+[[package]]
 name = "jiff-static"
 version = "0.2.38"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2cc9817253cf7c7ee4684451bd327e88d6f3658014e54a29198625590650695c"
 dependencies = [
- "jiff-core",
+ "jiff-core 0.1.1",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "jiff-static"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b59343d353d716f83000dd6cb7aad197cdb44001e4ada78d71f93d4e57bb851b"
+dependencies = [
+ "jiff-core 1.1.1",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.9",
 ]
 
 [[package]]
@@ -2202,8 +2256,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-bus"
-version = "0.2.7+0"
-source = "git+https://github.com/verycareful/kernkraft?tag=0.2.7.0#5481a2b99b729ed3e89b28b67fb48cb8e426f919"
+version = "0.2.12+16"
+source = "git+https://github.com/verycareful/kernkraft?tag=0.2.12.16#8e4c7c4d47afbefc1b8f6b5e7e8f29c7f50ba50a"
 dependencies = [
  "thiserror 2.0.21",
  "zbus",
@@ -2211,22 +2265,23 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-font"
-version = "0.2.7+0"
-source = "git+https://github.com/verycareful/kernkraft?tag=0.2.7.0#5481a2b99b729ed3e89b28b67fb48cb8e426f919"
+version = "0.2.12+16"
+source = "git+https://github.com/verycareful/kernkraft?tag=0.2.12.16#8e4c7c4d47afbefc1b8f6b5e7e8f29c7f50ba50a"
 dependencies = [
  "kernkraft-fs",
- "read-fonts 0.41.0",
- "skrifa 0.44.0",
+ "read-fonts 0.47.0",
+ "skrifa 0.50.0",
  "subsetter",
  "thiserror 2.0.21",
+ "yoke",
 ]
 
 [[package]]
 name = "kernkraft-fs"
-version = "0.2.7+0"
-source = "git+https://github.com/verycareful/kernkraft?tag=0.2.7.0#5481a2b99b729ed3e89b28b67fb48cb8e426f919"
+version = "0.2.12+16"
+source = "git+https://github.com/verycareful/kernkraft?tag=0.2.12.16#8e4c7c4d47afbefc1b8f6b5e7e8f29c7f50ba50a"
 dependencies = [
- "jiff",
+ "jiff 1.1.1",
  "percent-encoding",
  "rustix",
  "tempfile",
@@ -2235,36 +2290,39 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-pdf"
-version = "0.2.7+0"
-source = "git+https://github.com/verycareful/kernkraft?tag=0.2.7.0#5481a2b99b729ed3e89b28b67fb48cb8e426f919"
+version = "0.2.12+16"
+source = "git+https://github.com/verycareful/kernkraft?tag=0.2.12.16#8e4c7c4d47afbefc1b8f6b5e7e8f29c7f50ba50a"
 dependencies = [
  "aes",
  "cbc",
  "flate2",
+ "harfrust",
  "hayro-ccitt",
  "hayro-jbig2",
  "hayro-jpeg2000",
  "kernkraft-font",
  "kernkraft-fs",
  "md-5",
- "moxcms",
+ "moxcms 0.9.3",
  "rc4",
- "sha2",
+ "read-fonts 0.47.0",
+ "sha2 0.11.3",
  "thiserror 2.0.21",
  "tiny-skia",
  "unicode-bidi",
  "unicode-linebreak",
  "unicode-normalization",
+ "unicode-script",
  "weezl 0.2.1",
  "zune-jpeg",
 ]
 
 [[package]]
 name = "kernkraft-pdf-engine"
-version = "0.2.7+0"
-source = "git+https://github.com/verycareful/kernkraft?tag=0.2.7.0#5481a2b99b729ed3e89b28b67fb48cb8e426f919"
+version = "0.2.12+16"
+source = "git+https://github.com/verycareful/kernkraft?tag=0.2.12.16#8e4c7c4d47afbefc1b8f6b5e7e8f29c7f50ba50a"
 dependencies = [
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "kernkraft-font",
  "kernkraft-fs",
  "kernkraft-pdf",
@@ -2274,10 +2332,10 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-tauri"
-version = "0.2.7+0"
-source = "git+https://github.com/verycareful/kernkraft?tag=0.2.7.0#5481a2b99b729ed3e89b28b67fb48cb8e426f919"
+version = "0.2.12+16"
+source = "git+https://github.com/verycareful/kernkraft?tag=0.2.12.16#8e4c7c4d47afbefc1b8f6b5e7e8f29c7f50ba50a"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "inotify",
  "kernkraft-bus",
  "kernkraft-fs",
@@ -2298,8 +2356,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-text"
-version = "0.2.7+0"
-source = "git+https://github.com/verycareful/kernkraft?tag=0.2.7.0#5481a2b99b729ed3e89b28b67fb48cb8e426f919"
+version = "0.2.12+16"
+source = "git+https://github.com/verycareful/kernkraft?tag=0.2.12.16#8e4c7c4d47afbefc1b8f6b5e7e8f29c7f50ba50a"
 dependencies = [
  "kernkraft-fs",
  "rustix",
@@ -2308,8 +2366,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-theme"
-version = "0.2.7+0"
-source = "git+https://github.com/verycareful/kernkraft?tag=0.2.7.0#5481a2b99b729ed3e89b28b67fb48cb8e426f919"
+version = "0.2.12+16"
+source = "git+https://github.com/verycareful/kernkraft?tag=0.2.12.16#8e4c7c4d47afbefc1b8f6b5e7e8f29c7f50ba50a"
 dependencies = [
  "inotify",
  "kernkraft-bus",
@@ -2322,8 +2380,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-thumb"
-version = "0.2.7+0"
-source = "git+https://github.com/verycareful/kernkraft?tag=0.2.7.0#5481a2b99b729ed3e89b28b67fb48cb8e426f919"
+version = "0.2.12+16"
+source = "git+https://github.com/verycareful/kernkraft?tag=0.2.12.16#8e4c7c4d47afbefc1b8f6b5e7e8f29c7f50ba50a"
 dependencies = [
  "image",
  "kernkraft-fs",
@@ -2333,12 +2391,13 @@ dependencies = [
  "resvg",
  "simplecss",
  "thiserror 2.0.21",
+ "zune-jpeg",
 ]
 
 [[package]]
 name = "kernkraft-volumes"
-version = "0.2.7+0"
-source = "git+https://github.com/verycareful/kernkraft?tag=0.2.7.0#5481a2b99b729ed3e89b28b67fb48cb8e426f919"
+version = "0.2.12+16"
+source = "git+https://github.com/verycareful/kernkraft?tag=0.2.12.16#8e4c7c4d47afbefc1b8f6b5e7e8f29c7f50ba50a"
 dependencies = [
  "kernkraft-bus",
  "rustix",
@@ -2349,8 +2408,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-xdg-apps"
-version = "0.2.7+0"
-source = "git+https://github.com/verycareful/kernkraft?tag=0.2.7.0#5481a2b99b729ed3e89b28b67fb48cb8e426f919"
+version = "0.2.12+16"
+source = "git+https://github.com/verycareful/kernkraft?tag=0.2.12.16#8e4c7c4d47afbefc1b8f6b5e7e8f29c7f50ba50a"
 dependencies = [
  "kernkraft-fs",
  "percent-encoding",
@@ -2478,12 +2537,12 @@ dependencies = [
 
 [[package]]
 name = "md-5"
-version = "0.10.6"
+version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d89e7ee0cfbedfc4da3340218492196241d89eefb6dab27de5df917a6d2e78cf"
+checksum = "69b6441f590336821bb897fb28fc622898ccceb1d6cea3fde5ea86b090c4de98"
 dependencies = [
  "cfg-if",
- "digest",
+ "digest 0.11.3",
 ]
 
 [[package]]
@@ -2545,7 +2604,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bb85c154ba489f01b25c0d36ae69a87e4a1c73a72631fc6c0eb6dde34a73e44b"
 dependencies = [
  "num-traits",
- "pxfm",
+ "pxfm 0.1.30",
+]
+
+[[package]]
+name = "moxcms"
+version = "0.9.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4f3bde630df94effd8757e7c27b9d9871141a5f79f1b39727c7ace2e47c5a0bf"
+dependencies = [
+ "num-traits",
+ "pxfm 0.2.2",
 ]
 
 [[package]]
@@ -3168,6 +3237,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
 
 [[package]]
+name = "pxfm"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d5207175643fe365c695fd1305b42d6092df342c55a9e9468fed7f65b6ad54f"
+
+[[package]]
 name = "quick-error"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3230,13 +3305,30 @@ dependencies = [
 
 [[package]]
 name = "read-fonts"
-version = "0.41.0"
+version = "0.46.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "046a7d674daf459825b32f5062056d6882db0d2f5a479fbd76ccfc870ac18709"
+checksum = "bdaa4fffe9ff3ca2c353fa9729792805b9b3e324695ff5a081f860612e81b330"
 dependencies = [
  "bytemuck",
+ "foldhash",
  "font-types 0.12.7",
  "once_cell",
+ "smallvec",
+ "yoke",
+]
+
+[[package]]
+name = "read-fonts"
+version = "0.47.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a39d2f8f681030a7bcbbcf3e8568775ac2393afd51401a2e2133ee89e3953897"
+dependencies = [
+ "bytemuck",
+ "foldhash",
+ "font-types 0.12.7",
+ "once_cell",
+ "smallvec",
+ "yoke",
 ]
 
 [[package]]
@@ -3343,9 +3435,9 @@ dependencies = [
 
 [[package]]
 name = "resvg"
-version = "0.48.1"
+version = "0.50.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67e3803f97b999e80cbf7c6ecdd07a8102204d92e1633cf48783720c521196bd"
+checksum = "77bb4b284cf8a5c8ae721594af53387fb755d2196fddb32b2acfb4fa9251fa0c"
 dependencies = [
  "bytemuck",
  "gif",
@@ -3645,7 +3737,7 @@ dependencies = [
  "hex",
  "indexmap 1.9.3",
  "indexmap 2.14.2",
- "jiff",
+ "jiff 0.2.38",
  "schemars 0.9.0",
  "schemars 1.2.3",
  "serde_core",
@@ -3705,7 +3797,18 @@ checksum = "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.2.17",
- "digest",
+ "digest 0.10.7",
+]
+
+[[package]]
+name = "sha2"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.3.1",
+ "digest 0.11.3",
 ]
 
 [[package]]
@@ -3757,12 +3860,28 @@ dependencies = [
 
 [[package]]
 name = "skrifa"
-version = "0.44.0"
+version = "0.49.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "819ab7d62b1d3e72d9d9dea5650bac30424f9111364bb94928dbf5ecad1baa68"
+checksum = "a7459fb60888ad9a5f367dd293fa2fb9df142cb451aa6bfd6cd66a7d6a9b739d"
 dependencies = [
  "bytemuck",
- "read-fonts 0.41.0",
+ "once_cell",
+ "read-fonts 0.46.0",
+ "smallvec",
+ "yoke",
+]
+
+[[package]]
+name = "skrifa"
+version = "0.50.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e85ba678a6023a063d0a78c8770f1c166674ef46af13523d05eff67430f79dfe"
+dependencies = [
+ "bytemuck",
+ "once_cell",
+ "read-fonts 0.47.0",
+ "smallvec",
+ "yoke",
 ]
 
 [[package]]
@@ -3909,9 +4028,9 @@ dependencies = [
 
 [[package]]
 name = "svgtypes"
-version = "0.16.1"
+version = "0.16.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "695b5790b3131dafa99b3bbfd25a216edb3d216dad9ca208d4657bfb8f2abc3d"
+checksum = "9f12b12995e3638c70618c1facb1ce65302f6a6f706b675f07c58a5d7391120e"
 dependencies = [
  "kurbo",
  "siphasher",
@@ -4142,7 +4261,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
- "sha2",
+ "sha2 0.10.9",
  "syn 2.0.119",
  "tauri-utils",
  "thiserror 2.0.21",
@@ -4816,9 +4935,9 @@ dependencies = [
 
 [[package]]
 name = "usvg"
-version = "0.48.1"
+version = "0.50.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "977d0a4abdef933f424a99fe09f95576e089b90aebc6f016a3bc813762493e91"
+checksum = "bdb896f04730b97805bbc3191fc57e4bf03face0f14577dd42e783c4d8c98802"
 dependencies = [
  "base64 0.23.1",
  "data-url",
@@ -4831,7 +4950,7 @@ dependencies = [
  "roxmltree 0.21.1",
  "simplecss",
  "siphasher",
- "skrifa 0.44.0",
+ "skrifa 0.49.0",
  "strict-num",
  "svgtypes",
  "tiny-skia-path",
@@ -5440,7 +5559,7 @@ dependencies = [
  "once_cell",
  "percent-encoding",
  "raw-window-handle",
- "sha2",
+ "sha2 0.10.9",
  "soup3",
  "tao-macros",
  "thiserror 2.0.21",
@@ -5642,15 +5761,15 @@ checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[package]]
 name = "zune-core"
-version = "0.5.3"
+version = "0.5.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d56377fd46368984a170bc5aac5567e52ca5da874caa60bea39fcbca78fb658b"
+checksum = "3514e5fd6f1c692bc739bae3db0800e91556c305919b06c4d757f69be1da4453"
 
 [[package]]
 name = "zune-jpeg"
-version = "0.5.15"
+version = "0.5.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "27bc9d5b815bc103f142aa054f561d9187d191692ec7c2d1e2b4737f8dbd7296"
+checksum = "6eb1cee40a2340f6da285a47e41ff72a40a3a62b23ded56a1612683014489165"
 dependencies = [
  "zune-core",
 ]

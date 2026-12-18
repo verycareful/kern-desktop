@@ -242,11 +242,13 @@ export interface PdfRenderSize {
 /**
  * Text a render did not draw. `font_unavailable`: the font has no program and no system face
  * stands in for it, so none of its text is drawn. `glyph_missing`: the font lacks some glyphs.
- * `font` is the name the page's resources give the font (`F1`).
+ * `resource` is the name the page's resources give the font (`F1`), and `base_font` the font's own
+ * `BaseFont` name without its subset tag, or `null` for a font with none.
  */
 export interface PdfLeftOut {
   kind: "font_unavailable" | "glyph_missing";
-  font: string;
+  resource: string;
+  base_font: string | null;
 }
 
 /** One render: straight RGBA8 rows from the top, `width * height * 4` bytes, and what it left out. */
@@ -475,8 +477,13 @@ const LEFT_OUT_KINDS: readonly string[] = ["font_unavailable", "glyph_missing"];
 
 const isLeftOut = (value: unknown): value is PdfLeftOut => {
   if (typeof value !== "object" || value === null) return false;
-  const { kind, font } = value as Record<string, unknown>;
-  return typeof kind === "string" && LEFT_OUT_KINDS.includes(kind) && typeof font === "string";
+  const { kind, resource, base_font: baseFont } = value as Record<string, unknown>;
+  return (
+    typeof kind === "string" &&
+    LEFT_OUT_KINDS.includes(kind) &&
+    typeof resource === "string" &&
+    (baseFont === null || typeof baseFont === "string")
+  );
 };
 
 // ---- files, not documents ----

@@ -272,7 +272,9 @@ test("a_page_whose_picture_failed_is_painted_too_so_nothing_waits_for_it", async
 
 test("a_page_that_left_text_out_says_so_on_the_page", async () => {
   ipc.pdfRender.mockImplementation(async (_h, _p, _r, widthPx: number) =>
-    drawn(new Uint8Array(widthPx * widthPx * 8), [{ kind: "font_unavailable", font: "F1" }])
+    drawn(new Uint8Array(widthPx * widthPx * 8), [
+      { kind: "font_unavailable", resource: "F1", base_font: null },
+    ])
   );
   render(canvas());
   expect(await screen.findByRole("status")).toHaveTextContent(
@@ -295,10 +297,10 @@ test("the_tiles_of_a_page_are_said_in_one_note_each_font_once", async () => {
     bytes: widthPx * 4,
   }));
   const lists: PdfLeftOut[][] = [
-    [{ kind: "font_unavailable", font: "F1" }],
+    [{ kind: "font_unavailable", resource: "F1", base_font: null }],
     [
-      { kind: "font_unavailable", font: "F1" },
-      { kind: "glyph_missing", font: "F2" },
+      { kind: "font_unavailable", resource: "F1", base_font: null },
+      { kind: "glyph_missing", resource: "F2", base_font: null },
     ],
   ];
   ipc.pdfRender.mockImplementation(async (_h, _p, _r, widthPx: number) =>
@@ -313,7 +315,9 @@ test("the_tiles_of_a_page_are_said_in_one_note_each_font_once", async () => {
 
 test("the_note_waits_for_the_whole_page_and_goes_when_a_new_drawing_leaves_nothing_out", async () => {
   ipc.pdfRender.mockImplementationOnce(async (_h, _p, _r, widthPx: number) =>
-    drawn(new Uint8Array(widthPx * widthPx * 8), [{ kind: "glyph_missing", font: "F2" }])
+    drawn(new Uint8Array(widthPx * widthPx * 8), [
+      { kind: "glyph_missing", resource: "F2", base_font: null },
+    ])
   );
   const { rerender } = render(canvas({ doc: doc({ pageRevisions: [0, 0, 0] }) }));
   expect(await screen.findByRole("status")).toHaveTextContent("F2 has no shape");
@@ -335,7 +339,7 @@ test("the_note_waits_for_the_whole_page_and_goes_when_a_new_drawing_leaves_nothi
 
 test("a_page_that_failed_shows_its_failure_not_a_note", async () => {
   ipc.pdfRender.mockResolvedValue(
-    drawn(new Uint8Array(10), [{ kind: "font_unavailable", font: "F1" }])
+    drawn(new Uint8Array(10), [{ kind: "font_unavailable", resource: "F1", base_font: null }])
   );
   render(canvas());
   expect(await screen.findByRole("alert")).toHaveTextContent("drew 10 bytes");
@@ -344,7 +348,9 @@ test("a_page_that_failed_shows_its_failure_not_a_note", async () => {
 
 test("a_page_scrolled_away_shows_no_note", async () => {
   ipc.pdfRender.mockImplementation(async (_h, _p, _r, widthPx: number) =>
-    drawn(new Uint8Array(widthPx * widthPx * 8), [{ kind: "font_unavailable", font: "F1" }])
+    drawn(new Uint8Array(widthPx * widthPx * 8), [
+      { kind: "font_unavailable", resource: "F1", base_font: null },
+    ])
   );
   const { rerender } = render(canvas());
   await screen.findByRole("status");

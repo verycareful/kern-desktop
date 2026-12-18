@@ -9,7 +9,7 @@ import type { PdfLeftOut } from "../ipc";
 export function mergeLeftOut(into: PdfLeftOut[], more: PdfLeftOut[]): PdfLeftOut[] {
   const merged = [...into];
   for (const entry of more) {
-    if (!merged.some((held) => held.kind === entry.kind && held.font === entry.font)) {
+    if (!merged.some((held) => held.kind === entry.kind && held.resource === entry.resource)) {
       merged.push(entry);
     }
   }
@@ -25,7 +25,7 @@ function listed(names: string[]): string {
 /** The note for a page: "Some text on this page is not shown: no font for F1." */
 export function leftOutText(leftOut: PdfLeftOut[]): string {
   const fonts = (kind: PdfLeftOut["kind"]) =>
-    leftOut.filter((entry) => entry.kind === kind).map((entry) => entry.font);
+    leftOut.filter((entry) => entry.kind === kind).map((entry) => entry.resource);
   const unavailable = fonts("font_unavailable");
   const missing = fonts("glyph_missing");
   const parts: string[] = [];
