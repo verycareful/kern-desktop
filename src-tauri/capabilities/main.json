@@ -5,15 +5,6 @@
   "windows": ["main"],
   "permissions": [
     "core:default",
-    {
-      "identifier": "opener:allow-open-url",
-      "allow": [
-        { "url": "https://*" },
-        { "url": "http://*" },
-        { "url": "mailto:*" },
-        { "url": "tel:*" }
-      ]
-    },
     "kernkraft-tauri:default",
     "allow-settings-get",
     "allow-pick-folder",
@@ -66,6 +57,7 @@
     "allow-default-apps-record",
     "allow-clip-set",
     "allow-clip-get",
+    "allow-clip-paste-image",
     "allow-clip-clear-if",
     "allow-clip-text",
     "allow-drag-out",

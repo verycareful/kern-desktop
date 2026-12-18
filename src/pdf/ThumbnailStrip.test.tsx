@@ -448,7 +448,9 @@ test("a_drag_is_not_started_when_the_pages_cannot_be_changed", () => {
 
 test("a_thumbnail_says_nothing_of_text_its_render_left_out", async () => {
   ipc.pdfRender.mockImplementation(async (_h, _p, _r, widthPx: number) =>
-    rendered(new Uint8Array(widthPx * 8), [{ kind: "font_unavailable", font: "F1" }])
+    rendered(new Uint8Array(widthPx * 8), [
+      { kind: "font_unavailable", resource: "F1", base_font: null },
+    ])
   );
   strip();
   reach([0]);

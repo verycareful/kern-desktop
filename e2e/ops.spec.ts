@@ -215,7 +215,8 @@ const BACKEND = {
     for (const i of top.items) f.put(i.dir, i.entry);
     f.redo.push(top);
     f.changed();
-    return { done: top.items.map((i) => i.entry.path), warnings: [] };
+    // A restore from the trash is not a move: kernkraft lists only moves and renames.
+    return { done: top.items.map((i) => i.entry.path), moved: [], warnings: [] };
   },
   [`${K}start_op`]: (args: Record<string, unknown>) => {
     const f = window.__fake;

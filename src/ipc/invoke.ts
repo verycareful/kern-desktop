@@ -19,11 +19,18 @@ export interface WireItemError {
   error: WireError;
 }
 
+/** One move or rename made by an undo or redo: the path the item had before it and the one it has. */
+export interface WireMove {
+  from: WirePath;
+  to: WirePath;
+}
+
 // kernkraft-tauri's WireDetails: serde tag "k", fields as written in Rust.
 export type WireDetails =
   | {
       k: "Partial";
       done: WirePath[];
+      moved: WireMove[];
       not_done: WirePath[];
       cause: WireError;
       warnings: WireItemError[];

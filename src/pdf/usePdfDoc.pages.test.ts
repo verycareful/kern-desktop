@@ -35,6 +35,7 @@ const opened = (over: Partial<WirePdfOpened> = {}): WirePdfOpened => ({
   handle: HANDLE,
   pages: 3,
   revision: 0,
+  editable: true,
   stamp: "s1:opened",
   ...over,
 });

@@ -54,6 +54,10 @@ export interface WirePdfOpened {
   revision: number;
   /** The file as it was before it was read; hand it back as `unchanged` to save. */
   stamp: WireStamp;
+  /** False when the document is held for reading only: every change and save is refused. */
+  editable: boolean;
+  /** Why it is held for reading only: `RebuiltNotEditable` or `RevisionNotEditable`. */
+  not_editable?: string;
 }
 
 export interface PdfPageInfo {
@@ -242,11 +246,13 @@ export interface PdfRenderSize {
 /**
  * Text a render did not draw. `font_unavailable`: the font has no program and no system face
  * stands in for it, so none of its text is drawn. `glyph_missing`: the font lacks some glyphs.
- * `font` is the name the page's resources give the font (`F1`).
+ * `resource` is the name the page's resources give the font (`F1`), and `base_font` the font's own
+ * `BaseFont` name without its subset tag, or `null` for a font with none.
  */
 export interface PdfLeftOut {
   kind: "font_unavailable" | "glyph_missing";
-  font: string;
+  resource: string;
+  base_font: string | null;
 }
 
 /** One render: straight RGBA8 rows from the top, `width * height * 4` bytes, and what it left out. */
@@ -386,14 +392,6 @@ export const pdfSave = (
 export const pdfCompact = (handle: PdfHandle, out: WirePath, job?: JobId) =>
   invoke<WirePath>(cmd("pdf_compact"), { handle, out, job });
 
-/**
- * Writes a compacted copy of the file `source` to `out` (never over a file); answers its path. For
- * a file `pdfOpen` refuses with `RebuiltNotEditable` or `RevisionNotEditable`, which has no
- * document to `pdfCompact`.
- */
-export const pdfCompactFile = (source: PdfSource, out: WirePath, job?: JobId) =>
-  invoke<WirePath>(cmd("pdf_compact_file"), { source, out, job });
-
 // ---- drawing ----
 
 /** The size of the picture `pdfRender` makes: ask first, a picture is up to 1 GiB. */
@@ -475,8 +473,13 @@ const LEFT_OUT_KINDS: readonly string[] = ["font_unavailable", "glyph_missing"];
 
 const isLeftOut = (value: unknown): value is PdfLeftOut => {
   if (typeof value !== "object" || value === null) return false;
-  const { kind, font } = value as Record<string, unknown>;
-  return typeof kind === "string" && LEFT_OUT_KINDS.includes(kind) && typeof font === "string";
+  const { kind, resource, base_font: baseFont } = value as Record<string, unknown>;
+  return (
+    typeof kind === "string" &&
+    LEFT_OUT_KINDS.includes(kind) &&
+    typeof resource === "string" &&
+    (baseFont === null || typeof baseFont === "string")
+  );
 };
 
 // ---- files, not documents ----

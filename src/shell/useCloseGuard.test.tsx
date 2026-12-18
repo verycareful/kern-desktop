@@ -73,7 +73,7 @@ test("a_clean_document_whose_file_was_deleted_asks_before_it_closes", async () =
   act(() => closeTab("a"));
   const prompt = await screen.findByTestId("close-prompt");
   expect(prompt).toHaveTextContent("Save a.md again before closing?");
-  expect(prompt).toHaveTextContent(/deleted on disk; this is now the only copy of it\./);
+  expect(prompt).toHaveTextContent(/moved or deleted on disk; this may be the only copy of it\./);
   expect(prompt).toHaveTextContent(/Closing it without saving loses it\./);
   expect(useTabs.getState().tabs.map((t) => t.id)).toEqual(["f", "a", "b"]);
 });
@@ -83,13 +83,13 @@ test("the_close_prompt_words_fit_any_document_whatever_its_format", async () => 
   const cases = [
     {
       risk: deleted,
-      why: /book\.pdf was deleted on disk; this is now the only copy of it\./,
+      why: /book\.pdf was moved or deleted on disk; this may be the only copy of it\./,
       loses: /loses it\./,
     },
     { risk: dirty, why: /book\.pdf has unsaved changes\./, loses: /loses the changes\./ },
     {
       risk: { dirty: true, deleted: true, readOnly: false },
-      why: /book\.pdf has unsaved changes, and its file was deleted on disk\./,
+      why: /book\.pdf has unsaved changes, and its file was moved or deleted on disk\./,
       loses: /loses it\./,
     },
   ];

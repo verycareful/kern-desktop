@@ -4,8 +4,16 @@ import { describe, expect, test } from "vitest";
 import type { PdfLeftOut } from "../ipc";
 import { leftOutText, mergeLeftOut } from "./left-out";
 
-const unavailable = (font: string): PdfLeftOut => ({ kind: "font_unavailable", font });
-const missing = (font: string): PdfLeftOut => ({ kind: "glyph_missing", font });
+const unavailable = (font: string): PdfLeftOut => ({
+  kind: "font_unavailable",
+  resource: font,
+  base_font: null,
+});
+const missing = (font: string): PdfLeftOut => ({
+  kind: "glyph_missing",
+  resource: font,
+  base_font: null,
+});
 
 describe("mergeLeftOut", () => {
   test("names_each_font_once_per_kind_in_the_order_first_met", () => {

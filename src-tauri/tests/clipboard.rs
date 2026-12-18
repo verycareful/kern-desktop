@@ -12,9 +12,10 @@ use std::path::PathBuf;
 
 use kern_lib::clipboard::{
     clear_plan, decode_gnome_copied, decode_uri_list, encode_gnome_copied, encode_uri_list,
-    encode_utf8_text, holds_exactly, kde_cut_data, offered_targets, refuse_dot_segments,
-    require_focus, try_decode_gnome_copied, try_decode_uri_list, uri_list_op, Clear, ClipOp,
-    Ownership, TARGET_GNOME, TARGET_KDE_CUT, TARGET_URI_LIST,
+    encode_utf8_text, holds_exactly, image_extension, image_target, kde_cut_data, offered_targets,
+    pasted_image_stem, refuse_dot_segments, require_focus, try_decode_gnome_copied,
+    try_decode_uri_list, uri_list_op, Clear, ClipOp, Ownership, TARGET_GNOME, TARGET_KDE_CUT,
+    TARGET_PNG, TARGET_URI_LIST,
 };
 
 fn raw(bytes: &[u8]) -> PathBuf {
@@ -352,4 +353,72 @@ fn an_offer_that_was_never_claimed_does_not_clear_the_one_that_is() {
     drop(refused);
     assert_eq!(O.current(), kept.id());
     drop(kept);
+}
+
+fn targets(names: &[&str]) -> Vec<String> {
+    names.iter().map(|n| (*n).to_owned()).collect()
+}
+
+#[test]
+fn a_png_is_pasted_before_any_other_picture() {
+    let offered = targets(&["TARGETS", "image/jpeg", "image/bmp", TARGET_PNG]);
+    assert_eq!(image_target(&offered), Some(TARGET_PNG));
+}
+
+#[test]
+fn with_no_png_the_first_picture_with_an_extension_is_pasted() {
+    let offered = targets(&[
+        "text/plain",
+        "image/x-portable-anymap",
+        "image/jpeg",
+        "image/webp",
+    ]);
+    assert_eq!(image_target(&offered), Some("image/jpeg"));
+}
+
+#[test]
+fn a_clipboard_with_no_picture_has_no_picture_target() {
+    let offered = targets(&["TARGETS", "UTF8_STRING", "text/plain", TARGET_URI_LIST]);
+    assert_eq!(image_target(&offered), None);
+    assert_eq!(image_target(&[]), None);
+}
+
+#[test]
+fn the_extension_is_the_subtype_with_jpeg_svg_and_icons_named_as_files_are() {
+    for (mime, ext) in [
+        ("image/png", "png"),
+        ("image/jpeg", "jpg"),
+        ("image/pjpeg", "jpg"),
+        ("image/webp", "webp"),
+        ("image/gif", "gif"),
+        ("image/x-bmp", "bmp"),
+        ("image/svg+xml", "svg"),
+        ("image/x-icon", "ico"),
+        ("image/vnd.microsoft.icon", "ico"),
+        ("image/PNG", "png"),
+    ] {
+        assert_eq!(image_extension(mime).as_deref(), Some(ext), "{mime}");
+    }
+}
+
+#[test]
+fn no_extension_for_a_target_that_is_not_a_picture_or_has_no_plain_subtype() {
+    for mime in [
+        "text/plain",
+        "image/",
+        "image/x-",
+        "image/x-portable-anymap",
+        "image/../x",
+        "imagepng",
+    ] {
+        assert_eq!(image_extension(mime), None, "{mime}");
+    }
+}
+
+#[test]
+fn a_pasted_picture_is_named_by_its_date_and_time_with_no_colon() {
+    let at = gtk::glib::DateTime::from_utc(2026, 12, 18, 9, 5, 7.0).unwrap();
+    let stem = pasted_image_stem(&at).unwrap();
+    assert_eq!(stem, "Pasted image 2026-12-18 09-05-07");
+    assert!(!stem.contains(':'));
 }

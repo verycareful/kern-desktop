@@ -41,6 +41,20 @@ export const EVENT_DIR_GONE = "kernkraft://dir-gone";
 export const EVENT_THUMB = "kernkraft://thumb";
 export const EVENT_THEME_CHANGED = "kernkraft://theme-changed";
 export const EVENT_VOLUMES_CHANGED = "kernkraft://volumes-changed";
+export const EVENT_LAUNCH_FAILED = "kernkraft://launch-failed";
+
+/**
+ * A program started for application `id` (a desktop file ID, or `terminal` for a terminal opened
+ * in a folder) exited with a failure soon after it started. Exactly one of `code`, its non-zero
+ * exit code, and `signal`, the signal that ended it, is set. `stderr` is the start of what it wrote
+ * to standard error (8 KiB at most).
+ */
+export interface LaunchFailedEvent {
+  id: string;
+  code: number | null;
+  signal: number | null;
+  stderr: string;
+}
 
 // Kern's own events (src-tauri: store_cmds.rs, windows.rs, dnd.rs).
 export const EVENT_SETTINGS_CHANGED = "kern://settings-changed";
@@ -78,6 +92,7 @@ export interface EventPayloads {
   "kernkraft://thumb": ThumbEvent;
   "kernkraft://theme-changed": WireTheme;
   "kernkraft://volumes-changed": VolumesChanged;
+  "kernkraft://launch-failed": LaunchFailedEvent;
   "kern://settings-changed": Settings;
   "kern://pins-changed": Pins;
   "kern://recents-changed": Recents;

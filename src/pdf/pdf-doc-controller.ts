@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { registerDoc } from "../editor/doc-controller";
+import { needsCompactedCopy, readOnlySaveText } from "./pdf-save";
 import type { PdfDoc } from "./usePdfDoc";
 
 // What the document actions and the close question reach of an open PDF: the viewer registers
@@ -9,8 +10,6 @@ import type { PdfDoc } from "./usePdfDoc";
 // state to hand to another window, so a clean one is opened afresh there and a changed one is not
 // moved at all: its changes would be lost with this window.
 
-const READ_ONLY_SAVE =
-  "This PDF is open in another place, so it is read-only here. Use Save As to keep your changes in another file.";
 const NOT_MOVABLE =
   "it has changes that are not saved (save this PDF before moving it to another window)";
 
@@ -36,14 +35,18 @@ export function usePdfDocController(tabId: string, doc: PdfDoc): void {
           (d.modified || d.externalChange === "gone")
         );
       },
-      canSaveAs: () => ready() && !latest.current.saving && !latest.current.moving,
+      canSaveAs: () =>
+        ready() &&
+        !latest.current.saving &&
+        !latest.current.moving &&
+        !needsCompactedCopy(latest.current.readOnly),
       whySaveRefused: () => {
         const d = latest.current;
         if (!ready()) return null;
         if (d.moving)
           return "The document is being moved to another window, so it cannot be saved now.";
         if (d.saving) return "A save is already under way.";
-        return d.readOnly ? READ_ONLY_SAVE : null;
+        return d.readOnly ? readOnlySaveText(d.readOnly) : null;
       },
       closeRisk: () => {
         const d = latest.current;

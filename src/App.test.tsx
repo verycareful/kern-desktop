@@ -49,6 +49,7 @@ vi.mock("./ipc", async () => ({
   EVENT_DRAG_FILES: "kern://drag-files",
   EVENT_DRAG_REFUSAL: "kern://drag-refusal",
   EVENT_DRAG_LEAVE: "kern://drag-leave",
+  EVENT_LAUNCH_FAILED: "kernkraft://launch-failed",
   // The file operations host reads the undo history once.
   undoState: () => Promise.resolve({ undo: null, redo: null }),
   // The clipboard holds no files, so nothing is greyed as cut.

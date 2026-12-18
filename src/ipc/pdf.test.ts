@@ -175,8 +175,8 @@ describe("the commands", () => {
 
   test("pdfRender_reads_the_size_the_text_left_out_and_the_pixels_from_the_frame", async () => {
     const leftOut = [
-      { kind: "font_unavailable", font: "F1" },
-      { kind: "glyph_missing", font: "F2" },
+      { kind: "font_unavailable", resource: "F1", base_font: "Helvetica" },
+      { kind: "glyph_missing", resource: "F2", base_font: null },
     ];
     bridge.mockResolvedValue(
       frame({ width: 1, height: 1, bytes: 4, left_out: leftOut }, [1, 2, 3, 255]).buffer
@@ -228,7 +228,15 @@ describe("the commands", () => {
     ["no list of the text left out", frame({ width: 0, height: 0, bytes: 0 }, [])],
     [
       "an unknown kind of left out text",
-      frame({ width: 0, height: 0, bytes: 0, left_out: [{ kind: "image", font: "F1" }] }, []),
+      frame(
+        {
+          width: 0,
+          height: 0,
+          bytes: 0,
+          left_out: [{ kind: "image", resource: "F1", base_font: null }],
+        },
+        []
+      ),
     ],
     [
       "a left out entry with no font",

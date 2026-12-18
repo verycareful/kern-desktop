@@ -83,6 +83,19 @@ test("a_read_only_pdf_is_not_saved_in_place_and_says_why", () => {
   expect(ctl?.whySaveRefused()).toMatch(/read-only here\. Use Save As/);
 });
 
+test.each(["RebuiltNotEditable", "RevisionNotEditable"])(
+  "a_pdf_open_for_reading_only_as_%s_takes_neither_save_and_points_to_a_compacted_copy",
+  (kind) => {
+    mount({ readOnly: { kind, detail: "" } });
+    const ctl = docController("t1");
+    expect(ctl?.canSave()).toBe(false);
+    expect(ctl?.canSaveAs()).toBe(false);
+    expect(ctl?.whySaveRefused()).toBe(
+      "Kern does not change this PDF in place. Save a compacted copy to edit it."
+    );
+  }
+);
+
 test("a_save_in_progress_refuses_a_second_and_says_so", () => {
   mount({ modified: true, saving: true });
   const ctl = docController("t1");

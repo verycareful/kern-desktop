@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { invoke, type WireError, type WireItemError } from "./invoke";
+import { noteLaunch } from "./launches";
 import type { WirePath } from "./wire-path";
 import type { Density, Follow, KernAccent, OpId, ThemeMode } from "./kernkraft";
 
@@ -323,8 +324,11 @@ export interface Queued {
   payload: unknown;
 }
 
-export const openPaths = (paths: WirePath[], origin: Origin, gesture: Gesture = "default") =>
-  invoke<OpenOutcome[]>("open_paths", { paths, origin, gesture });
+/** Opens files where they belong: a file that is not Kern's goes to its application. */
+export const openPaths = (paths: WirePath[], origin: Origin, gesture: Gesture = "default") => {
+  noteLaunch();
+  return invoke<OpenOutcome[]>("open_paths", { paths, origin, gesture });
+};
 
 /**
  * Registers `path` as open at `location`, a place of the calling window. `adoptingFrom` names the
@@ -574,6 +578,13 @@ export type DragTarget =
 export const clipSet = (op: ClipOp, paths: WirePath[]) => invoke<void>("clip_set", { op, paths });
 export const clipText = (text: string) => invoke<void>("clip_text", { text });
 export const clipGet = () => invoke<ClipContents | null>("clip_get");
+/**
+ * Pastes the picture on the clipboard (a screenshot, an image copied in a browser) into `dest` as
+ * a new file, `Pasted image <date> <time>.<ext>`; resolves to its path, or null when the clipboard
+ * holds no picture. The bytes stay on the Rust side. Undone as a created file is.
+ */
+export const clipPasteImage = (dest: WirePath) =>
+  invoke<WirePath | null>("clip_paste_image", { dest });
 /** Clears the clipboard only if it still holds exactly this operation on exactly these paths; resolves to whether it did. */
 export const clipClearIf = (op: ClipOp, paths: WirePath[]) =>
   invoke<boolean>("clip_clear_if", { op, paths });

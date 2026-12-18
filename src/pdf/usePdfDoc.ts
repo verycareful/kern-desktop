@@ -21,6 +21,7 @@ import {
   type WireEntry,
   type WireError,
   type WirePath,
+  type WirePdfOpened,
   type WireReadOnly,
   type WireStamp,
 } from "../ipc";
@@ -50,7 +51,7 @@ import { ensureSystemFonts } from "./system-fonts";
 import { thumbCache } from "./thumb-cache";
 import { useDocRegistration } from "./useDocRegistration";
 import { useExternalChange, type ExternalChangeState } from "./useExternalChange";
-import { usePdfSave, type PdfSave } from "./usePdfSave";
+import { usePdfSave, type PdfSave, type SaveCore } from "./usePdfSave";
 
 // One open PDF. The hook owns the engine's handle for the document: it opens on mount, asks for
 // the password an encrypted file needs, and closes the handle when the tab goes, so the engine
@@ -79,7 +80,10 @@ export interface PdfDoc extends PdfSave {
   modified: boolean;
   /** The file as it was opened, for the save that has to know it did not change. */
   stamp?: WireStamp;
-  /** Another place holds the file: it is shown and not saved. */
+  /**
+   * Why the document is shown and not changed: another place holds the file, or the engine holds
+   * it for reading only (`RebuiltNotEditable`, `RevisionNotEditable`). The engine's reason wins.
+   */
   readOnly: WireReadOnly | null;
   /** An edit can be made: the document is open, no other place holds the file, and it is not moving. */
   canEdit: boolean;
@@ -138,7 +142,10 @@ interface State {
   edit: EditState;
   changedPages: readonly number[];
   stamp?: WireStamp;
+  /** Another place holds the file. */
   readOnly: WireReadOnly | null;
+  /** The engine holds the document for reading only, and why. */
+  notEditable: WireReadOnly | null;
   moving: boolean;
 }
 
@@ -147,10 +154,17 @@ const OPENING: State = {
   edit: openedEdit(0, 0),
   changedPages: [],
   readOnly: null,
+  notEditable: null,
   moving: false,
 };
 
 const say = (text: string) => useOps.getState().notify(text);
+
+/** The engine's reason for holding an opened document for reading only, or null. */
+function notEditableOf(opened: WirePdfOpened): WireReadOnly | null {
+  if (opened.editable !== false) return null;
+  return { kind: opened.not_editable ?? "NotEditable", detail: "" };
+}
 
 export function usePdfDoc(tabId: string, path: WirePath, opts: PdfDocOptions = {}): PdfDoc {
   const [state, setState] = useState<State>(OPENING);
@@ -220,6 +234,7 @@ export function usePdfDoc(tabId: string, path: WirePath, opts: PdfDocOptions = {
           changedPages: [],
           stamp: opened.stamp,
           readOnly: s.readOnly,
+          notEditable: notEditableOf(opened),
           moving: false,
         }));
       } catch (e) {
@@ -299,6 +314,9 @@ export function usePdfDoc(tabId: string, path: WirePath, opts: PdfDocOptions = {
         };
         if (h === null || now.phase !== "ready") {
           return refuse(`${what} was not made: ${name} is not open.`);
+        }
+        if (now.notEditable) {
+          return refuse(`${what} was not made: ${name} is open for reading only.`);
         }
         if (now.readOnly) {
           return refuse(
@@ -513,11 +531,17 @@ export function usePdfDoc(tabId: string, path: WirePath, opts: PdfDocOptions = {
     },
     [tabId]
   );
-  const facts = useRef({ ready: false, readOnly: false, modified: false, moving: false });
+  const readOnly = state.notEditable ?? state.readOnly;
+  const facts = useRef<SaveCore["latest"]["current"]>({
+    ready: false,
+    readOnly: null,
+    modified: false,
+    moving: false,
+  });
   useLayoutEffect(() => {
     facts.current = {
       ready: state.phase === "ready",
-      readOnly: state.readOnly !== null,
+      readOnly,
       modified: state.edit.modified,
       moving: state.moving,
     };
@@ -586,11 +610,11 @@ export function usePdfDoc(tabId: string, path: WirePath, opts: PdfDocOptions = {
       canRedo: state.edit.canRedo,
       modified: state.edit.modified,
       stamp: state.stamp,
-      readOnly: state.readOnly,
-      canEdit: state.phase === "ready" && state.readOnly === null && !state.moving,
+      readOnly,
+      canEdit: state.phase === "ready" && readOnly === null && !state.moving,
       firstEditPending:
         state.phase === "ready" &&
-        state.readOnly === null &&
+        readOnly === null &&
         !state.moving &&
         writing.decidedFor !== state.handle,
       moving: state.moving,
@@ -612,6 +636,7 @@ export function usePdfDoc(tabId: string, path: WirePath, opts: PdfDocOptions = {
     [
       writing,
       state,
+      readOnly,
       external.change,
       external.watchError,
       setMoving,

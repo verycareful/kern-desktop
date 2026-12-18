@@ -361,13 +361,15 @@ test("a_file_deleted_on_disk_shows_the_banner_and_save_asks_before_recreating", 
   ipc.textCheck.mockResolvedValue("deleted");
   await act(async () => handlers["kernkraft://dir-changed"]?.({ key: "doc:t1" }));
   const banner = await screen.findByTestId("deleted-banner");
-  expect(banner).toHaveTextContent(/deleted/);
+  // A move out of the folder looks the same as a delete from here, so the words say either.
+  expect(banner).toHaveTextContent(/moved or deleted/);
   expect(banner).toHaveTextContent(/creates the file again/);
 
   act(() => view.dispatch({ changes: { from: 0, insert: "mine " } }));
   key(content, "s", { ctrlKey: true });
   const prompt = await screen.findByTestId("recreate-prompt");
   expect(prompt).toHaveTextContent("/home/a/notes.txt");
+  expect(prompt).toHaveTextContent(/notes\.txt was moved or deleted/);
   expect(ipc.textSave).not.toHaveBeenCalled();
   fireEvent.click(within(prompt).getByRole("button", { name: "Create the file again" }));
   await waitFor(() => expect(ipc.textSave).toHaveBeenCalledTimes(1));

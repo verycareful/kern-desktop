@@ -68,6 +68,7 @@ fn env(label: &str) -> Env {
             kern_lib::windows::adopted,
             kern_lib::windows::refuse_adoption,
             kern_lib::clipboard::clip_get,
+            kern_lib::clipboard::clip_paste_image,
             kern_lib::clipboard::clip_set,
             kern_lib::clipboard::clip_text,
             kern_lib::clipboard::clip_clear_if,
@@ -230,6 +231,30 @@ fn a_window_the_capability_does_not_name_may_not_clear_the_clipboard() {
     assert!(err.as_str().unwrap().contains("not allowed"), "{err}");
 }
 
+/// A picture on the clipboard is pasted into a folder by the windows that show folders: the main
+/// window and the editor's tree.
+#[test]
+fn the_main_and_editor_windows_may_paste_a_picture_and_no_other_window_may() {
+    let dest = json!({"dest": {"k": "Utf8", "v": "/a"}});
+    for label in ["main", "editor-1"] {
+        // Reached, so refused or answered by the command (it wants a focused window), never by
+        // the access control.
+        if let Err(err) = invoke(&env(label), "clip_paste_image", dest.clone()) {
+            assert!(
+                !err.as_str().is_some_and(|s| s.contains("not allowed")),
+                "{label}: {err}"
+            );
+        }
+    }
+    for label in ["settings", "stranger"] {
+        let err = invoke(&env(label), "clip_paste_image", dest.clone()).unwrap_err();
+        assert!(
+            err.as_str().unwrap().contains("not allowed"),
+            "{label}: {err}"
+        );
+    }
+}
+
 #[test]
 fn the_main_window_may_say_where_a_drag_is() {
     // Reached: the command refuses a path with a dot segment before it looks for a drag, and
@@ -341,7 +366,15 @@ fn an_editor_window_is_granted_every_command_its_capability_names() {
     let e = env("editor-1");
     let (kernkraft_cmds, kern_cmds) = granted_to_editors();
     // The page needs at least the commands of its tabs, its tree and its text.
-    for needed in ["list_dir", "text_open", "text_save", "mime_of", "watch_dir"] {
+    for needed in [
+        "list_dir",
+        "text_open",
+        "text_save",
+        "text_check",
+        "same_file",
+        "mime_of",
+        "watch_dir",
+    ] {
         assert!(kernkraft_cmds.iter().any(|c| c == needed), "{needed}");
     }
     for needed in ["doc_opened", "doc_closed", "detach_doc", "confirm_close"] {
@@ -647,7 +680,7 @@ fn every_window_that_holds_documents_may_report_a_rename_and_a_stranger_may_not(
 /// (drags out, the clipboard of files, drops, the default file manager), moving a tab to a window
 /// or taking a document in, and the files of other places. It does write the settings, for a PDF's
 /// panels and page layout.
-const NOT_FOR_DOCUMENT_WINDOWS: [&str; 25] = [
+const NOT_FOR_DOCUMENT_WINDOWS: [&str; 26] = [
     "binds_set",
     "binds_clear",
     "layout_get",
@@ -665,6 +698,7 @@ const NOT_FOR_DOCUMENT_WINDOWS: [&str; 25] = [
     "dnd_target",
     "remove_start_op",
     "clip_get",
+    "clip_paste_image",
     "clip_set",
     "fm1_status",
     "default_apps_overview",
@@ -701,7 +735,13 @@ fn a_document_window_is_granted_every_command_its_capability_names() {
     let e = env("doc-1");
     let (kernkraft_cmds, kern_cmds) = granted("doc.json", "doc-*");
     // The page needs at least its document's text, its registration, and the hand-over.
-    for needed in ["text_open", "text_save", "text_check", "watch_dir"] {
+    for needed in [
+        "text_open",
+        "text_save",
+        "text_check",
+        "same_file",
+        "watch_dir",
+    ] {
         assert!(kernkraft_cmds.iter().any(|c| c == needed), "{needed}");
     }
     for needed in [
@@ -824,7 +864,7 @@ fn a_document_window_may_put_text_on_the_clipboard_and_not_touch_the_clipboard_o
             "{err}"
         );
     }
-    for cmd in ["clip_get", "clip_set", "clip_clear_if"] {
+    for cmd in ["clip_get", "clip_paste_image", "clip_set", "clip_clear_if"] {
         assert!(!kern_cmds.iter().any(|c| c == cmd), "{cmd}");
         let err = invoke(&e, cmd, json!({})).unwrap_err();
         assert!(
@@ -860,57 +900,52 @@ fn opener_grants(name: &str) -> Vec<(String, Vec<String>)> {
         .collect()
 }
 
-/// A link in a PDF is handed to the system for the four schemes Kern Android also opens, and for
-/// nothing else: no file path, no reveal in the file manager, no other scheme.
+/// No window may start a program through the opener plugin, which would hand it Kern's whole
+/// environment: a PDF's link is opened through kernkraft, like every other launch.
 #[test]
-fn the_windows_that_show_a_pdf_may_open_only_web_mail_and_phone_addresses() {
-    let schemes = ["https://*", "http://*", "mailto:*", "tel:*"];
+fn no_window_may_open_anything_through_the_opener_plugin() {
     for (file, window) in [
         ("doc.json", "doc-1"),
         ("editor.json", "editor-1"),
         ("main.json", "main"),
+        ("settings.json", "settings"),
     ] {
-        let grants = opener_grants(file);
-        assert_eq!(
-            grants,
-            vec![(
-                "opener:allow-open-url".to_owned(),
-                schemes.iter().map(|s| (*s).to_owned()).collect()
-            )],
-            "{file}"
-        );
+        assert!(opener_grants(file).is_empty(), "{file}");
         let e = env(window);
         for (cmd, args) in [
             ("open_path", json!({"path": "/etc/hostname"})),
             ("reveal_item_in_dir", json!({"path": "/etc/hostname"})),
-            ("open_url", json!({"url": "file:///etc/hostname"})),
-            ("open_url", json!({"url": "ftp://example.org/a"})),
-            ("open_url", json!({"url": "javascript:alert(1)"})),
+            ("open_url", json!({"url": "https://example.org"})),
         ] {
             let err = invoke(&e, &format!("plugin:opener|{cmd}"), args.clone()).unwrap_err();
-            // A command no capability grants is "not allowed"; an address outside the scope of
-            // the grant is "Not allowed to open url".
             assert!(
-                err.as_str().unwrap().to_lowercase().contains("not allowed"),
+                err.as_str().unwrap().contains("not allowed"),
                 "{window} {cmd} {args}: {err}"
             );
         }
     }
 }
 
-/// Only the windows that show a PDF hold the grant (a PDF opened inside the app is a tab of the
-/// main window): the settings window has none.
+/// The windows that show a PDF reach kernkraft's `open_url`, which takes web, mail and phone
+/// addresses only and refuses anything else itself.
 #[test]
-fn the_settings_window_may_not_open_an_address() {
-    assert!(opener_grants("settings.json").is_empty());
-    let e = env("settings");
-    let err = invoke(
-        &e,
-        "plugin:opener|open_url",
-        json!({"url": "https://example.org"}),
-    )
-    .unwrap_err();
-    assert!(err.as_str().unwrap().contains("not allowed"), "{err}");
+fn the_windows_that_show_a_pdf_may_open_an_address_through_kernkraft() {
+    for window in ["doc-1", "editor-1", "main"] {
+        let e = env(window);
+        for url in [
+            "file:///etc/hostname",
+            "ftp://example.org/a",
+            "javascript:alert(1)",
+        ] {
+            let err = invoke(
+                &e,
+                &kernkraft("open_url"),
+                json!({"url": url, "terminal": null}),
+            )
+            .unwrap_err();
+            assert_eq!(err["kind"], "InvalidArgument", "{window} {url}: {err}");
+        }
+    }
 }
 
 #[test]
@@ -1137,9 +1172,9 @@ fn every_window_reads_the_binds_and_only_the_settings_window_changes_them() {
 
 /// The kernkraft PDF commands a window that shows a PDF sends: opening and closing it, a page's
 /// size, picture, text, search hits, links and annotations, an edit with its undo and redo, the
-/// save and the compacted copy, the jobs, and the font list read once at start. Merge, extract and
-/// split are in PDF_FILE_COMMANDS.
-const PDF_VIEW_COMMANDS: [&str; 18] = [
+/// save and the compacted copy of the open document, the jobs, and the font list read once at
+/// start. Merge, extract and split are in PDF_FILE_COMMANDS.
+const PDF_VIEW_COMMANDS: [&str; 17] = [
     "pdf_open",
     "pdf_close",
     "pdf_page_info",
@@ -1154,7 +1189,6 @@ const PDF_VIEW_COMMANDS: [&str; 18] = [
     "pdf_redo",
     "pdf_save",
     "pdf_compact",
-    "pdf_compact_file",
     "pdf_cancel_job",
     "pdf_job_progress",
     "pdf_set_system_fonts",
@@ -1221,6 +1255,19 @@ fn merge_extract_and_split_are_allowed_in_doc_and_editor_windows() {
         for cmd in PICK_COMMANDS {
             assert!(kern_cmds.iter().any(|c| c == cmd), "{file}: {cmd}");
         }
+    }
+}
+
+/// A compacted copy is made from the open document (`pdf_compact`); a file that is not open has
+/// no document to copy from, so no window that shows a PDF asks for one by its path.
+#[test]
+fn doc_and_editor_windows_are_refused_a_compacted_copy_of_a_file_by_its_path() {
+    for label in ["doc-1", "editor-1"] {
+        let err = invoke(&env(label), &kernkraft("pdf_compact_file"), json!({})).unwrap_err();
+        assert!(
+            err.as_str().unwrap().contains("not allowed"),
+            "{label}: {err}"
+        );
     }
 }
 

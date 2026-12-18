@@ -62,6 +62,7 @@ const COMMANDS: &[&str] = &[
     "default_apps_record",
     "clip_set",
     "clip_get",
+    "clip_paste_image",
     "clip_clear_if",
     "clip_text",
     "drag_out",

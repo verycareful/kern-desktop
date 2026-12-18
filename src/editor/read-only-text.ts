@@ -20,6 +20,10 @@ const SENTENCES: Record<string, string> = {
     "This file is already open in another place, so this copy is read-only: two editors on one file would lose one of them. Save As keeps your changes in another file.",
   NoWritePermission:
     "You do not have permission to write this file. Kern opens it read-only; Save As keeps a copy elsewhere.",
+  RebuiltNotEditable:
+    "Kern does not change this file in place, because its cross-reference was rebuilt. Save a compacted copy to edit it.",
+  RevisionNotEditable:
+    "Kern does not change this file in place, because it is an earlier revision. Save a compacted copy to edit it.",
 };
 
 /** Kern's own reason for a tab whose file was moved onto a file open in another place. */
