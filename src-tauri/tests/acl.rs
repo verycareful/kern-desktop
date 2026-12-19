@@ -948,6 +948,37 @@ fn the_windows_that_show_a_pdf_may_open_an_address_through_kernkraft() {
     }
 }
 
+/// Every window that shows text renders its Markdown and checks its syntax through kernkraft; the
+/// settings window does neither.
+#[test]
+fn the_windows_that_show_text_may_render_markdown_and_check_syntax() {
+    for window in ["doc-1", "editor-1", "main"] {
+        let e = env(window);
+        let found = invoke(
+            &e,
+            &kernkraft("syntax_check"),
+            json!({"format": "json", "text": "[1,]"}),
+        )
+        .unwrap();
+        assert_eq!(found.as_array().map(Vec::len), Some(1), "{window}: {found}");
+        let err = invoke(
+            &e,
+            &kernkraft("markdown_render"),
+            json!({"path": {"k": "Utf8", "v": "/does-not-exist/a.md"}, "source": "# A"}),
+        )
+        .unwrap_err();
+        assert_eq!(err["kind"], "Io", "{window}: {err}");
+    }
+    let settings = env("settings");
+    for cmd in ["syntax_check", "markdown_render"] {
+        let err = invoke(&settings, &kernkraft(cmd), json!({})).unwrap_err();
+        assert!(
+            err.as_str().is_some_and(|s| s.contains("not allowed")),
+            "{cmd}: {err}"
+        );
+    }
+}
+
 #[test]
 fn a_document_window_may_write_the_settings_for_its_panels_and_the_value_is_kept() {
     let e = env("doc-1");

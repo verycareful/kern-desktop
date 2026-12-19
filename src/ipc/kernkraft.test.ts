@@ -5,7 +5,15 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("./invoke", () => ({ invoke }));
 
-import { launchApp, openDefault, openTerminal, openUrl, textSave } from "./kernkraft";
+import {
+  launchApp,
+  markdownRender,
+  openDefault,
+  openTerminal,
+  openUrl,
+  syntaxCheck,
+  textSave,
+} from "./kernkraft";
 import { forgetLaunches, launchedWithin } from "./launches";
 import type { WirePath } from "./wire-path";
 
@@ -53,5 +61,36 @@ describe("launches", () => {
       await start();
       expect(launchedWithin(1000)).toBe(true);
     }
+  });
+});
+
+describe("markdown and syntax", () => {
+  beforeEach(() => invoke.mockReset());
+
+  test("markdown_render_passes_the_path_and_the_text", async () => {
+    const rendered = {
+      body: "<p>a</p>",
+      has_math: false,
+      has_code: false,
+      has_mermaid: false,
+      problems: [],
+    };
+    invoke.mockResolvedValue(rendered);
+    expect(await markdownRender(PATH, "a\n")).toBe(rendered);
+    expect(invoke).toHaveBeenCalledWith("plugin:kernkraft-tauri|markdown_render", {
+      path: PATH,
+      source: "a\n",
+    });
+  });
+
+  test("syntax_check_passes_the_format_and_the_text", async () => {
+    invoke.mockResolvedValue([{ from: 9, to: 10, message: "trailing comma" }]);
+    expect(await syntaxCheck("json", "{}")).toEqual([
+      { from: 9, to: 10, message: "trailing comma" },
+    ]);
+    expect(invoke).toHaveBeenCalledWith("plugin:kernkraft-tauri|syntax_check", {
+      format: "json",
+      text: "{}",
+    });
   });
 });

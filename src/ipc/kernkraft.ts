@@ -270,6 +270,61 @@ export const textCheck = (path: WirePath, stamp: WireStamp) =>
 export const sameFile = (path: WirePath, stamp: WireStamp) =>
   invoke<boolean>(cmd("same_file"), { path, stamp });
 
+// ---- Markdown and syntax checks (kernkraft-markdown, kernkraft-syntax) ----
+
+/** The kinds of problem the Markdown renderer reports; "other" for one this build does not name. */
+export type MarkdownProblemKind =
+  | "image_missing"
+  | "image_too_large"
+  | "image_type"
+  | "image_remote"
+  | "link_missing_file"
+  | "link_missing_heading"
+  | "front_matter"
+  | "other";
+
+/** Something in a Markdown document the preview cannot show as written. */
+export interface WireProblem {
+  /** The first and last source lines, 1-based and inclusive. */
+  lines: [number, number];
+  kind: MarkdownProblemKind;
+  /** A short description in English. */
+  message: string;
+}
+
+/** A Markdown document rendered for the preview page. */
+export interface WireRendered {
+  /** The HTML body, with `data-sourcepos` on every block. */
+  body: string;
+  /** The page needs KaTeX, its code colouring, Mermaid. */
+  has_math: boolean;
+  has_code: boolean;
+  has_mermaid: boolean;
+  /** In source order. */
+  problems: WireProblem[];
+}
+
+/**
+ * Renders `source`, the text of the Markdown file at `path`; its relative images and links are
+ * resolved in the folder `path` is in, which must exist (the file itself need not).
+ */
+export const markdownRender = (path: WirePath, source: string) =>
+  invoke<WireRendered>(cmd("markdown_render"), { path, source });
+
+/** The formats kernkraft checks exactly. */
+export type SyntaxFormat = "json" | "toml" | "yaml" | "xml";
+
+/** A syntax error as a range of the checked text, in UTF-16 code units, as the editor counts. */
+export interface WireDiagnostic {
+  from: number;
+  to: number;
+  message: string;
+}
+
+/** The first syntax error of `text` read as `format`; none for valid text. */
+export const syntaxCheck = (format: SyntaxFormat, text: string) =>
+  invoke<WireDiagnostic[]>(cmd("syntax_check"), { format, text });
+
 // ---- thumbnails ----
 
 export type ThumbSize = "normal" | "large";
