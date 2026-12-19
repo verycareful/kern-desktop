@@ -17,6 +17,9 @@ export const PREVIEW_URL = "kern-preview://localhost/preview.html";
 /** The iframe's sandbox: scripts, and nothing that would join it to the app's origin. */
 export const PREVIEW_SANDBOX = "allow-scripts";
 
+/** The label the page gives an image that cannot be shown, before its description. */
+export const IMAGE_MISSING = "Image not shown";
+
 const PROTOCOL = 1;
 
 export type PreviewEvent =
@@ -40,15 +43,25 @@ type Pending = { resolve(value: unknown): void; reject(error: Error): void };
 export class PreviewHost {
   private readonly frame: HTMLIFrameElement;
   private readonly onEvent: (event: PreviewEvent) => void;
+  private readonly onReload: () => void;
   private readonly pending = new Map<number, Pending>();
   private queue: { id: number; method: PreviewMethod; args: unknown[] }[] = [];
   private loaded = false;
   private nextId = 1;
   private disposed = false;
 
-  constructor(frame: HTMLIFrameElement, onEvent: (event: PreviewEvent) => void) {
+  /**
+   * `onReload` is told when the page loads again after its first load (the frame reloaded): the
+   * new page knows nothing it was told, so the caller tells it again.
+   */
+  constructor(
+    frame: HTMLIFrameElement,
+    onEvent: (event: PreviewEvent) => void,
+    onReload: () => void = () => undefined
+  ) {
     this.frame = frame;
     this.onEvent = onEvent;
+    this.onReload = onReload;
     window.addEventListener("message", this.onMessage);
     frame.addEventListener("load", this.onLoad);
   }
@@ -83,8 +96,9 @@ export class PreviewHost {
 
   private readonly onLoad = () => {
     // A page that loads again (the frame reloaded) has lost what it was asked: those calls are
-    // refused, and the ones made since go to the new page.
-    if (this.loaded) {
+    // refused, and the caller is told so it can tell the new page again.
+    const again = this.loaded;
+    if (again) {
       for (const p of this.pending.values()) p.reject(new Error("the preview page loaded again"));
       this.pending.clear();
     }
@@ -92,6 +106,7 @@ export class PreviewHost {
     const queued = this.queue;
     this.queue = [];
     for (const call of queued) this.post(call);
+    if (again) this.onReload();
   };
 
   private readonly onMessage = (message: MessageEvent) => {

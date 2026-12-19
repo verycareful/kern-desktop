@@ -63,3 +63,10 @@ test("a_link_with_no_application_for_its_scheme_says_why_and_stays", async () =>
   );
   expect(onClose).not.toHaveBeenCalled();
 });
+
+test("names_what_holds_the_link", () => {
+  render(
+    <LinkPrompt url="https://example.org/" holder="This document" onClose={() => undefined} />
+  );
+  expect(screen.getByText("This document links to an address outside Kern:")).toBeTruthy();
+});

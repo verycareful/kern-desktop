@@ -1,37 +1,65 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import { useEffect } from "react";
+import { useEffect, useRef, type Ref } from "react";
 import type { EditorView } from "@codemirror/view";
-import type { WirePath } from "../ipc";
+import type { Text } from "@codemirror/state";
+import type { WirePath, WireRendered } from "../ipc";
 import { errorText } from "../ops/error-text";
 import { useOps } from "../ops/useOps";
+import { LinkPrompt } from "../pdf/LinkPrompt";
+import { useLinkPrompt } from "../pdf/pdf-link-prompt";
 import { setExternalDiagnostics } from "./diagnostics";
-import { MarkdownPreview } from "./MarkdownPreview";
+import { MarkdownPreview, type MarkdownPreviewHandle, type PageProblem } from "./MarkdownPreview";
+import { followPreviewLink } from "./preview-links";
+import { usePreviewTheme } from "./preview-theme";
 import { useEditorDoc } from "./useEditorDoc";
 import { problemDiagnostics, useRendered } from "./useRendered";
 
 // The Markdown side of a Markdown file's editor: kernkraft renders the text
 // after each pause in typing (useRendered); the render is shown in the
-// preview, and its problems are marked on the lines they are about while
-// errors are shown. It is a component of its own so that the text it follows
-// renders it, and not the editor.
+// preview, and the problems of the render and of the page that finished it
+// are marked on the lines they are about while errors are shown. It is a
+// component of its own so that the text it follows renders it, and not the
+// editor.
 
 export function MarkdownSide(props: {
+  tabId: string;
   view: EditorView;
   path: WirePath;
   name: string;
   showErrors: boolean;
+  preview?: Ref<MarkdownPreviewHandle>;
 }) {
-  const { view, path, name, showErrors } = props;
+  const { tabId, view, path, name, showErrors } = props;
   const doc = useEditorDoc(view);
   const { rendered, error } = useRendered(path, doc);
+  const theme = usePreviewTheme();
+  const linkUrl = useLinkPrompt((s) => s.byTab[tabId]);
+  const closeLink = useLinkPrompt((s) => s.close);
+  // The text each render was made from: a render only arrives for the text as it is.
+  const renderedFrom = useRef(new WeakMap<WireRendered, Text>());
 
   useEffect(() => {
     if (!view.dom.isConnected) return;
+    if (rendered) renderedFrom.current.set(rendered, view.state.doc);
     const list =
       showErrors && rendered ? problemDiagnostics(view.state.doc, rendered.problems) : null;
     view.dispatch({ effects: setExternalDiagnostics.of({ source: "markdown", list }) });
   }, [rendered, showErrors, view]);
+
+  useEffect(() => {
+    if (showErrors || !view.dom.isConnected) return;
+    view.dispatch({ effects: setExternalDiagnostics.of({ source: "preview", list: null }) });
+  }, [showErrors, view]);
+
+  const onProblems = (problems: PageProblem[], from: WireRendered) => {
+    // Problems of a render the text has moved on from would land on the wrong lines; the next
+    // render brings them again.
+    if (!showErrors || !view.dom.isConnected) return;
+    if (renderedFrom.current.get(from) !== view.state.doc) return;
+    const list = problemDiagnostics(view.state.doc, problems, "preview");
+    view.dispatch({ effects: setExternalDiagnostics.of({ source: "preview", list }) });
+  };
 
   const why = error ? errorText(error) : null;
   useEffect(() => {
@@ -39,5 +67,19 @@ export function MarkdownSide(props: {
     // Said once for each new reason.
   }, [why]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return <MarkdownPreview rendered={rendered} name={name} />;
+  return (
+    <>
+      <MarkdownPreview
+        ref={props.preview}
+        rendered={rendered}
+        name={name}
+        theme={theme}
+        onLink={(href) => followPreviewLink(tabId, href)}
+        onProblems={onProblems}
+      />
+      {linkUrl !== undefined && (
+        <LinkPrompt url={linkUrl} holder="This document" onClose={() => closeLink(tabId)} />
+      )}
+    </>
+  );
 }

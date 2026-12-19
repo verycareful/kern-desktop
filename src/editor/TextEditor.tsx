@@ -408,7 +408,13 @@ export function TextEditor(props: {
       <div className="kern-doc-body" hidden={!ready}>
         <div className="kern-doc-host" ref={host} data-testid="editor-host" />
         {ready && markdown && shownView && (
-          <MarkdownSide view={shownView} path={path} name={name} showErrors={showErrors} />
+          <MarkdownSide
+            tabId={tabId}
+            view={shownView}
+            path={path}
+            name={name}
+            showErrors={showErrors}
+          />
         )}
       </div>
       {ready && showErrors && shownView && <EditorChecks view={shownView} path={path} />}

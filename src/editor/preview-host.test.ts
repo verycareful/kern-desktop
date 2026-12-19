@@ -98,3 +98,18 @@ test("a_closed_host_refuses_calls_and_hears_nothing", async () => {
   fromPage({ kernPreview: 1, event: { type: "scroll", line: 3 } });
   expect(events).toEqual([]);
 });
+
+test("the_caller_is_told_when_the_page_loads_again_and_not_on_the_first_load", () => {
+  host.dispose();
+  const reloads: number[] = [];
+  host = new PreviewHost(
+    frame,
+    () => undefined,
+    () => reloads.push(sent.length)
+  );
+  loaded();
+  expect(reloads).toEqual([]);
+  void host.call("topLine").catch(() => undefined);
+  loaded();
+  expect(reloads).toEqual([1]);
+});

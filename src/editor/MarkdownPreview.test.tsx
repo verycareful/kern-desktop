@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { createRef } from "react";
+import { afterEach, expect, test, vi } from "vitest";
+import type { WireRendered } from "../ipc";
+import { MarkdownPreview, type MarkdownPreviewHandle } from "./MarkdownPreview";
+import { IMAGE_MISSING } from "./preview-host";
+import type { PreviewTheme } from "./preview-theme";
+
+afterEach(cleanup);
+
+const LIGHT: PreviewTheme = {
+  dark: false,
+  background: "#ffffffff",
+  text: "#111111ff",
+  muted: "#666666ff",
+  accent: "#3f5b8bff",
+  surface: "#f1f2f4ff",
+  border: "#ddddddff",
+};
+const DARK: PreviewTheme = { ...LIGHT, dark: true, background: "#000000ff" };
+
+const rendered = (body: string, extra: Partial<WireRendered> = {}): WireRendered => ({
+  body,
+  has_math: false,
+  has_code: false,
+  has_mermaid: false,
+  problems: [],
+  ...extra,
+});
+
+type Call = { kernPreview: 1; id: number; method: string; args: unknown[] };
+
+/** Mounts a preview whose frame records what it is sent, and loads its page. */
+function mount(props: Partial<Parameters<typeof MarkdownPreview>[0]> = {}) {
+  const ref = createRef<MarkdownPreviewHandle>();
+  const view = render(
+    <MarkdownPreview rendered={null} name="notes.md" theme={LIGHT} ref={ref} {...props} />
+  );
+  const frame = screen.getByTitle("Preview of notes.md") as HTMLIFrameElement;
+  const sent: Call[] = [];
+  vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation((m: unknown) => {
+    sent.push(m as Call);
+  });
+  const fromPage = (data: unknown) =>
+    act(() =>
+      window.dispatchEvent(
+        new MessageEvent("message", { data, source: frame.contentWindow, origin: "null" })
+      )
+    );
+  const load = () => act(() => frame.dispatchEvent(new Event("load")));
+  return { ref, view, frame, sent, fromPage, load };
+}
+
+test("the_frame_is_sandboxed_to_scripts_and_shows_the_preview_page", () => {
+  const { frame } = mount();
+  expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+  expect(frame.getAttribute("src")).toBe("kern-preview://localhost/preview.html");
+});
+
+test("the_page_is_given_its_strings_the_theme_and_the_render_once_it_loads", () => {
+  const { view, sent, load } = mount();
+  view.rerender(<MarkdownPreview rendered={rendered("<p>a</p>")} name="notes.md" theme={LIGHT} />);
+  expect(sent).toEqual([]);
+  load();
+  expect(sent.map((c) => [c.method, c.args])).toEqual([
+    ["setStrings", [{ imageMissing: IMAGE_MISSING }]],
+    ["setTheme", [LIGHT]],
+    ["show", [{ body: "<p>a</p>", hasMath: false, hasCode: false, hasMermaid: false }]],
+  ]);
+});
+
+test("the_theme_follows_the_app", () => {
+  const { view, sent, load } = mount();
+  load();
+  sent.length = 0;
+  view.rerender(<MarkdownPreview rendered={null} name="notes.md" theme={DARK} />);
+  expect(sent.map((c) => [c.method, c.args])).toEqual([["setTheme", [DARK]]]);
+});
+
+test("a_reloaded_page_is_told_everything_again", () => {
+  const r = rendered("<p>b</p>", { has_math: true });
+  const { sent, load } = mount({ rendered: r });
+  load();
+  sent.length = 0;
+  load();
+  expect(sent.map((c) => c.method)).toEqual(["setStrings", "setTheme", "show"]);
+});
+
+test("links_scrolling_and_problems_go_to_their_handlers", () => {
+  const onLink = vi.fn();
+  const onScrollLine = vi.fn();
+  const onProblems = vi.fn();
+  const r = rendered("<p>$x$</p>", { has_math: true });
+  const { fromPage, load } = mount({ rendered: r, onLink, onScrollLine, onProblems });
+  load();
+  fromPage({ kernPreview: 1, event: { type: "link", href: "https://example.org/" } });
+  fromPage({ kernPreview: 1, event: { type: "scroll", line: 12 } });
+  const problems = [{ lines: [3, 3], kind: "math", message: "Undefined control sequence" }];
+  fromPage({ kernPreview: 1, event: { type: "problems", problems } });
+  expect(onLink).toHaveBeenCalledWith("https://example.org/");
+  expect(onScrollLine).toHaveBeenCalledWith(12);
+  expect(onProblems).toHaveBeenCalledWith(problems, r);
+});
+
+test("the_handle_finds_and_scrolls_in_the_page", async () => {
+  const { ref, sent, fromPage, load } = mount();
+  load();
+  sent.length = 0;
+  const found = ref.current!.find("kern", { wholeWord: true });
+  const call = sent[0]!;
+  expect([call.method, call.args]).toEqual(["find", ["kern", { wholeWord: true }]]);
+  fromPage({ kernPreview: 1, id: call.id, result: { total: 2 } });
+  await expect(found).resolves.toEqual({ total: 2 });
+
+  const step = ref.current!.findStep(-1);
+  fromPage({ kernPreview: 1, id: sent[1]!.id, result: { current: 2, total: 2 } });
+  await expect(step).resolves.toEqual({ current: 2, total: 2 });
+
+  const scrolled = ref.current!.scrollToLine(40);
+  expect([sent[2]!.method, sent[2]!.args]).toEqual(["scrollToLine", [40]]);
+  fromPage({ kernPreview: 1, id: sent[2]!.id, result: null });
+  await expect(scrolled).resolves.toBeUndefined();
+});
+
+test("a_call_the_page_refuses_answers_null", async () => {
+  const { ref, sent, fromPage, load } = mount();
+  load();
+  sent.length = 0;
+  const found = ref.current!.find("(");
+  fromPage({ kernPreview: 1, id: sent[0]!.id, error: "bad pattern" });
+  await expect(found).resolves.toBeNull();
+});

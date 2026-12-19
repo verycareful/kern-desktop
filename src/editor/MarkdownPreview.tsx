@@ -1,48 +1,145 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import { useEffect, useRef } from "react";
+import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import type { WireRendered } from "../ipc";
-import { PREVIEW_SANDBOX, PREVIEW_URL, PreviewHost, type PreviewEvent } from "./preview-host";
+import {
+  IMAGE_MISSING,
+  PREVIEW_SANDBOX,
+  PREVIEW_URL,
+  PreviewHost,
+  type PreviewEvent,
+  type PreviewMethod,
+} from "./preview-host";
+import type { PreviewTheme } from "./preview-theme";
 
-// The Markdown preview: kernkraft's preview page in a sandboxed iframe
-// (preview-host.ts), showing the latest render of the document.
+// The Markdown preview: kernkraft's preview page in a sandboxed iframe (preview-host.ts), showing
+// the latest render of the document in the app's colours. The page tells the app of a click on a
+// link (it never follows one), of the first source line in view as it scrolls, and of the
+// problems it found finishing a render (maths, diagrams).
+
+/** A problem the page found finishing a render: a formula or a diagram it could not draw. */
+export interface PageProblem {
+  /** The first and last source lines, 1-based and inclusive. */
+  lines: [number, number];
+  kind: string;
+  message: string;
+}
+
+export interface FindOptions {
+  matchCase?: boolean;
+  wholeWord?: boolean;
+}
+
+/** What the preview's owner can ask of it. Each answer is null when the page could not answer. */
+export interface MarkdownPreviewHandle {
+  /** Marks every match of `query`. */
+  find(query: string, options?: FindOptions): Promise<{ total: number } | null>;
+  /** Moves to the next (1) or previous (-1) match. */
+  findStep(step: 1 | -1): Promise<{ current: number; total: number } | null>;
+  /** Removes the marks. */
+  findClear(): Promise<void>;
+  /** Brings the block of source line `line` (1-based) to the top. */
+  scrollToLine(line: number): Promise<void>;
+}
 
 export function MarkdownPreview(props: {
   rendered: WireRendered | null;
   /** The file's name, for assistive technology. */
   name: string;
-  onEvent?: (event: PreviewEvent) => void;
+  theme: PreviewTheme;
+  onLink?: (href: string) => void;
+  onScrollLine?: (line: number) => void;
+  /** The page's problems with the render they were found in. */
+  onProblems?: (problems: PageProblem[], rendered: WireRendered) => void;
+  ref?: Ref<MarkdownPreviewHandle>;
 }) {
-  const { rendered, name } = props;
+  const { rendered, name, theme } = props;
   const frame = useRef<HTMLIFrameElement>(null);
   const host = useRef<PreviewHost | null>(null);
-  const onEvent = useRef(props.onEvent);
+  const handlers = useRef(props);
   useEffect(() => {
-    onEvent.current = props.onEvent;
+    handlers.current = props;
   });
+  // What the page was last told, to tell a reloaded page again.
+  const told = useRef<{ theme: PreviewTheme; rendered: WireRendered | null }>({
+    theme,
+    rendered: null,
+  });
+  // The render the page is finishing: the next problems are about it.
+  const shown = useRef<WireRendered | null>(null);
+  // Shows a render in the page, while there is one.
+  const showRef = useRef<((r: WireRendered) => void) | null>(null);
 
   useEffect(() => {
     if (!frame.current) return;
-    const h = new PreviewHost(frame.current, (e) => onEvent.current?.(e));
+    const quiet = (p: Promise<unknown>) => void p.catch(() => undefined);
+    const show = (h: PreviewHost, r: WireRendered) => {
+      shown.current = r;
+      // A page that is gone or reloaded is shown the render again.
+      quiet(
+        h.call("show", {
+          body: r.body,
+          hasMath: r.has_math,
+          hasCode: r.has_code,
+          hasMermaid: r.has_mermaid,
+        })
+      );
+    };
+    const greet = (h: PreviewHost) => {
+      quiet(h.call("setStrings", { imageMissing: IMAGE_MISSING }));
+      quiet(h.call("setTheme", told.current.theme));
+      if (told.current.rendered) show(h, told.current.rendered);
+    };
+    const onEvent = (e: PreviewEvent) => {
+      const p = handlers.current;
+      if (e.type === "link") p.onLink?.(e.href);
+      else if (e.type === "scroll") p.onScrollLine?.(e.line);
+      else if (e.type === "problems" && shown.current) p.onProblems?.(e.problems, shown.current);
+    };
+    const h = new PreviewHost(frame.current, onEvent, () => greet(h));
     host.current = h;
+    greet(h);
+    showRef.current = (r) => show(h, r);
     return () => {
       h.dispose();
       host.current = null;
+      showRef.current = null;
     };
   }, []);
 
   useEffect(() => {
-    if (!rendered) return;
-    host.current
-      ?.call("show", {
-        body: rendered.body,
-        hasMath: rendered.has_math,
-        hasCode: rendered.has_code,
-        hasMermaid: rendered.has_mermaid,
-      })
-      // A page that is gone or reloaded is shown the next render.
-      .catch(() => undefined);
+    if (told.current.theme === theme) return;
+    told.current.theme = theme;
+    host.current?.call("setTheme", theme).catch(() => undefined);
+  }, [theme]);
+
+  useEffect(() => {
+    if (!rendered || told.current.rendered === rendered) return;
+    told.current.rendered = rendered;
+    showRef.current?.(rendered);
   }, [rendered]);
+
+  useImperativeHandle(
+    props.ref,
+    () => {
+      const ask = async <T,>(method: PreviewMethod, ...args: unknown[]): Promise<T | null> => {
+        const h = host.current;
+        if (!h) return null;
+        try {
+          return await h.call<T>(method, ...args);
+        } catch {
+          return null;
+        }
+      };
+      return {
+        find: (query, options = {}) => ask<{ total: number }>("find", query, options),
+        findStep: (step) => ask<{ current: number; total: number }>("findStep", step),
+        findClear: async () => void (await ask("findClear")),
+        scrollToLine: async (line) => void (await ask("scrollToLine", line)),
+      };
+    },
+    []
+  );
 
   return (
     <div className="kern-md-preview" data-testid="markdown-preview">

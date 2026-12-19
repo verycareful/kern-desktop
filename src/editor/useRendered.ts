@@ -8,7 +8,6 @@ import {
   toWireError,
   type WireError,
   type WirePath,
-  type WireProblem,
   type WireRendered,
 } from "../ipc";
 import type { EditorDiagnostic } from "./diagnostics";
@@ -65,17 +64,19 @@ export function useRendered(path: WirePath | null, doc: Text | null): RenderStat
 }
 
 /**
- * The problems of a render as marks on the lines of `doc` they are about: from the start of the
- * first line to the end of the last, clamped to the text as it is now.
+ * The problems of a render (or of the page that finished it) as marks of `source` on the lines of
+ * `doc` they are about: from the start of the first line to the end of the last, clamped to the
+ * text as it is now.
  */
 export function problemDiagnostics(
   doc: Text,
-  problems: readonly WireProblem[]
+  problems: readonly { lines: [number, number]; kind: string; message: string }[],
+  source: "markdown" | "preview" = "markdown"
 ): EditorDiagnostic[] {
   return problems.map((p) => {
     const first = doc.line(Math.min(Math.max(p.lines[0], 1), doc.lines));
     const last = doc.line(Math.min(Math.max(p.lines[1], p.lines[0], 1), doc.lines));
     const to = last.to > first.from ? last.to : Math.min(first.from + 1, doc.length);
-    return { from: first.from, to, message: p.message, source: "markdown" };
+    return { from: first.from, to, message: p.message, source };
   });
 }

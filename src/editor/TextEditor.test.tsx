@@ -46,6 +46,7 @@ import { useDocStatus } from "./doc-status";
 import { TextEditor } from "./TextEditor";
 import { LINT_DELAY_MS } from "./diagnostics";
 import { useDocErrors } from "./error-list";
+import { useLinkPrompt } from "../pdf/pdf-link-prompt";
 
 const p = (v: string): WirePath => ({ k: "Utf8", v });
 const FILE = p("/home/a/notes.txt");
@@ -96,6 +97,7 @@ beforeEach(() => {
   ipc.openDefault.mockResolvedValue(undefined);
   ipc.userDirs.mockResolvedValue({ home: p("/home/a"), dirs: [] });
   ipc.mimeOf.mockResolvedValue({ mime: "text/plain", is_text: true });
+  useLinkPrompt.setState({ byTab: {} });
   ipc.markdownRender.mockResolvedValue({
     body: "",
     has_math: false,
@@ -881,6 +883,44 @@ test("markdown_problems_are_marked_on_their_lines", async () => {
   await waitFor(() =>
     expect(host.querySelector(".cm-lintRange-error")?.textContent).toBe("![x](x.png)")
   );
+});
+
+/** A message from the preview page of the open Markdown file. */
+function fromPreview(data: unknown) {
+  const frame = screen.getByTitle(/^Preview of /) as HTMLIFrameElement;
+  act(() =>
+    window.dispatchEvent(
+      new MessageEvent("message", { data, source: frame.contentWindow, origin: "null" })
+    )
+  );
+}
+
+test("the_preview_pages_problems_are_marked_on_their_lines", async () => {
+  const { host } = await mountFile(p("/home/a/notes.md"), "# A\n\n$$\\nope$$\n");
+  await waitFor(() => expect(ipc.markdownRender).toHaveBeenCalled());
+  await act(async () => undefined);
+  fromPreview({
+    kernPreview: 1,
+    event: {
+      type: "problems",
+      problems: [{ lines: [3, 3], kind: "math", message: "Undefined control sequence" }],
+    },
+  });
+  await waitFor(() =>
+    expect(useDocErrors.getState().byTab.t1?.map((e) => [e.line, e.message])).toEqual([
+      [3, "Undefined control sequence"],
+    ])
+  );
+  await waitFor(() =>
+    expect(host.querySelector(".cm-lintRange-error")?.textContent).toBe("$$\\nope$$")
+  );
+});
+
+test("a_web_link_in_the_preview_asks_before_opening", async () => {
+  await mountFile(p("/home/a/notes.md"), "[a](https://example.org/)\n");
+  fromPreview({ kernPreview: 1, event: { type: "link", href: "https://example.org/" } });
+  expect(await screen.findByText("This document links to an address outside Kern:")).toBeTruthy();
+  expect(screen.getByTestId("link-address").textContent).toBe("https://example.org/");
 });
 
 test("a_json_file_shows_kernkrafts_exact_error_in_place_of_the_parsers", async () => {
