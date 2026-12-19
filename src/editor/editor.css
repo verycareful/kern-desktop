@@ -176,3 +176,21 @@
   color: var(--kern-link);
   text-decoration: underline;
 }
+
+/* Syntax errors (diagnostics.ts). The underline and the gutter marker keep @codemirror/lint's own
+   red, the colour an error has in every editor; the hover card follows the theme. The source of an
+   error (parser, kernkraft) is Kern's own bookkeeping and is not shown. */
+.kern-doc-host .cm-tooltip {
+  color: var(--kern-text);
+  background: var(--kern-surface);
+  border: 1px solid var(--kern-border);
+  border-radius: var(--kern-radius-small);
+}
+
+.kern-doc-host .cm-tooltip-lint .cm-diagnostic {
+  font-family: var(--kern-font-ui);
+}
+
+.kern-doc-host .cm-diagnosticSource {
+  display: none;
+}

@@ -39,12 +39,14 @@ import { ReadOnlyBanner } from "./ReadOnlyBanner";
 import { MOVED_ONTO_OPEN } from "./read-only-text";
 import { useTextDoc } from "./useTextDoc";
 import { languageFor, loadLanguage } from "./language";
+import { diagnosticsSource } from "./diagnostics";
 import "./editor.css";
 
 // The text editor of a document tab. CodeMirror
 // 6 with line numbers, undo and redo, find and replace, and colouring by the
 // file's language (language.ts), which loads after the text is shown and
-// leaves the text plain when the file has none. The text is CodeMirror's: the React side holds
+// leaves the text plain when the file has none, with its syntax errors marked
+// (diagnostics.ts). The text is CodeMirror's: the React side holds
 // only what the user must be told (useTextDoc), and the cursor position goes
 // to the status bar through its own store (doc-status.ts), so a cursor move
 // does not render this component.
@@ -175,6 +177,7 @@ export function TextEditor(props: {
         parts.current.zoom.of(zoomTheme(latest.current.zoom)),
         parts.current.language.of([]),
         syntaxHighlighting(classHighlighter),
+        diagnosticsSource(),
         EditorView.contentAttributes.of({ "aria-label": `Text of ${baseName(path)}` }),
       ],
     });

@@ -42,6 +42,7 @@ import { useOps } from "../ops/useOps";
 import { useTabs, type DocTab } from "../store/tabs";
 import { useDocStatus } from "./doc-status";
 import { TextEditor } from "./TextEditor";
+import { LINT_DELAY_MS } from "./diagnostics";
 
 const p = (v: string): WirePath => ({ k: "Utf8", v });
 const FILE = p("/home/a/notes.txt");
@@ -742,4 +743,23 @@ test("a_language_that_fails_to_load_leaves_the_text_plain_and_says_so", async ()
   expect(JSON.stringify(useOps.getState().notice)).toContain("Rust colouring");
   expect(coloured(host)).toHaveLength(0);
   expect(view.state.doc.toString()).toBe("fn main() {}\n");
+});
+
+test("a_syntax_error_is_underlined_once_the_text_rests", async () => {
+  const { host } = await mountFile(
+    p("/home/a/main.rs"),
+    "fn main() {\n    let x = 1\n    let y = 2;\n}\n"
+  );
+  await waitFor(() => expect(host.querySelector(".cm-lintRange-error")?.textContent).toBe("let"), {
+    timeout: 4000,
+  });
+  expect(host.querySelector(".cm-lint-marker-error")).not.toBeNull();
+});
+
+test("a_valid_file_has_no_error_marks", async () => {
+  const { host } = await mountFile(p("/home/a/main.rs"), "fn main() {\n    let x = 1;\n}\n");
+  await waitFor(() => expect(host.querySelector(".tok-keyword")).not.toBeNull());
+  // Past the time the text must rest before the errors are looked for.
+  await act(() => new Promise((r) => setTimeout(r, LINT_DELAY_MS + 250)));
+  expect(host.querySelector(".cm-lintRange-error")).toBeNull();
 });
