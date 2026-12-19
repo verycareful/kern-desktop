@@ -47,6 +47,7 @@ import { TextEditor } from "./TextEditor";
 import { LINT_DELAY_MS } from "./diagnostics";
 import { useDocErrors } from "./error-list";
 import { useLinkPrompt } from "../pdf/pdf-link-prompt";
+import { findInMarkdown } from "./preview-find";
 
 const p = (v: string): WirePath => ({ k: "Utf8", v });
 const FILE = p("/home/a/notes.txt");
@@ -960,6 +961,40 @@ test("side_by_side_the_preview_follows_the_text_and_the_text_the_preview", async
   fireEvent.scroll(host.querySelector(".cm-scroller")!);
   await act(() => new Promise((r) => setTimeout(r, 50)));
   expect(sent.some((m) => m.method === "scrollToLine")).toBe(false);
+});
+
+test("find_goes_to_the_preview_shown_alone_and_to_the_text_in_edit", async () => {
+  const { host } = await mountFile(p("/home/a/notes.md"), "kern one\nkern two\n");
+  const frame = screen.getByTitle(/^Preview of /) as HTMLIFrameElement;
+  const sent: { id: number; method: string; args: unknown[] }[] = [];
+  vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation((m: unknown) => {
+    sent.push(m as { id: number; method: string; args: unknown[] });
+  });
+  act(() => frame.dispatchEvent(new Event("load")));
+  await waitFor(() => expect(ipc.markdownRender).toHaveBeenCalled());
+  await act(async () => undefined);
+  act(() => useTabs.getState().setMarkdownView("t1", "preview"));
+  act(() => void findInMarkdown("t1"));
+  const bar = await screen.findByTestId("preview-find");
+  const field = within(bar).getByRole("searchbox", { name: "Find" });
+  expect(document.activeElement).toBe(field);
+  fireEvent.change(field, { target: { value: "kern" } });
+  const asked = sent.filter((m) => m.method === "find").pop()!;
+  expect(asked.args).toEqual(["kern", { matchCase: false, wholeWord: false }]);
+  fromPreview({ kernPreview: 1, id: asked.id, result: { total: 2 } });
+  await waitFor(() => expect(sent.some((m) => m.method === "findStep")).toBe(true));
+  const step = sent.find((m) => m.method === "findStep")!;
+  fromPreview({ kernPreview: 1, id: step.id, result: { current: 1, total: 2 } });
+  await waitFor(() => expect(screen.getByTestId("preview-find-count").textContent).toBe("1 of 2"));
+  // Escape closes the bar and takes the marks off the page.
+  fireEvent.keyDown(field, { key: "Escape" });
+  expect(screen.queryByTestId("preview-find")).toBeNull();
+  expect(sent.some((m) => m.method === "findClear")).toBe(true);
+
+  // In Edit, Ctrl+F is the text's own find.
+  act(() => useTabs.getState().setMarkdownView("t1", "edit"));
+  act(() => void findInMarkdown("t1"));
+  await waitFor(() => expect(host.querySelector(".cm-search")).not.toBeNull());
 });
 
 test("a_file_that_is_not_markdown_has_no_view_and_no_preview", async () => {

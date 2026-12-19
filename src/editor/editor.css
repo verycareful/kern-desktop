@@ -290,3 +290,13 @@
 .kern-doc-body[data-md-view="preview"] > .kern-md-preview {
   border-left: none;
 }
+
+/* The preview's find bar sits above the page. */
+.kern-md-preview {
+  flex-direction: column;
+}
+
+.kern-md-preview-frame {
+  min-height: 0;
+  flex: 1;
+}

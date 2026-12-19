@@ -15,6 +15,17 @@ import { usePreviewTheme } from "./preview-theme";
 import { useEditorDoc } from "./useEditorDoc";
 import { problemDiagnostics, useRendered } from "./useRendered";
 import { ScrollSync, scrollTextToLine, textTopLine } from "./scroll-sync";
+import { openSearchPanel } from "@codemirror/search";
+import type { MarkdownView } from "./markdown-view";
+import {
+  closePreviewFind,
+  forgetPreviewFind,
+  openPreviewFind,
+  previewFindOpen,
+  registerMarkdownFind,
+  searchPreview,
+} from "./preview-find";
+import { PreviewFindBar } from "./PreviewFindBar";
 
 // The Markdown side of a Markdown file's editor: kernkraft renders the text
 // after each pause in typing (useRendered); the render is shown in the
@@ -29,16 +40,18 @@ export function MarkdownSide(props: {
   path: WirePath;
   name: string;
   showErrors: boolean;
-  /** False while the view shows the text alone: the page is not drawn then. */
-  previewShown?: boolean;
-  /** True while both sides show: they are kept scrolled in step. */
-  syncScroll?: boolean;
+  /**
+   * The tab's view: in Edit the page is not drawn; side by side the two are kept scrolled in
+   * step. Side by side when not given.
+   */
+  mdView?: MarkdownView;
   preview?: RefObject<MarkdownPreviewHandle | null>;
 }) {
   const { tabId, view, path, name, showErrors } = props;
   const own = useRef<MarkdownPreviewHandle>(null);
   const preview = props.preview ?? own;
-  const syncScroll = props.syncScroll ?? false;
+  const mdView = props.mdView ?? "split";
+  const syncScroll = mdView === "split";
   const sync = useRef<ScrollSync | null>(null);
   const doc = useEditorDoc(view);
   const { rendered, error } = useRendered(path, doc);
@@ -96,6 +109,37 @@ export function MarkdownSide(props: {
     };
   }, [syncScroll, view, preview]);
 
+  // Ctrl+F goes to the side in use: the preview when it is shown alone or has the focus, else
+  // the text's own find.
+  const viewNow = useRef(mdView);
+  viewNow.current = mdView;
+  useEffect(() => {
+    const off = registerMarkdownFind(tabId, {
+      preview: () => preview.current,
+      find: () => {
+        const v = viewNow.current;
+        if (v === "preview" || (v === "split" && preview.current?.hasFocus())) {
+          openPreviewFind(tabId);
+        } else {
+          view.focus();
+          openSearchPanel(view);
+        }
+      },
+    });
+    return () => {
+      off();
+      forgetPreviewFind(tabId);
+    };
+  }, [tabId, view, preview]);
+
+  // The preview's find bar goes with the preview; a new render is searched again.
+  useEffect(() => {
+    if (mdView === "edit") closePreviewFind(tabId);
+  }, [mdView, tabId]);
+  useEffect(() => {
+    if (rendered && previewFindOpen(tabId)) void searchPreview(tabId);
+  }, [rendered, tabId]);
+
   const why = error ? errorText(error) : null;
   useEffect(() => {
     if (why) useOps.getState().notify(`${name} could not be rendered: ${why}`);
@@ -107,11 +151,12 @@ export function MarkdownSide(props: {
       <MarkdownPreview
         ref={preview}
         rendered={rendered}
-        shown={props.previewShown ?? true}
+        shown={mdView !== "edit"}
         name={name}
         theme={theme}
         onLink={(href) => followPreviewLink(tabId, href)}
         onScrollLine={(line) => sync.current?.previewScrolled(line)}
+        bar={<PreviewFindBar tabId={tabId} onClose={() => preview.current?.focus()} />}
         onProblems={onProblems}
       />
       {linkUrl !== undefined && (

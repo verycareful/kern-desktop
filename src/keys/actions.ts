@@ -41,6 +41,7 @@ import { useOps } from "../ops/useOps";
 import { docController } from "../editor/doc-controller";
 import { errorController, errorsOf, NO_ERRORS, useDocErrors } from "../editor/error-list";
 import { isMarkdownTab, markdownViewOf } from "../editor/markdown-view";
+import { findInMarkdown, previewFindOpen, stepPreviewFind } from "../editor/preview-find";
 import {
   ALLOWED_SIDES,
   PANEL_ORDER as PANEL_IDS,
@@ -1798,6 +1799,41 @@ const markdownViewActions: Action[] = (
   },
 }));
 
+// Find in a Markdown tab: Ctrl+F opens it on the side in use (editor/preview-find.ts); F3 and
+// Shift+F3 move through the preview's matches. In the text, CodeMirror's own find answers these
+// keys, as for any text file: none of them is claimed from a field that has the focus.
+const markdownFindActions: Action[] = [
+  {
+    id: "editor.markdown.find",
+    label: "Find",
+    area: "Edit",
+    keys: ["Ctrl+F"],
+    when: "doc",
+    docKind: "markdown",
+    enabled: (c) => isMarkdownTab(c.target),
+    run: (c) => {
+      if (c.target) findInMarkdown(c.target.id);
+    },
+  },
+  ...(
+    [
+      ["editor.markdown.findNext", "Find next", "F3", 1],
+      ["editor.markdown.findPrevious", "Find previous", "Shift+F3", -1],
+    ] as const
+  ).map(([id, label, key, step]): Action => ({
+    id,
+    label,
+    area: "Edit",
+    keys: [key],
+    when: "doc",
+    docKind: "markdown",
+    enabled: (c) => isMarkdownTab(c.target) && previewFindOpen(c.target!.id),
+    run: (c) => {
+      if (c.target) void stepPreviewFind(c.target.id, step);
+    },
+  })),
+];
+
 function pdfOf(c: ActionContext) {
   return c.target?.kind === "doc" && c.target.format === "pdf"
     ? pdfController(c.target.id)
@@ -2011,6 +2047,7 @@ const pdfActions: Action[] = [
     area: "Edit",
     keys: ["Ctrl+F"],
     when: "doc",
+    docKind: "pdf",
     enabled: (c) => pdfOf(c)?.canFind() ?? false,
     run: (c) => pdfOf(c)?.openFind(),
   },
@@ -2020,6 +2057,7 @@ const pdfActions: Action[] = [
     area: "Edit",
     keys: ["F3"],
     when: "doc",
+    docKind: "pdf",
     enabled: (c) => pdfOf(c)?.canFind() ?? false,
     run: (c) => pdfOf(c)?.findStep(1),
   },
@@ -2029,6 +2067,7 @@ const pdfActions: Action[] = [
     area: "Edit",
     keys: ["Shift+F3"],
     when: "doc",
+    docKind: "pdf",
     enabled: (c) => pdfOf(c)?.canFind() ?? false,
     run: (c) => pdfOf(c)?.findStep(-1),
   },
@@ -2110,6 +2149,7 @@ actions.push(
   ...docActions,
   ...errorActions,
   ...markdownViewActions,
+  ...markdownFindActions,
   ...pdfActions,
   ...trashActions,
   ...placeActions,

@@ -25,7 +25,17 @@ const PROTOCOL = 1;
 export type PreviewEvent =
   | { type: "problems"; problems: { lines: [number, number]; kind: string; message: string }[] }
   | { type: "link"; href: string }
-  | { type: "scroll"; line: number };
+  | { type: "scroll"; line: number }
+  | {
+      /** A key pressed in the page that can be the app's (kernkraft K-17). */
+      type: "key";
+      key: string;
+      code: string;
+      ctrlKey: boolean;
+      altKey: boolean;
+      shiftKey: boolean;
+      metaKey: boolean;
+    };
 
 export type PreviewMethod =
   | "show"

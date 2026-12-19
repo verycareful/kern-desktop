@@ -9,6 +9,7 @@ vi.mock("../ipc", async (orig) => ({
 }));
 import { settingsSet, type WirePath } from "../ipc";
 import { markdownViewOf } from "../editor/markdown-view";
+import { openPreviewFind, registerMarkdownFind, usePreviewFind } from "../editor/preview-find";
 import { useViewSettings } from "../files/view-settings";
 import { DEFAULT_PANELS } from "../pdf/panel-placement";
 import { registerPdf } from "../pdf/pdf-controller";
@@ -100,5 +101,31 @@ test("the_shared_keys_run_the_view_in_a_markdown_tab_and_the_layout_in_a_pdf", (
   fireEvent.keyDown(getByTestId("host"), { key: "2", ctrlKey: true, altKey: true });
   expect(settingsSet).toHaveBeenCalledWith({ pdf_layout: "single" });
   expect(markdownViewOf(useTabs.getState().tabs.find((t) => t.id === md))).toBe("edit");
+  off();
+});
+
+test("ctrl_f_and_f3_in_a_markdown_tab_are_its_find_and_not_the_pdfs", async () => {
+  const { getByTestId } = render(<Host />);
+  const md = open("/a/notes.md");
+  usePreviewFind.setState({ byTab: {} });
+  const find = vi.fn();
+  const handle = {
+    find: vi.fn(async () => ({ total: 2 })),
+    findStep: vi.fn(async () => ({ current: 1, total: 2 })),
+    findClear: vi.fn(async () => undefined),
+  };
+  const off = registerMarkdownFind(md, { preview: () => handle as never, find });
+  fireEvent.keyDown(getByTestId("host"), { key: "f", ctrlKey: true });
+  expect(find).toHaveBeenCalledTimes(1);
+  // F3 moves through the preview's matches only while its find bar is open.
+  expect(isEnabled(getAction("editor.markdown.findNext"), currentContext())).toBe(false);
+  openPreviewFind(md);
+  usePreviewFind.setState((s) => ({ byTab: { [md]: { ...s.byTab[md]!, total: 2, query: "k" } } }));
+  expect(isEnabled(getAction("editor.markdown.findNext"), currentContext())).toBe(true);
+  fireEvent.keyDown(getByTestId("host"), { key: "F3", shiftKey: true });
+  await Promise.resolve();
+  expect(handle.findStep).toHaveBeenCalledWith(-1);
+  expect(getAction("pdf.find").docKind).toBe("pdf");
+  expect(findDuplicateBindings()).toEqual([]);
   off();
 });

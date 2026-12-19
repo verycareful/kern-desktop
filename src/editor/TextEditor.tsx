@@ -429,8 +429,7 @@ export function TextEditor(props: {
             path={path}
             name={name}
             showErrors={showErrors}
-            previewShown={mdView !== "edit"}
-            syncScroll={mdView === "split"}
+            mdView={mdView}
             preview={preview}
           />
         )}

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
+import { useEffect, useImperativeHandle, useRef, type ReactNode, type Ref } from "react";
 import type { WireRendered } from "../ipc";
 import {
   IMAGE_MISSING,
@@ -42,6 +42,8 @@ export interface MarkdownPreviewHandle {
   scrollToLine(line: number): Promise<void>;
   /** Gives the page the keyboard focus. */
   focus(): void;
+  /** Whether the page has the keyboard focus. */
+  hasFocus(): boolean;
 }
 
 export function MarkdownPreview(props: {
@@ -58,6 +60,8 @@ export function MarkdownPreview(props: {
   onScrollLine?: (line: number) => void;
   /** The page's problems with the render they were found in. */
   onProblems?: (problems: PageProblem[], rendered: WireRendered) => void;
+  /** Shown above the page (the find bar). */
+  bar?: ReactNode;
   ref?: Ref<MarkdownPreviewHandle>;
 }) {
   const { rendered, name, theme } = props;
@@ -98,11 +102,27 @@ export function MarkdownPreview(props: {
       quiet(h.call("setTheme", told.current.theme));
       if (told.current.rendered) show(h, told.current.rendered);
     };
+    // A key the page passed on acts as if pressed on the frame here: it reaches the app's keys
+    // (useShortcuts listens on the window), and nothing in this page takes it as typing.
+    const pressOnFrame = (e: Extract<PreviewEvent, { type: "key" }>) => {
+      const init: KeyboardEventInit = {
+        key: String(e.key),
+        code: String(e.code ?? ""),
+        ctrlKey: e.ctrlKey === true,
+        altKey: e.altKey === true,
+        shiftKey: e.shiftKey === true,
+        metaKey: e.metaKey === true,
+        bubbles: true,
+        cancelable: true,
+      };
+      frame.current?.dispatchEvent(new KeyboardEvent("keydown", init));
+    };
     const onEvent = (e: PreviewEvent) => {
       const p = handlers.current;
       if (e.type === "link") p.onLink?.(e.href);
       else if (e.type === "scroll") p.onScrollLine?.(e.line);
       else if (e.type === "problems" && shown.current) p.onProblems?.(e.problems, shown.current);
+      else if (e.type === "key") pressOnFrame(e);
     };
     const h = new PreviewHost(frame.current, onEvent, () => greet(h));
     host.current = h;
@@ -145,6 +165,7 @@ export function MarkdownPreview(props: {
         findClear: async () => void (await ask("findClear")),
         scrollToLine: async (line) => void (await ask("scrollToLine", line)),
         focus: () => frame.current?.focus(),
+        hasFocus: () => frame.current !== null && document.activeElement === frame.current,
       };
     },
     []
@@ -152,6 +173,7 @@ export function MarkdownPreview(props: {
 
   return (
     <div className="kern-md-preview" data-testid="markdown-preview">
+      {props.bar}
       <iframe
         ref={frame}
         className="kern-md-preview-frame"

@@ -141,3 +141,34 @@ test("a_render_waits_while_the_preview_is_not_on_screen", () => {
   view.rerender(<MarkdownPreview rendered={r} shown name="notes.md" theme={LIGHT} />);
   expect(sent.map((c) => c.method)).toEqual(["setStrings", "setTheme", "show"]);
 });
+
+test("a_key_the_page_passes_on_is_pressed_on_the_frame_for_the_apps_keys", () => {
+  const { frame, fromPage, load } = mount();
+  load();
+  const heard: KeyboardEvent[] = [];
+  const listen = (e: Event) => heard.push(e as KeyboardEvent);
+  window.addEventListener("keydown", listen);
+  fromPage({
+    kernPreview: 1,
+    event: {
+      type: "key",
+      key: "f",
+      code: "KeyF",
+      ctrlKey: true,
+      altKey: false,
+      shiftKey: false,
+      metaKey: false,
+    },
+  });
+  window.removeEventListener("keydown", listen);
+  expect(heard).toHaveLength(1);
+  expect(heard[0]).toMatchObject({ key: "f", code: "KeyF", ctrlKey: true, altKey: false });
+  expect(heard[0]!.target).toBe(frame);
+});
+
+test("the_handle_says_whether_the_page_has_the_focus", () => {
+  const { ref, frame } = mount();
+  expect(ref.current!.hasFocus()).toBe(false);
+  frame.focus();
+  expect(ref.current!.hasFocus()).toBe(document.activeElement === frame);
+});
