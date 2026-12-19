@@ -40,6 +40,9 @@ import { MOVED_ONTO_OPEN } from "./read-only-text";
 import { useTextDoc } from "./useTextDoc";
 import { languageFor, loadLanguage } from "./language";
 import { diagnosticsSource } from "./diagnostics";
+import { nextDiagnostic, previousDiagnostic, setDiagnosticsEffect } from "@codemirror/lint";
+import { errorEntries, registerErrors, useDocErrors, type ErrorEntry } from "./error-list";
+import { ErrorPanel } from "./ErrorPanel";
 import "./editor.css";
 
 // The text editor of a document tab. CodeMirror
@@ -62,6 +65,13 @@ const zoomTheme = (zoom: number): Extension =>
 
 /** A zoom the settings did not give as a finite number is the unzoomed size. */
 const safeZoom = (z: unknown): number => (typeof z === "number" && Number.isFinite(z) ? z : 1);
+
+/** Puts the cursor on `entry`, in view, and gives the editor the focus. */
+function goTo(v: EditorView, entry: ErrorEntry) {
+  const at = Math.min(entry.from, v.state.doc.length);
+  v.dispatch({ selection: { anchor: at }, scrollIntoView: true });
+  v.focus();
+}
 
 export function TextEditor(props: {
   tabId: string;
@@ -171,6 +181,10 @@ export function TextEditor(props: {
         EditorView.updateListener.of((u: ViewUpdate) => {
           if (u.docChanged) latest.current.edited(u.state.doc);
           if (u.docChanged || u.selectionSet) publish(u.state);
+          const marked = u.transactions.some((tr) =>
+            tr.effects.some((e) => e.is(setDiagnosticsEffect))
+          );
+          if (marked || u.docChanged) useDocErrors.getState().set(tabId, errorEntries(u.state));
         }),
         parts.current.readOnly.of(EditorState.readOnly.of(latest.current.readOnly)),
         parts.current.wrap.of(latest.current.wordWrap ? EditorView.lineWrapping : []),
@@ -184,6 +198,17 @@ export function TextEditor(props: {
     const v = new EditorView({ state, parent: host.current });
     view.current = v;
     publish(state);
+    const unregisterErrors = registerErrors(tabId, {
+      next: () => {
+        nextDiagnostic(v);
+        v.focus();
+      },
+      previous: () => {
+        previousDiagnostic(v);
+        v.focus();
+      },
+      goTo: (entry) => goTo(v, entry),
+    });
     // The offset is taken as the user scrolls, while the tab is shown: a hidden element reports
     // none, so it cannot be read once the tab has been hidden.
     const scroller = v.scrollDOM;
@@ -193,6 +218,8 @@ export function TextEditor(props: {
     scroller.addEventListener("scroll", onScroll);
     return () => {
       scroller.removeEventListener("scroll", onScroll);
+      unregisterErrors();
+      useDocErrors.getState().clear(tabId);
       v.destroy();
       view.current = null;
     };
@@ -360,6 +387,19 @@ export function TextEditor(props: {
       )}
       {body}
       <div className="kern-doc-host" ref={host} hidden={!ready} data-testid="editor-host" />
+      {ready && (
+        <ErrorPanel
+          tabId={tabId}
+          name={name}
+          onGoTo={(entry) => {
+            if (view.current) goTo(view.current, entry);
+          }}
+          onClose={() => {
+            useDocErrors.getState().setPanel(tabId, false);
+            view.current?.focus();
+          }}
+        />
+      )}
       {ready && active && doc.prompt === "external" && (
         <ExternalModificationPrompt
           path={path}

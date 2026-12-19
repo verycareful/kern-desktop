@@ -43,6 +43,7 @@ import { useTabs, type DocTab } from "../store/tabs";
 import { useDocStatus } from "./doc-status";
 import { TextEditor } from "./TextEditor";
 import { LINT_DELAY_MS } from "./diagnostics";
+import { useDocErrors } from "./error-list";
 
 const p = (v: string): WirePath => ({ k: "Utf8", v });
 const FILE = p("/home/a/notes.txt");
@@ -71,6 +72,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   handlers = {};
   useOps.setState({ notice: null });
+  useDocErrors.setState({ byTab: {}, panelOpen: {} });
   useDocStatus.setState({ byTab: {} });
   useUserDirs.getState().reset();
   useViewSettings.setState({ wordWrap: false, editorZoom: 1 });
@@ -762,4 +764,57 @@ test("a_valid_file_has_no_error_marks", async () => {
   // Past the time the text must rest before the errors are looked for.
   await act(() => new Promise((r) => setTimeout(r, LINT_DELAY_MS + 250)));
   expect(host.querySelector(".cm-lintRange-error")).toBeNull();
+});
+
+// Errors on lines 2 and 4 of a Rust file: each `let` after a missing semicolon.
+const TWO_ERRORS = "fn main() {\n    let a = 1\n    let b = 2;\n    let c = 3\n    let d = 4;\n}\n";
+
+async function withErrors() {
+  const mounted = await mountFile(p("/home/a/main.rs"), TWO_ERRORS);
+  await waitFor(() => expect(useDocErrors.getState().byTab.t1).toHaveLength(2), { timeout: 4000 });
+  return mounted;
+}
+
+const lineOfCursor = (view: EditorView) =>
+  view.state.doc.lineAt(view.state.selection.main.head).number;
+
+test("f8_and_shift_f8_go_through_the_errors_and_wrap", async () => {
+  const { view, content } = await withErrors();
+  fireEvent.keyDown(content, { key: "F8" });
+  expect(lineOfCursor(view)).toBe(3);
+  fireEvent.keyDown(content, { key: "F8" });
+  expect(lineOfCursor(view)).toBe(5);
+  // From the last, F8 wraps to the first.
+  fireEvent.keyDown(content, { key: "F8" });
+  expect(lineOfCursor(view)).toBe(3);
+  // And Shift+F8 from the first wraps to the last.
+  fireEvent.keyDown(content, { key: "F8", shiftKey: true });
+  expect(lineOfCursor(view)).toBe(5);
+});
+
+test("ctrl_shift_m_opens_the_error_list_and_enter_goes_to_an_error", async () => {
+  const { view, content } = await withErrors();
+  // With Shift held, the key of the event is the capital letter.
+  key(content, "M", { ctrlKey: true, shiftKey: true });
+  const panel = await screen.findByTestId("error-panel");
+  const entries = within(panel).getAllByRole("button", { name: /Ln/ });
+  expect(entries.map((b) => b.textContent)).toEqual([
+    "Ln 3, Col 5Syntax error",
+    "Ln 5, Col 5Syntax error",
+  ]);
+  fireEvent.keyDown(entries[1]!, { key: "Enter" });
+  expect(lineOfCursor(view)).toBe(5);
+  expect(view.hasFocus).toBe(true);
+  // The same key closes it.
+  key(content, "M", { ctrlKey: true, shiftKey: true });
+  expect(screen.queryByTestId("error-panel")).toBeNull();
+});
+
+test("the_error_keys_say_so_when_the_file_has_no_errors", async () => {
+  const { content } = await mountFile(p("/home/a/main.rs"), "fn main() {}\n");
+  await act(() => new Promise((r) => setTimeout(r, LINT_DELAY_MS + 250)));
+  fireEvent.keyDown(content, { key: "F8" });
+  expect(useOps.getState().notice?.text).toBe("No errors in this file");
+  key(content, "M", { ctrlKey: true, shiftKey: true });
+  expect(screen.queryByTestId("error-panel")).toBeNull();
 });

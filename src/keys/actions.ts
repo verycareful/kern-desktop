@@ -39,6 +39,7 @@ import { showSettings } from "../settings/show-settings";
 import { documentsController } from "../files/documents-controller";
 import { useOps } from "../ops/useOps";
 import { docController } from "../editor/doc-controller";
+import { errorController, errorsOf, NO_ERRORS, useDocErrors } from "../editor/error-list";
 import {
   ALLOWED_SIDES,
   PANEL_ORDER as PANEL_IDS,
@@ -1698,6 +1699,61 @@ const docActions: Action[] = [
   },
 ];
 
+/** The error controller of the target tab: a text document's, not a PDF's. */
+function errorsAt(c: ActionContext) {
+  return c.target?.kind === "doc" ? errorController(c.target.id) : undefined;
+}
+
+const errorCount = (c: ActionContext) =>
+  c.target?.kind === "doc" && errorsAt(c) ? errorsOf(c.target.id).length : 0;
+
+const panelOpen = (c: ActionContext) =>
+  c.target?.kind === "doc" && Boolean(useDocErrors.getState().panelOpen[c.target.id]);
+
+// The syntax errors of a text document (editor/diagnostics.ts). Ctrl+Shift+M and F8 are the keys
+// other editors give the error list and the next error; @codemirror/lint's own keymap, which binds
+// the same keys, is left out, so these stay Kern's and can be rebound.
+const errorActions: Action[] = [
+  {
+    id: "editor.errors.panel",
+    label: "Show errors",
+    menuLabel: () => (panelOpen(currentContext()) ? "Hide errors" : "Show errors"),
+    area: "View",
+    keys: ["Ctrl+Shift+M"],
+    when: "doc",
+    inEditable: true,
+    // An open list can always be closed, also once its last error is fixed.
+    enabled: (c) => errorCount(c) > 0 || panelOpen(c),
+    refusal: (c) => (errorsAt(c) ? NO_ERRORS : null),
+    run: (c) => {
+      if (c.target?.kind !== "doc") return;
+      useDocErrors.getState().setPanel(c.target.id, !panelOpen(c));
+    },
+  },
+  {
+    id: "editor.errors.next",
+    label: "Next error",
+    area: "View",
+    keys: ["F8"],
+    when: "doc",
+    inEditable: true,
+    enabled: (c) => errorCount(c) > 0,
+    refusal: (c) => (errorsAt(c) ? NO_ERRORS : null),
+    run: (c) => errorsAt(c)?.next(),
+  },
+  {
+    id: "editor.errors.previous",
+    label: "Previous error",
+    area: "View",
+    keys: ["Shift+F8"],
+    when: "doc",
+    inEditable: true,
+    enabled: (c) => errorCount(c) > 0,
+    refusal: (c) => (errorsAt(c) ? NO_ERRORS : null),
+    run: (c) => errorsAt(c)?.previous(),
+  },
+];
+
 function pdfOf(c: ActionContext) {
   return c.target?.kind === "doc" && c.target.format === "pdf"
     ? pdfController(c.target.id)
@@ -2007,6 +2063,7 @@ const pdfActions: Action[] = [
 
 actions.push(
   ...docActions,
+  ...errorActions,
   ...pdfActions,
   ...trashActions,
   ...placeActions,

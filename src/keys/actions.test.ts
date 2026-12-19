@@ -564,3 +564,26 @@ test("the_tree_sort_menu_lists_the_four_fields_and_the_two_orders_and_is_among_t
     expect(isEnabled(a, currentContext()), a.id).toBe(true);
   }
 });
+
+test("the_error_actions_are_in_the_view_menu_of_a_document_with_their_keys", () => {
+  const found = ["editor.errors.panel", "editor.errors.next", "editor.errors.previous"].map(
+    (id) => {
+      const a = getAction(id);
+      return [a.label, a.area, a.when, a.keys, a.inEditable];
+    }
+  );
+  expect(found).toEqual([
+    ["Show errors", "View", "doc", ["Ctrl+Shift+M"], true],
+    ["Next error", "View", "doc", ["F8"], true],
+    ["Previous error", "View", "doc", ["Shift+F8"], true],
+  ]);
+});
+
+test("the_error_actions_are_off_without_a_text_editor_and_say_nothing", () => {
+  useTabs.getState().openDoc(p("/a/n.rs"));
+  const c = currentContext();
+  for (const id of ["editor.errors.panel", "editor.errors.next", "editor.errors.previous"]) {
+    expect(isEnabled(getAction(id), c), id).toBe(false);
+    expect(getAction(id).refusal?.(c) ?? null, id).toBeNull();
+  }
+});

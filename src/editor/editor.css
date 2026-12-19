@@ -194,3 +194,60 @@
 .kern-doc-host .cm-diagnosticSource {
   display: none;
 }
+
+/* The error list (ErrorPanel.tsx), under the editor. */
+.kern-error-panel {
+  display: flex;
+  max-height: 30%;
+  flex-direction: column;
+  color: var(--kern-text);
+  background: var(--kern-surface);
+  border-top: 1px solid var(--kern-border);
+  font-size: 13px;
+}
+
+.kern-error-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px var(--kern-density-gap);
+  border-bottom: 1px solid var(--kern-border);
+}
+
+.kern-error-panel-list {
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.kern-error-panel-entry {
+  display: flex;
+  width: 100%;
+  gap: var(--kern-density-gap);
+  padding: 4px var(--kern-density-gap);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.kern-error-panel-entry:hover,
+.kern-error-panel-entry:focus-visible {
+  background: var(--kern-accent-soft);
+  outline: none;
+}
+
+.kern-error-panel-where {
+  flex: none;
+  font-family: var(--kern-font-mono);
+  color: var(--kern-text-dim);
+}
+
+.kern-error-panel-empty {
+  margin: 0;
+  padding: 8px var(--kern-density-gap);
+  color: var(--kern-text-dim);
+}
