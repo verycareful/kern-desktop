@@ -40,6 +40,7 @@ import { documentsController } from "../files/documents-controller";
 import { useOps } from "../ops/useOps";
 import { docController } from "../editor/doc-controller";
 import { errorController, errorsOf, NO_ERRORS, useDocErrors } from "../editor/error-list";
+import { isMarkdownTab, markdownViewOf } from "../editor/markdown-view";
 import {
   ALLOWED_SIDES,
   PANEL_ORDER as PANEL_IDS,
@@ -82,6 +83,16 @@ import { withModifiers } from "./binds";
 export type ActionContextKind =
   "folder" | "doc" | "trash" | "documents" | "volume" | "entry" | "tree" | "hit";
 
+/** A kind of document that has actions of its own. */
+export type DocKind = "pdf" | "markdown";
+
+/** The kind of document `tab` shows, when it is one with actions of its own. */
+export function docKindOf(tab: Tab | null | undefined): DocKind | undefined {
+  if (tab?.kind !== "doc") return undefined;
+  if (tab.format === "pdf") return "pdf";
+  return isMarkdownTab(tab) ? "markdown" : undefined;
+}
+
 export type ActionContext = {
   tabs: TabsState;
   active: Tab | null;
@@ -118,6 +129,13 @@ export type Action = {
   when: ActionContextKind | "any";
   /** Other tab kinds it applies to as well (the Library has a view, hidden items and a name filter of its own). */
   alsoWhen?: readonly ActionContextKind[];
+  /**
+   * For a document action that is for one kind of document only: the action is left out of the
+   * menus of other documents, and two actions for different kinds may share a key, since they
+   * never apply to the same document (the PDF layouts and the Markdown views share Ctrl+Alt+1 to
+   * 3).
+   */
+  docKind?: DocKind;
   /**
    * False keeps the action out of the main menu: a button of the top bar and its shortcut reach
    * it, so the menu holds what has no button.
@@ -1754,6 +1772,32 @@ const errorActions: Action[] = [
   },
 ];
 
+// The views of a Markdown file (editor/markdown-view.ts). Ctrl+Alt+1 to 3 are the first three PDF
+// layouts' keys too: each is a view of the document in front, and the two never apply at once.
+const markdownViewActions: Action[] = (
+  [
+    ["edit", "Edit", "Ctrl+Alt+1"],
+    ["preview", "Preview", "Ctrl+Alt+2"],
+    ["split", "Side by side", "Ctrl+Alt+3"],
+  ] as const
+).map(([view, label, key]): Action => ({
+  id: `editor.markdown.${view}`,
+  label,
+  area: "View",
+  keys: [key],
+  when: "doc",
+  docKind: "markdown",
+  inEditable: true,
+  checked: () => {
+    const tab = currentContext().target;
+    return isMarkdownTab(tab) && markdownViewOf(tab) === view;
+  },
+  enabled: (c) => isMarkdownTab(c.target),
+  run: (c) => {
+    if (c.target?.kind === "doc") useTabs.getState().setMarkdownView(c.target.id, view);
+  },
+}));
+
 function pdfOf(c: ActionContext) {
   return c.target?.kind === "doc" && c.target.format === "pdf"
     ? pdfController(c.target.id)
@@ -1806,6 +1850,7 @@ const pdfActions: Action[] = [
     area: "View",
     keys: [key],
     when: "doc",
+    docKind: "pdf",
     inEditable: true,
     checked: () => useViewSettings.getState().pdfLayout === layout,
     enabled: (c) => pdfOf(c) !== undefined,
@@ -2064,6 +2109,7 @@ const pdfActions: Action[] = [
 actions.push(
   ...docActions,
   ...errorActions,
+  ...markdownViewActions,
   ...pdfActions,
   ...trashActions,
   ...placeActions,
@@ -2110,7 +2156,8 @@ export function menuSections(tab: Tab | null): { title: string; actions: Action[
       x.when !== "entry" &&
       x.when !== "tree" &&
       x.when !== "hit" &&
-      appliesTo(x, tab)
+      appliesTo(x, tab) &&
+      (!x.docKind || x.docKind === docKindOf(tab))
   )) {
     const s = sections.find((x) => x.title === a.area);
     if (s) s.actions.push(a);
@@ -2124,12 +2171,21 @@ export function overlaps(a: Action["when"], b: Action["when"]): boolean {
   return a === b || a === "any" || b === "any";
 }
 
+/**
+ * Whether `a` and `b` can apply to the same tab: their contexts collide and they are not for two
+ * different kinds of document.
+ */
+export function actionsOverlap(a: Action, b: Action): boolean {
+  if (a.docKind && b.docKind && a.docKind !== b.docKind) return false;
+  return overlaps(a.when, b.when);
+}
+
 /** Every pair of actions that share a key in overlapping contexts, as "key: idA, idB". */
 export function findDuplicateBindings(list: Action[] = actions): string[] {
   const out: string[] = [];
   list.forEach((a, i) => {
     for (const b of list.slice(i + 1)) {
-      if (!overlaps(a.when, b.when)) continue;
+      if (!actionsOverlap(a, b)) continue;
       for (const k of a.keys) {
         if (b.keys.includes(k)) out.push(`${k}: ${a.id}, ${b.id}`);
       }

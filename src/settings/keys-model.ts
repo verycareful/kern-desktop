@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import { actions, overlaps, type Action } from "../keys/actions";
+import { actions, actionsOverlap, type Action } from "../keys/actions";
 import { bindsOf, bindWords, isMouseBind } from "../keys/binds";
 
 // What the Keys section of the Settings window works out from the action table and the user's
@@ -19,6 +19,13 @@ export const WHERE: Record<Action["when"], string> = {
   hit: "Search and Library results",
 };
 
+/** Where `a` is in force, in words: a document action for one kind of document names that kind. */
+export function whereOf(a: Action): string {
+  if (a.docKind === "pdf") return "PDF documents";
+  if (a.docKind === "markdown") return "Markdown documents";
+  return WHERE[a.when];
+}
+
 /** A mouse bind of an action that answers over a tab is not one of the window's. */
 const scopeOf = (a: Action): string => a.mouseOn ?? "window";
 
@@ -36,7 +43,7 @@ export function holdersOf(
     (o) =>
       o.id !== me.id &&
       bindsOf(o, overrides).includes(bind) &&
-      overlaps(o.when, me.when) &&
+      actionsOverlap(o, me) &&
       !(isMouseBind(bind) && scopeOf(o) !== scopeOf(me))
   );
 }
@@ -60,7 +67,7 @@ export function matchesQuery(
 ): boolean {
   // A bind is found by its stored form and by its words ("MiddleClick", "Middle click").
   const binds = bindsOf(a, overrides).flatMap((b) => [b, bindWords(b)]);
-  const text = `${a.label} ${a.area} ${WHERE[a.when]} ${binds.join(" ")}`.toLowerCase();
+  const text = `${a.label} ${a.area} ${whereOf(a)} ${binds.join(" ")}`.toLowerCase();
   return query
     .toLowerCase()
     .split(/\s+/)

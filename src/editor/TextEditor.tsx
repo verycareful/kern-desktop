@@ -45,6 +45,9 @@ import { errorEntries, registerErrors, useDocErrors, type ErrorEntry } from "./e
 import { ErrorPanel } from "./ErrorPanel";
 import { EditorChecks } from "./EditorChecks";
 import { MarkdownSide } from "./MarkdownSide";
+import { MarkdownLayout } from "./MarkdownLayout";
+import { isMarkdownPath, markdownViewOf } from "./markdown-view";
+import type { MarkdownPreviewHandle } from "./MarkdownPreview";
 import "./editor.css";
 
 // The text editor of a document tab. CodeMirror
@@ -316,7 +319,19 @@ export function TextEditor(props: {
   }, [active, ready, initial]);
 
   const name = baseName(path);
-  const markdown = languageFor(displayPath(path))?.name === "Markdown";
+  const markdown = isMarkdownPath(path);
+  const mdView = useTabs((s) => markdownViewOf(s.tabs.find((t) => t.id === tabId)));
+  const preview = useRef<MarkdownPreviewHandle>(null);
+
+  // ---- a Markdown view chosen while the tab is in front takes the focus to its side ----
+  const shownMdView = useRef(mdView);
+  useEffect(() => {
+    if (!markdown || shownMdView.current === mdView) return;
+    shownMdView.current = mdView;
+    if (!active) return;
+    if (mdView === "preview") preview.current?.focus();
+    else view.current?.focus();
+  }, [mdView, markdown, active]);
 
   const openInDefaultApp = async () => {
     setOpenError(null);
@@ -405,7 +420,7 @@ export function TextEditor(props: {
         </div>
       )}
       {body}
-      <div className="kern-doc-body" hidden={!ready}>
+      <MarkdownLayout view={markdown ? mdView : null} hidden={!ready}>
         <div className="kern-doc-host" ref={host} data-testid="editor-host" />
         {ready && markdown && shownView && (
           <MarkdownSide
@@ -414,9 +429,11 @@ export function TextEditor(props: {
             path={path}
             name={name}
             showErrors={showErrors}
+            previewShown={mdView !== "edit"}
+            preview={preview}
           />
         )}
-      </div>
+      </MarkdownLayout>
       {ready && showErrors && shownView && <EditorChecks view={shownView} path={path} />}
       {ready && (
         <ErrorPanel

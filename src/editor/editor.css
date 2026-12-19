@@ -280,3 +280,13 @@
   height: 100%;
   border: none;
 }
+
+/* The Markdown views (MarkdownLayout.tsx): the text alone, the preview alone, or both. */
+.kern-doc-body[data-md-view="edit"] > .kern-md-preview,
+.kern-doc-body[data-md-view="preview"] > .kern-doc-host {
+  display: none;
+}
+
+.kern-doc-body[data-md-view="preview"] > .kern-md-preview {
+  border-left: none;
+}

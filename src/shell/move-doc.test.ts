@@ -72,6 +72,19 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+test("the_markdown_view_of_the_tab_goes_with_it_to_the_new_window", async () => {
+  useTabs.getState().setMarkdownView("d", "preview");
+  off = registerDoc("d", controller());
+  ipc.detachDoc.mockResolvedValue("doc-1");
+  await moveTabToWindow("d");
+  expect(ipc.detachDoc).toHaveBeenCalledWith(
+    "d",
+    DOC,
+    { ...STATE, markdown_view: "preview" },
+    undefined
+  );
+});
+
 test("move_to_new_window_hands_over_the_text_and_closes_the_tab_without_asking", async () => {
   off = registerDoc("d", controller());
   ipc.detachDoc.mockResolvedValue("doc-1");

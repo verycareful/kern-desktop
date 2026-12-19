@@ -37,13 +37,20 @@ const say = (text: string) => useOps.getState().notify(text);
  * file. The state is read back as the other window will read it, so a move whose text would not
  * arrive whole is refused here, while the document is still open where it is.
  */
-function stateToHand(doc: DocController | undefined): { state: HandedDoc | null } | string {
+function stateToHand(
+  doc: DocController | undefined,
+  tabId: string
+): { state: HandedDoc | null } | string {
   if (!doc) return { state: null };
   const why = doc.whyNotMovable?.();
   if (why) return why;
   if (doc.busy()) return "it is being saved or moved; try again when that has finished";
-  const state = doc.snapshot();
-  if (state === null) return { state: null };
+  const snapshot = doc.snapshot();
+  if (snapshot === null) return { state: null };
+  // The Markdown view the tab chose goes along with its text.
+  const tab = useTabs.getState().tabs.find((t) => t.id === tabId);
+  const view = tab?.kind === "doc" ? tab.markdownView : undefined;
+  const state: HandedDoc = view ? { ...snapshot, markdown_view: view } : snapshot;
   const arrives = parseHanded(JSON.parse(JSON.stringify(state)));
   if (!arrives || arrives.text !== state.text || arrives.saved !== state.saved) {
     return "its text could not be prepared for the other window";
@@ -62,7 +69,7 @@ export async function moveTabToWindow(id: string): Promise<void> {
   const tab = useTabs.getState().tabs.find((t) => t.id === id);
   if (tab?.kind !== "doc") return;
   const doc = docController(id);
-  const ready = stateToHand(doc);
+  const ready = stateToHand(doc, id);
   if (typeof ready === "string") {
     say(`${tabTitle(tab)} was not moved to a new window: ${ready}.`);
     return;
@@ -98,7 +105,7 @@ export async function moveDocHome(): Promise<string | null> {
   const label = currentWindowLabel();
   if (!label) return "This is not a document window.";
   const doc = docController(label);
-  const ready = stateToHand(doc);
+  const ready = stateToHand(doc, label);
   if (typeof ready === "string") return `The document was not moved: ${ready}.`;
   const { state } = ready;
   doc?.setMoving(true);
@@ -170,7 +177,7 @@ export async function handTo(path: WirePath, to: string): Promise<void> {
   }
 
   const doc = docController(id);
-  const ready = stateToHand(doc);
+  const ready = stateToHand(doc, id);
   if (typeof ready === "string") {
     await refuse(ready);
     return;

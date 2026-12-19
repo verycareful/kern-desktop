@@ -28,6 +28,8 @@ export function MarkdownSide(props: {
   path: WirePath;
   name: string;
   showErrors: boolean;
+  /** False while the view shows the text alone: the page is not drawn then. */
+  previewShown?: boolean;
   preview?: Ref<MarkdownPreviewHandle>;
 }) {
   const { tabId, view, path, name, showErrors } = props;
@@ -72,6 +74,7 @@ export function MarkdownSide(props: {
       <MarkdownPreview
         ref={props.preview}
         rendered={rendered}
+        shown={props.previewShown ?? true}
         name={name}
         theme={theme}
         onLink={(href) => followPreviewLink(tabId, href)}

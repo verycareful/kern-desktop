@@ -132,3 +132,12 @@ test("a_call_the_page_refuses_answers_null", async () => {
   fromPage({ kernPreview: 1, id: sent[0]!.id, error: "bad pattern" });
   await expect(found).resolves.toBeNull();
 });
+
+test("a_render_waits_while_the_preview_is_not_on_screen", () => {
+  const r = rendered("<p>later</p>");
+  const { view, sent, load } = mount({ rendered: r, shown: false });
+  load();
+  expect(sent.map((c) => c.method)).toEqual(["setStrings", "setTheme"]);
+  view.rerender(<MarkdownPreview rendered={r} shown name="notes.md" theme={LIGHT} />);
+  expect(sent.map((c) => c.method)).toEqual(["setStrings", "setTheme", "show"]);
+});

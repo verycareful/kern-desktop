@@ -923,6 +923,24 @@ test("a_web_link_in_the_preview_asks_before_opening", async () => {
   expect(screen.getByTestId("link-address").textContent).toBe("https://example.org/");
 });
 
+test("a_markdown_file_shows_the_view_its_tab_chose", async () => {
+  await mountFile(p("/home/a/notes.md"), "# A\n");
+  const body = screen.getByTestId("doc-body");
+  expect(body.getAttribute("data-md-view")).toBe("split");
+  act(() => useTabs.getState().setMarkdownView("t1", "preview"));
+  expect(body.getAttribute("data-md-view")).toBe("preview");
+  act(() => useTabs.getState().setMarkdownView("t1", "edit"));
+  expect(body.getAttribute("data-md-view")).toBe("edit");
+  // Back to the text, the text has the focus.
+  expect(document.activeElement?.closest(".cm-editor")).not.toBeNull();
+});
+
+test("a_file_that_is_not_markdown_has_no_view_and_no_preview", async () => {
+  await mountFile(p("/home/a/notes.txt"), "plain\n");
+  expect(screen.getByTestId("doc-body").hasAttribute("data-md-view")).toBe(false);
+  expect(screen.queryByTestId("markdown-preview")).toBeNull();
+});
+
 test("a_json_file_shows_kernkrafts_exact_error_in_place_of_the_parsers", async () => {
   ipc.syntaxCheck.mockResolvedValue([{ from: 8, to: 9, message: "expected value at column 9" }]);
   await mountFile(p("/home/a/data.json"), '{"a": 1,, "b": 2}\n');

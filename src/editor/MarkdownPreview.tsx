@@ -40,10 +40,17 @@ export interface MarkdownPreviewHandle {
   findClear(): Promise<void>;
   /** Brings the block of source line `line` (1-based) to the top. */
   scrollToLine(line: number): Promise<void>;
+  /** Gives the page the keyboard focus. */
+  focus(): void;
 }
 
 export function MarkdownPreview(props: {
   rendered: WireRendered | null;
+  /**
+   * False while the preview is not on screen: a render waits until it is, since the page cannot
+   * lay out a diagram it does not show. True when not given.
+   */
+  shown?: boolean;
   /** The file's name, for assistive technology. */
   name: string;
   theme: PreviewTheme;
@@ -54,6 +61,7 @@ export function MarkdownPreview(props: {
   ref?: Ref<MarkdownPreviewHandle>;
 }) {
   const { rendered, name, theme } = props;
+  const shownOnScreen = props.shown ?? true;
   const frame = useRef<HTMLIFrameElement>(null);
   const host = useRef<PreviewHost | null>(null);
   const handlers = useRef(props);
@@ -114,10 +122,10 @@ export function MarkdownPreview(props: {
   }, [theme]);
 
   useEffect(() => {
-    if (!rendered || told.current.rendered === rendered) return;
+    if (!rendered || !shownOnScreen || told.current.rendered === rendered) return;
     told.current.rendered = rendered;
     showRef.current?.(rendered);
-  }, [rendered]);
+  }, [rendered, shownOnScreen]);
 
   useImperativeHandle(
     props.ref,
@@ -136,6 +144,7 @@ export function MarkdownPreview(props: {
         findStep: (step) => ask<{ current: number; total: number }>("findStep", step),
         findClear: async () => void (await ask("findClear")),
         scrollToLine: async (line) => void (await ask("scrollToLine", line)),
+        focus: () => frame.current?.focus(),
       };
     },
     []

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import type { LineEnding, WireReadOnly, WireStamp } from "../ipc";
+import { isMarkdownView, type MarkdownView } from "./markdown-view";
 
 // A document handed from one window to another: Home in a
 // document window gives it to a tab of the main window, and "Move to new
@@ -19,6 +20,8 @@ export interface HandedDoc {
   ending: LineEnding;
   bom: boolean;
   read_only: WireReadOnly | null;
+  /** How the tab showed its Markdown file, when it had chosen. */
+  markdown_view?: MarkdownView;
 }
 
 const isReadOnly = (v: unknown): v is WireReadOnly =>
@@ -40,6 +43,8 @@ export function parseHanded(value: unknown): HandedDoc | null {
   if (v.ending !== "lf" && v.ending !== "crlf") return null;
   if (typeof v.bom !== "boolean") return null;
   if (v.read_only !== null && !isReadOnly(v.read_only)) return null;
+  // A view that is not one of the three is dropped, not the document: the tab takes the default.
+  const view = isMarkdownView(v.markdown_view) ? { markdown_view: v.markdown_view } : {};
   return {
     text: v.text,
     saved: v.saved,
@@ -47,5 +52,6 @@ export function parseHanded(value: unknown): HandedDoc | null {
     ending: v.ending,
     bom: v.bom,
     read_only: v.read_only,
+    ...view,
   };
 }
