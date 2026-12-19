@@ -935,6 +935,33 @@ test("a_markdown_file_shows_the_view_its_tab_chose", async () => {
   expect(document.activeElement?.closest(".cm-editor")).not.toBeNull();
 });
 
+test("side_by_side_the_preview_follows_the_text_and_the_text_the_preview", async () => {
+  const lines = Array.from({ length: 60 }, (_, i) => `line ${i + 1}`).join("\n");
+  const { host } = await mountFile(p("/home/a/notes.md"), lines + "\n");
+  const frame = screen.getByTitle(/^Preview of /) as HTMLIFrameElement;
+  const sent: { method: string; args: unknown[] }[] = [];
+  vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation((m: unknown) => {
+    sent.push(m as { method: string; args: unknown[] });
+  });
+  act(() => frame.dispatchEvent(new Event("load")));
+  // The text scrolled by the user: the preview is brought to the line at its top.
+  fireEvent.scroll(host.querySelector(".cm-scroller")!);
+  await waitFor(() => expect(sent.some((m) => m.method === "scrollToLine")).toBe(true));
+  // Out of step for a moment, the preview scrolled by the user brings the text along.
+  await act(() => new Promise((r) => setTimeout(r, 300)));
+  const editor = EditorView.findFromDOM(host.querySelector(".cm-editor") as HTMLElement)!;
+  const scrolled = vi.spyOn(editor, "dispatch");
+  fromPreview({ kernPreview: 1, event: { type: "scroll", line: 40 } });
+  expect(scrolled).toHaveBeenCalled();
+  scrolled.mockRestore();
+  // In Edit, nothing follows.
+  act(() => useTabs.getState().setMarkdownView("t1", "edit"));
+  sent.length = 0;
+  fireEvent.scroll(host.querySelector(".cm-scroller")!);
+  await act(() => new Promise((r) => setTimeout(r, 50)));
+  expect(sent.some((m) => m.method === "scrollToLine")).toBe(false);
+});
+
 test("a_file_that_is_not_markdown_has_no_view_and_no_preview", async () => {
   await mountFile(p("/home/a/notes.txt"), "plain\n");
   expect(screen.getByTestId("doc-body").hasAttribute("data-md-view")).toBe(false);

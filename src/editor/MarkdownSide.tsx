@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import { useEffect, useRef, type Ref } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import type { EditorView } from "@codemirror/view";
 import type { Text } from "@codemirror/state";
 import type { WirePath, WireRendered } from "../ipc";
@@ -14,6 +14,7 @@ import { followPreviewLink } from "./preview-links";
 import { usePreviewTheme } from "./preview-theme";
 import { useEditorDoc } from "./useEditorDoc";
 import { problemDiagnostics, useRendered } from "./useRendered";
+import { ScrollSync, scrollTextToLine, textTopLine } from "./scroll-sync";
 
 // The Markdown side of a Markdown file's editor: kernkraft renders the text
 // after each pause in typing (useRendered); the render is shown in the
@@ -30,9 +31,15 @@ export function MarkdownSide(props: {
   showErrors: boolean;
   /** False while the view shows the text alone: the page is not drawn then. */
   previewShown?: boolean;
-  preview?: Ref<MarkdownPreviewHandle>;
+  /** True while both sides show: they are kept scrolled in step. */
+  syncScroll?: boolean;
+  preview?: RefObject<MarkdownPreviewHandle | null>;
 }) {
   const { tabId, view, path, name, showErrors } = props;
+  const own = useRef<MarkdownPreviewHandle>(null);
+  const preview = props.preview ?? own;
+  const syncScroll = props.syncScroll ?? false;
+  const sync = useRef<ScrollSync | null>(null);
   const doc = useEditorDoc(view);
   const { rendered, error } = useRendered(path, doc);
   const theme = usePreviewTheme();
@@ -63,6 +70,32 @@ export function MarkdownSide(props: {
     view.dispatch({ effects: setExternalDiagnostics.of({ source: "preview", list }) });
   };
 
+  useEffect(() => {
+    if (!syncScroll) return;
+    const s = new ScrollSync({
+      scrollText: (line) => {
+        if (view.dom.isConnected) scrollTextToLine(view, line);
+      },
+      scrollPreview: (line) => void preview.current?.scrollToLine(line),
+    });
+    sync.current = s;
+    // One look per frame, however fast the wheel turns.
+    let frame = 0;
+    const onScroll = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (view.dom.isConnected) s.textScrolled(textTopLine(view));
+      });
+    };
+    view.scrollDOM.addEventListener("scroll", onScroll);
+    return () => {
+      view.scrollDOM.removeEventListener("scroll", onScroll);
+      if (frame) cancelAnimationFrame(frame);
+      sync.current = null;
+    };
+  }, [syncScroll, view, preview]);
+
   const why = error ? errorText(error) : null;
   useEffect(() => {
     if (why) useOps.getState().notify(`${name} could not be rendered: ${why}`);
@@ -72,12 +105,13 @@ export function MarkdownSide(props: {
   return (
     <>
       <MarkdownPreview
-        ref={props.preview}
+        ref={preview}
         rendered={rendered}
         shown={props.previewShown ?? true}
         name={name}
         theme={theme}
         onLink={(href) => followPreviewLink(tabId, href)}
+        onScrollLine={(line) => sync.current?.previewScrolled(line)}
         onProblems={onProblems}
       />
       {linkUrl !== undefined && (
