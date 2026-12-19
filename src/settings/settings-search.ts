@@ -228,6 +228,12 @@ export const ROWS = {
     label: "Wrap long lines",
     words: "word wrap lines",
   },
+  show_errors: {
+    category: "editor",
+    group: "Text",
+    label: "Show syntax errors",
+    words: "errors lint underline mistakes problems check",
+  },
   text_size: {
     category: "editor",
     group: "Text",

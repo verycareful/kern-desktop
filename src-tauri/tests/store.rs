@@ -2114,3 +2114,22 @@ fn a_binds_file_that_is_not_a_binds_document_is_moved_aside_and_reported_and_ext
         json!({"binds": {"a": ["F1"], "b": ["F2"]}, "future": 7})
     );
 }
+
+#[test]
+fn syntax_errors_are_shown_by_default_and_the_switch_is_stored() {
+    let e = env();
+    let s = store(&e);
+    assert!(s.settings_get().unwrap().value.show_errors);
+    let out = s
+        .settings_set(patch(json!({"show_errors": false})))
+        .unwrap();
+    assert!(!out.value.show_errors);
+    assert!(!store(&e).settings_get().unwrap().value.show_errors);
+    for bad in [json!("no"), json!(0), json!(null)] {
+        let err = s
+            .settings_set(patch(json!({"show_errors": bad.clone()})))
+            .unwrap_err();
+        assert_eq!(err.kind, "InvalidArgument", "{bad}");
+    }
+    assert!(!s.settings_get().unwrap().value.show_errors);
+}

@@ -59,6 +59,8 @@ export interface Settings {
   /** The user's terminal command; null lets kernkraft pick one. */
   terminal: string | null;
   word_wrap: boolean;
+  /** Whether the editor marks syntax errors (store.rs Settings::show_errors). */
+  show_errors: boolean;
   /** Editor zoom factor, 0.25 to 5.0 (store.rs ZOOM_MIN, ZOOM_MAX). */
   editor_zoom: number;
   view_mode: ViewMode;

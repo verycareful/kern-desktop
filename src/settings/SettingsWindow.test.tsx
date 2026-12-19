@@ -1081,3 +1081,13 @@ test("the_panel_orders_are_found_by_searching_for_panels", async () => {
   expect(screen.getByRole("group", { name: "Editor window panel order" })).toBeInTheDocument();
   expect(screen.queryByRole("group", { name: "Left panel opens with" })).toBeNull();
 });
+
+test("show_syntax_errors_is_an_editor_switch_that_saves_show_errors", async () => {
+  await mount();
+  nav("Editor");
+  const toggle = screen.getByRole("switch", { name: "Show syntax errors" });
+  expect(toggle).toHaveAttribute("aria-checked", "true");
+  fireEvent.click(toggle);
+  await save();
+  expect(sent("settings_set").map((s) => s.args.patch)).toEqual([{ show_errors: false }]);
+});

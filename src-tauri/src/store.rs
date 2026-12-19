@@ -285,6 +285,9 @@ pub struct Settings {
     /// The user's terminal command; `None` lets kernkraft pick one.
     pub terminal: Option<String>,
     pub word_wrap: bool,
+    /// Whether the text editor marks syntax errors (underline, gutter marker, the error list and
+    /// the count in the status bar).
+    pub show_errors: bool,
     /// Editor zoom factor, [`ZOOM_MIN`] to [`ZOOM_MAX`]; 1.0 is the theme's
     /// size.
     pub editor_zoom: f32,
@@ -353,6 +356,7 @@ impl Default for Settings {
             scan_downloads: true,
             terminal: None,
             word_wrap: false,
+            show_errors: true,
             editor_zoom: 1.0,
             view_mode: ViewMode::default(),
             show_hidden: false,
@@ -977,6 +981,14 @@ impl Stored for Settings {
             &mut obj,
             "word_wrap",
             &mut s.word_wrap,
+            &mut keep,
+            &mut problems,
+            any_value,
+        );
+        take(
+            &mut obj,
+            "show_errors",
+            &mut s.show_errors,
             &mut keep,
             &mut problems,
             any_value,

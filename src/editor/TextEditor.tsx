@@ -123,6 +123,7 @@ export function TextEditor(props: {
   }, [doc.phase]); // eslint-disable-line react-hooks/exhaustive-deps
   const wordWrap = useViewSettings((s) => s.wordWrap);
   const zoom = safeZoom(useViewSettings((s) => s.editorZoom));
+  const showErrors = useViewSettings((s) => s.showErrors);
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const scrollTop = useRef(0);
@@ -132,14 +133,15 @@ export function TextEditor(props: {
     wrap: new Compartment(),
     zoom: new Compartment(),
     language: new Compartment(),
+    errors: new Compartment(),
   });
 
   // What the editor's callbacks read, so they need not be rebuilt with each render.
   // A document moving to another window takes no edits: one made after its state was taken would be lost.
   const isReadOnly = doc.readOnly !== null || doc.moving;
-  const latest = useRef({ edited: doc.edited, readOnly: isReadOnly, wordWrap, zoom });
+  const latest = useRef({ edited: doc.edited, readOnly: isReadOnly, wordWrap, zoom, showErrors });
   useLayoutEffect(() => {
-    latest.current = { edited: doc.edited, readOnly: isReadOnly, wordWrap, zoom };
+    latest.current = { edited: doc.edited, readOnly: isReadOnly, wordWrap, zoom, showErrors };
   });
 
   // Another place has this file open (the registry refused this tab): with nothing typed here the
@@ -191,7 +193,7 @@ export function TextEditor(props: {
         parts.current.zoom.of(zoomTheme(latest.current.zoom)),
         parts.current.language.of([]),
         syntaxHighlighting(classHighlighter),
-        diagnosticsSource(),
+        parts.current.errors.of(latest.current.showErrors ? diagnosticsSource() : []),
         EditorView.contentAttributes.of({ "aria-label": `Text of ${baseName(path)}` }),
       ],
     });
@@ -240,6 +242,16 @@ export function TextEditor(props: {
   useEffect(() => {
     view.current?.dispatch({ effects: parts.current.zoom.reconfigure(zoomTheme(zoom)) });
   }, [zoom, ready, initial]);
+  // With the setting off there are no marks, no list and no count; turned on, the text is
+  // looked at again.
+  useEffect(() => {
+    const v = view.current;
+    if (!v) return;
+    v.dispatch({
+      effects: parts.current.errors.reconfigure(showErrors ? diagnosticsSource() : []),
+    });
+    if (!showErrors) useDocErrors.getState().clear(tabId);
+  }, [showErrors, ready, initial, tabId]);
 
   // ---- the language: chosen by the file's name, else its MIME type, and loaded after the text
   // shows. A load that fails leaves the text plain and says so in the status bar. A rename to

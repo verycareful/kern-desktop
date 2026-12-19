@@ -180,6 +180,7 @@ scan_documents=true
 scan_downloads=true
 scan_roots=[]
 word_wrap=false
+show_errors=true
 error_log=true
 editor_zoom=1
 panel_order=["places","folder","pinned"]
@@ -196,7 +197,7 @@ WALK_PROMPTS = (
     b"Left panel opens with", b"Right panel opens with",
     b"File manager list and grid open with", b"Editor window file tree opens with",
     b"Time of day in dates", b"Right-click menu of the file manager", b"Terminal",
-    b"Walk Documents", b"Walk Downloads", b"Add a folder", b"Wrap long lines", b"Text size",
+    b"Walk Documents", b"Walk Downloads", b"Add a folder", b"Wrap long lines", b"Show syntax errors", b"Text size",
     b"Write an error log",
 )
 
@@ -654,6 +655,7 @@ DEFAULTS = {
     "scan_downloads": True,
     "scan_roots": [],
     "word_wrap": False,
+    "show_errors": True,
     "error_log": True,
     "editor_zoom": 1,
     "panel_order": ["places", "folder", "pinned"],
@@ -717,6 +719,7 @@ class Walk(unittest.TestCase):
         self.answer(b"Walk Downloads")
         self.answer(b"Add a folder")
         self.answer(b"Wrap long lines", UP)
+        self.answer(b"Show syntax errors", DOWN)  # No
         self.answer(b"Text size", DOWN, DOWN)  # 150 %
         self.answer(b"Write an error log", DOWN)  # No
         p = self.patch()
@@ -739,6 +742,7 @@ class Walk(unittest.TestCase):
         self.assertEqual(p["terminal"], "foot")
         self.assertFalse(p["scan_documents"])
         self.assertTrue(p["word_wrap"])
+        self.assertFalse(p["show_errors"])
         self.assertEqual(p["editor_zoom"], 1.5)
         self.assertFalse(p["error_log"])
 
@@ -764,6 +768,7 @@ class Walk(unittest.TestCase):
         self.answer(b"Add a folder", str(odd).encode())  # a repeat is not added twice
         self.answer(b"Add a folder")
         self.answer(b"Wrap long lines")
+        self.answer(b"Show syntax errors")
         self.answer(b"Text size")
         self.answer(b"Write an error log")
         p = self.patch()

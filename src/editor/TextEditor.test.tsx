@@ -75,7 +75,7 @@ beforeEach(() => {
   useDocErrors.setState({ byTab: {}, panelOpen: {} });
   useDocStatus.setState({ byTab: {} });
   useUserDirs.getState().reset();
-  useViewSettings.setState({ wordWrap: false, editorZoom: 1 });
+  useViewSettings.setState({ wordWrap: false, editorZoom: 1, showErrors: true });
   useTabs.setState({
     tabs: [{ id: "t1", kind: "doc", path: FILE, dirty: false }],
     activeId: "t1",
@@ -817,4 +817,38 @@ test("the_error_keys_say_so_when_the_file_has_no_errors", async () => {
   expect(useOps.getState().notice?.text).toBe("No errors in this file");
   key(content, "M", { ctrlKey: true, shiftKey: true });
   expect(screen.queryByTestId("error-panel")).toBeNull();
+});
+
+test("the_status_bar_counts_the_errors_and_opens_the_list", async () => {
+  await withErrors();
+  expect(screen.getByTestId("status-errors")).toHaveTextContent("2 errors");
+  fireEvent.click(screen.getByTestId("status-errors"));
+  expect(screen.getByTestId("error-panel")).toBeInTheDocument();
+});
+
+test("a_file_with_no_errors_has_no_count", async () => {
+  await mountFile(p("/home/a/main.rs"), "fn main() {}\n");
+  await act(() => new Promise((r) => setTimeout(r, LINT_DELAY_MS + 250)));
+  expect(screen.queryByTestId("status-errors")).toBeNull();
+});
+
+test("with_the_setting_off_nothing_is_marked_listed_or_counted", async () => {
+  useViewSettings.setState({ showErrors: false });
+  const { host, content } = await mountFile(p("/home/a/main.rs"), TWO_ERRORS);
+  await waitFor(() => expect(host.querySelector(".tok-keyword")).not.toBeNull());
+  await act(() => new Promise((r) => setTimeout(r, LINT_DELAY_MS + 250)));
+  expect(host.querySelector(".cm-lintRange-error")).toBeNull();
+  expect(host.querySelector(".cm-lint-marker-error")).toBeNull();
+  expect(screen.queryByTestId("status-errors")).toBeNull();
+  fireEvent.keyDown(content, { key: "F8" });
+  expect(useOps.getState().notice?.text).toBe("No errors in this file");
+  // Turned on, the text is looked at again.
+  act(() => useViewSettings.setState({ showErrors: true }));
+  await waitFor(() => expect(screen.getByTestId("status-errors")).toHaveTextContent("2 errors"), {
+    timeout: 4000,
+  });
+  // And off again, the marks and the count go at once.
+  act(() => useViewSettings.setState({ showErrors: false }));
+  expect(host.querySelector(".cm-lintRange-error")).toBeNull();
+  expect(screen.queryByTestId("status-errors")).toBeNull();
 });

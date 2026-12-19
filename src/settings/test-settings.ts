@@ -20,6 +20,7 @@ export const SETTINGS: Settings = {
   scan_downloads: true,
   terminal: null,
   word_wrap: false,
+  show_errors: true,
   editor_zoom: 1,
   view_mode: "list",
   show_hidden: false,
