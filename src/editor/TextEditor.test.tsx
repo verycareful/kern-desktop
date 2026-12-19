@@ -24,6 +24,8 @@ const ipc = vi.hoisted(() => ({
   openDefault: vi.fn(),
   userDirs: vi.fn(),
   mimeOf: vi.fn(),
+  markdownRender: vi.fn(),
+  syntaxCheck: vi.fn(),
 }));
 vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
 
@@ -94,6 +96,14 @@ beforeEach(() => {
   ipc.openDefault.mockResolvedValue(undefined);
   ipc.userDirs.mockResolvedValue({ home: p("/home/a"), dirs: [] });
   ipc.mimeOf.mockResolvedValue({ mime: "text/plain", is_text: true });
+  ipc.markdownRender.mockResolvedValue({
+    body: "",
+    has_math: false,
+    has_code: false,
+    has_mermaid: false,
+    problems: [],
+  });
+  ipc.syntaxCheck.mockResolvedValue([]);
   ipc.on.mockImplementation((name: string, h: (payload: unknown) => void) => {
     handlers[name] = h;
     return Promise.resolve(() => undefined);
@@ -851,4 +861,50 @@ test("with_the_setting_off_nothing_is_marked_listed_or_counted", async () => {
   act(() => useViewSettings.setState({ showErrors: false }));
   expect(host.querySelector(".cm-lintRange-error")).toBeNull();
   expect(screen.queryByTestId("status-errors")).toBeNull();
+});
+
+test("markdown_problems_are_marked_on_their_lines", async () => {
+  ipc.markdownRender.mockResolvedValue({
+    body: "<h1>A</h1>",
+    has_math: false,
+    has_code: false,
+    has_mermaid: false,
+    problems: [{ lines: [3, 3], kind: "image_missing", message: "x.png was not found" }],
+  });
+  const { host } = await mountFile(p("/home/a/notes.md"), "# A\n\n![x](x.png)\n");
+  await waitFor(() => expect(useDocErrors.getState().byTab.t1).toHaveLength(1), { timeout: 4000 });
+  expect(useDocErrors.getState().byTab.t1![0]).toMatchObject({
+    line: 3,
+    message: "x.png was not found",
+  });
+  expect(ipc.markdownRender).toHaveBeenCalledWith(p("/home/a/notes.md"), "# A\n\n![x](x.png)\n");
+  await waitFor(() =>
+    expect(host.querySelector(".cm-lintRange-error")?.textContent).toBe("![x](x.png)")
+  );
+});
+
+test("a_json_file_shows_kernkrafts_exact_error_in_place_of_the_parsers", async () => {
+  ipc.syntaxCheck.mockResolvedValue([{ from: 8, to: 9, message: "expected value at column 9" }]);
+  await mountFile(p("/home/a/data.json"), '{"a": 1,, "b": 2}\n');
+  await waitFor(
+    () =>
+      expect(useDocErrors.getState().byTab.t1?.map((e) => e.message)).toEqual([
+        "expected value at column 9",
+      ]),
+    { timeout: 4000 }
+  );
+  expect(ipc.syntaxCheck).toHaveBeenCalledWith("json", '{"a": 1,, "b": 2}\n');
+});
+
+test("a_markdown_render_that_fails_is_said", async () => {
+  ipc.markdownRender.mockRejectedValue({
+    kind: "Io",
+    message: "/home/a: no such directory",
+    path: null,
+    details: null,
+  });
+  await mountFile(p("/home/a/notes.md"), "# A\n");
+  await waitFor(() =>
+    expect(useOps.getState().notice?.text).toMatch(/^notes\.md could not be checked for problems/)
+  );
 });

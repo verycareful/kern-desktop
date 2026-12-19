@@ -43,6 +43,7 @@ import { diagnosticsSource } from "./diagnostics";
 import { nextDiagnostic, previousDiagnostic, setDiagnosticsEffect } from "@codemirror/lint";
 import { errorEntries, registerErrors, useDocErrors, type ErrorEntry } from "./error-list";
 import { ErrorPanel } from "./ErrorPanel";
+import { EditorChecks } from "./EditorChecks";
 import "./editor.css";
 
 // The text editor of a document tab. CodeMirror
@@ -126,6 +127,8 @@ export function TextEditor(props: {
   const showErrors = useViewSettings((s) => s.showErrors);
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
+  // The same view as state, for the parts that follow its text (EditorChecks).
+  const [shownView, setShownView] = useState<EditorView | null>(null);
   const scrollTop = useRef(0);
   const [openError, setOpenError] = useState<string | null>(null);
   const parts = useRef({
@@ -199,6 +202,7 @@ export function TextEditor(props: {
     });
     const v = new EditorView({ state, parent: host.current });
     view.current = v;
+    setShownView(v);
     publish(state);
     const unregisterErrors = registerErrors(tabId, {
       next: () => {
@@ -224,6 +228,7 @@ export function TextEditor(props: {
       useDocErrors.getState().clear(tabId);
       v.destroy();
       view.current = null;
+      setShownView(null);
     };
     // `path` only names the editor for assistive technology; the view is rebuilt per document.
   }, [ready, initial, tabId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -399,6 +404,9 @@ export function TextEditor(props: {
       )}
       {body}
       <div className="kern-doc-host" ref={host} hidden={!ready} data-testid="editor-host" />
+      {ready && showErrors && shownView && (
+        <EditorChecks view={shownView} path={path} name={name} />
+      )}
       {ready && (
         <ErrorPanel
           tabId={tabId}

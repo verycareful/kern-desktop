@@ -37,10 +37,13 @@ export const SYNTAX_ERROR = "Syntax error";
 /** How long the text must rest before the parser's errors are looked for again. */
 export const LINT_DELAY_MS = 750;
 
-/** Replaces the diagnostics of one source (any but "parser") with `list`. */
+/**
+ * Replaces the diagnostics of one source (any but "parser") with `list`; null takes the source's
+ * list away, which for "kernkraft" brings the parser's marks back.
+ */
 export const setExternalDiagnostics = StateEffect.define<{
   source: Exclude<DiagnosticSource, "parser">;
-  list: EditorDiagnostic[];
+  list: EditorDiagnostic[] | null;
 }>();
 
 type External = Partial<Record<Exclude<DiagnosticSource, "parser">, EditorDiagnostic[]>>;
@@ -59,7 +62,10 @@ const externalField = StateField.define<External>({
       }
     }
     for (const e of tr.effects) {
-      if (e.is(setExternalDiagnostics)) next = { ...next, [e.value.source]: e.value.list };
+      if (!e.is(setExternalDiagnostics)) continue;
+      next = { ...next };
+      if (e.value.list) next[e.value.source] = e.value.list;
+      else delete next[e.value.source];
     }
     return next;
   },
