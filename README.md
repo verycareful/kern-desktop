@@ -95,6 +95,21 @@ Kern Desktop is in alpha.
   A file with mixed line endings, a file that is not UTF-8 and a very large
   file open read-only. A file you open from outside Kern gets a window of its
   own, and its Home button moves it into the main window.
+- **Colouring and syntax errors.** Source files are coloured by their
+  language, for every language CodeMirror knows, and a syntax error is
+  underlined where the parser gives up. JSON, TOML, YAML and XML get the exact
+  error and its cause. The status bar counts the errors; Ctrl+Shift+M lists
+  them, F8 and Shift+F8 go to the next and previous, and Settings > Editor
+  can hide them.
+- **Markdown.** A Markdown file shows its text and a preview side by side,
+  kept scrolled in step, or either alone: Edit (Ctrl+Alt+1), Preview
+  (Ctrl+Alt+2), Side by side (Ctrl+Alt+3), chosen per tab. The preview has
+  tables, task lists, footnotes, alerts, front matter, maths, Mermaid
+  diagrams, emoji, local images and coloured code, renders after a pause in
+  typing, and has its own find (Ctrl+F). Raw HTML in a document never runs,
+  and the preview loads nothing from the network. A link asks before it
+  opens, and a formula or diagram that cannot be drawn is in the error list
+  on its line.
 - **PDF viewer.** A PDF opens in a tab like a text file, and one opened from
   outside Kern gets a window of its own. An encrypted file asks for its
   password. Four layouts: continuous scroll (Ctrl+Alt+1), single page
