@@ -389,6 +389,14 @@ fn the_apps_own_origin_may_be_navigated_to() {
 }
 
 #[test]
+fn the_markdown_preview_page_may_be_shown_in_a_frame() {
+    assert!(navigation_allowed(
+        &url("kern-preview://localhost/preview.html"),
+        None
+    ));
+}
+
+#[test]
 fn nothing_else_may_be_navigated_to() {
     for u in [
         "file:///home/a/x.txt",
@@ -397,6 +405,10 @@ fn nothing_else_may_be_navigated_to() {
         "tauri://evil.example/",
         "about:blank",
         "data:text/html,hi",
+        "kern-preview://localhost/",
+        "kern-preview://localhost/preview.js",
+        "kern-preview://localhost/preview.html?x=1",
+        "kern-preview://evil.example/preview.html",
     ] {
         assert!(!navigation_allowed(&url(u), None), "{u}");
     }

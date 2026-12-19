@@ -44,6 +44,7 @@ import { nextDiagnostic, previousDiagnostic, setDiagnosticsEffect } from "@codem
 import { errorEntries, registerErrors, useDocErrors, type ErrorEntry } from "./error-list";
 import { ErrorPanel } from "./ErrorPanel";
 import { EditorChecks } from "./EditorChecks";
+import { MarkdownSide } from "./MarkdownSide";
 import "./editor.css";
 
 // The text editor of a document tab. CodeMirror
@@ -315,6 +316,7 @@ export function TextEditor(props: {
   }, [active, ready, initial]);
 
   const name = baseName(path);
+  const markdown = languageFor(displayPath(path))?.name === "Markdown";
 
   const openInDefaultApp = async () => {
     setOpenError(null);
@@ -403,10 +405,13 @@ export function TextEditor(props: {
         </div>
       )}
       {body}
-      <div className="kern-doc-host" ref={host} hidden={!ready} data-testid="editor-host" />
-      {ready && showErrors && shownView && (
-        <EditorChecks view={shownView} path={path} name={name} />
-      )}
+      <div className="kern-doc-body" hidden={!ready}>
+        <div className="kern-doc-host" ref={host} data-testid="editor-host" />
+        {ready && markdown && shownView && (
+          <MarkdownSide view={shownView} path={path} name={name} showErrors={showErrors} />
+        )}
+      </div>
+      {ready && showErrors && shownView && <EditorChecks view={shownView} path={path} />}
       {ready && (
         <ErrorPanel
           tabId={tabId}

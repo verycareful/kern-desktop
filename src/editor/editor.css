@@ -251,3 +251,32 @@
   padding: 8px var(--kern-density-gap);
   color: var(--kern-text-dim);
 }
+
+/* The editor and, for a Markdown file, its preview beside it (MarkdownSide.tsx). */
+.kern-doc-body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+
+.kern-doc-body[hidden] {
+  display: none;
+}
+
+.kern-doc-body > .kern-doc-host {
+  min-width: 0;
+}
+
+.kern-md-preview {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  border-left: 1px solid var(--kern-border);
+  background: var(--kern-bg);
+}
+
+.kern-md-preview-frame {
+  width: 100%;
+  height: 100%;
+  border: none;
+}

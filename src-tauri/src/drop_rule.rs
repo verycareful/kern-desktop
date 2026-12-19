@@ -329,11 +329,20 @@ impl Throttle {
 }
 
 /// True when the page may navigate to `url`: the application's own origin
-/// (`tauri://localhost`) and, in a development run, the dev server `dev`. A file
-/// dropped on a page that does not take it would otherwise be opened by the
-/// webview itself, replacing Kern's page with the file.
+/// (`tauri://localhost`), the Markdown preview page that a document shows in
+/// its sandboxed frame (`kern-preview://localhost/preview.html`, that one page
+/// and nothing else of the scheme) and, in a development run, the dev server
+/// `dev`. A file dropped on a page that does not take it would otherwise be
+/// opened by the webview itself, replacing Kern's page with the file.
 pub fn navigation_allowed(url: &Url, dev: Option<&Url>) -> bool {
     if url.scheme() == "tauri" && url.host_str() == Some("localhost") {
+        return true;
+    }
+    if url.scheme() == "kern-preview"
+        && url.host_str() == Some("localhost")
+        && url.path() == "/preview.html"
+        && url.query().is_none()
+    {
         return true;
     }
     dev.is_some_and(|d| {

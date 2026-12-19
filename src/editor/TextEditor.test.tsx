@@ -905,6 +905,6 @@ test("a_markdown_render_that_fails_is_said", async () => {
   });
   await mountFile(p("/home/a/notes.md"), "# A\n");
   await waitFor(() =>
-    expect(useOps.getState().notice?.text).toMatch(/^notes\.md could not be checked for problems/)
+    expect(useOps.getState().notice?.text).toMatch(/^notes\.md could not be rendered/)
   );
 });

@@ -7,7 +7,8 @@
 //! [`crate::drop_rule::navigation_allowed`]; a refused navigation does nothing
 //! and is written to standard error. Frame loads pass this guard too, so a
 //! page that shows content in a frame must load it from the application's own
-//! origin: `blob:`, `data:` and `about:srcdoc` frames are refused.
+//! origin or the Markdown preview page: `blob:`, `data:` and `about:srcdoc`
+//! frames are refused.
 
 use tauri::plugin::{Builder, TauriPlugin};
 use tauri::{Manager, Runtime};
