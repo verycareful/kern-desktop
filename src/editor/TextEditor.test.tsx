@@ -23,8 +23,16 @@ const ipc = vi.hoisted(() => ({
   settingsGet: vi.fn(),
   openDefault: vi.fn(),
   userDirs: vi.fn(),
+  mimeOf: vi.fn(),
 }));
 vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
+
+const lang = vi.hoisted(() => ({ loadLanguage: vi.fn() }));
+vi.mock("./language", async (orig) => {
+  const real = await orig<typeof import("./language")>();
+  lang.loadLanguage.mockImplementation(real.loadLanguage);
+  return { ...real, loadLanguage: lang.loadLanguage };
+});
 
 import { useShortcuts } from "../keys/useShortcuts";
 import { useViewSettings } from "../files/view-settings";
@@ -82,6 +90,7 @@ beforeEach(() => {
   ipc.settingsGet.mockResolvedValue({ terminal: "kitty" });
   ipc.openDefault.mockResolvedValue(undefined);
   ipc.userDirs.mockResolvedValue({ home: p("/home/a"), dirs: [] });
+  ipc.mimeOf.mockResolvedValue({ mime: "text/plain", is_text: true });
   ipc.on.mockImplementation((name: string, h: (payload: unknown) => void) => {
     handlers[name] = h;
     return Promise.resolve(() => undefined);
@@ -684,4 +693,53 @@ test("the_scroll_position_is_kept_from_before_the_tab_is_hidden", async () => {
   offset = 0;
   rerender(<TextEditor tabId="t1" path={FILE} active />);
   expect(scroller.scrollTop).toBe(340);
+});
+
+/** The editor for the file `path` with `text`, as its tab names it. */
+async function mountFile(path: WirePath, text: string) {
+  useTabs.setState({ tabs: [{ id: "t1", kind: "doc", path, dirty: false }], activeId: "t1" });
+  ipc.textOpen.mockResolvedValue(opened({ path, text }));
+  return mount();
+}
+
+const coloured = (host: HTMLElement) => host.querySelectorAll('[class*="tok-"]');
+
+test("a_rust_file_is_coloured_once_its_language_loads", async () => {
+  const { host } = await mountFile(p("/home/a/main.rs"), "fn main() {\n    let x = 1;\n}\n");
+  await waitFor(() => {
+    const keywords = [...host.querySelectorAll(".tok-keyword")].map((e) => e.textContent);
+    expect(keywords).toContain("fn");
+  });
+  // Known by its name: no MIME type is asked for.
+  expect(ipc.mimeOf).not.toHaveBeenCalled();
+});
+
+test("a_markdown_file_is_coloured_with_its_code_blocks", async () => {
+  const { host } = await mountFile(p("/home/a/notes.md"), "# Title\n\n*one*\n");
+  await waitFor(() => expect(host.querySelector(".tok-heading")).not.toBeNull());
+  const emphasis = [...host.querySelectorAll(".tok-emphasis")].map((e) => e.textContent).join("");
+  expect(emphasis).toContain("one");
+});
+
+test("a_plain_text_file_stays_plain", async () => {
+  const { host } = await mountFile(p("/home/a/notes.txt"), "fn main() {}\n# not a heading\n");
+  await waitFor(() => expect(ipc.mimeOf).toHaveBeenCalled());
+  await act(async () => undefined);
+  expect(coloured(host)).toHaveLength(0);
+  expect(lang.loadLanguage).not.toHaveBeenCalled();
+});
+
+test("a_file_with_no_telling_name_is_coloured_by_its_mime_type", async () => {
+  ipc.mimeOf.mockResolvedValue({ mime: "application/x-shellscript", is_text: true });
+  const { host } = await mountFile(p("/home/a/configure"), "# set up\necho hi\n");
+  await waitFor(() => expect(host.querySelector(".tok-comment")?.textContent).toBe("# set up"));
+});
+
+test("a_language_that_fails_to_load_leaves_the_text_plain_and_says_so", async () => {
+  lang.loadLanguage.mockRejectedValueOnce(new Error("chunk missing"));
+  const { host, view } = await mountFile(p("/home/a/main.rs"), "fn main() {}\n");
+  await waitFor(() => expect(useOps.getState().notice).not.toBeNull());
+  expect(JSON.stringify(useOps.getState().notice)).toContain("Rust colouring");
+  expect(coloured(host)).toHaveLength(0);
+  expect(view.state.doc.toString()).toBe("fn main() {}\n");
 });

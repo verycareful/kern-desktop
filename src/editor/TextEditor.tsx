@@ -5,7 +5,18 @@ import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView, drawSelection, keymap, lineNumbers, type ViewUpdate } from "@codemirror/view";
 import { history } from "@codemirror/commands";
 import { search } from "@codemirror/search";
-import { openDefault, settingsGet, toWireError, type Location, type WirePath } from "../ipc";
+import { syntaxHighlighting } from "@codemirror/language";
+import { classHighlighter } from "@lezer/highlight";
+import {
+  displayPath,
+  mimeOf,
+  openDefault,
+  pathKey,
+  settingsGet,
+  toWireError,
+  type Location,
+  type WirePath,
+} from "../ipc";
 import { openInKern } from "../files/open-entries";
 import { useViewSettings } from "../files/view-settings";
 import { useOps } from "../ops/useOps";
@@ -27,11 +38,13 @@ import type { HandedDoc } from "./handed-doc";
 import { ReadOnlyBanner } from "./ReadOnlyBanner";
 import { MOVED_ONTO_OPEN } from "./read-only-text";
 import { useTextDoc } from "./useTextDoc";
+import { languageFor, loadLanguage } from "./language";
 import "./editor.css";
 
 // The text editor of a document tab. CodeMirror
-// 6 with line numbers, undo and redo, and find and replace; no language
-// packages, the text is plain. The text is CodeMirror's: the React side holds
+// 6 with line numbers, undo and redo, find and replace, and colouring by the
+// file's language (language.ts), which loads after the text is shown and
+// leaves the text plain when the file has none. The text is CodeMirror's: the React side holds
 // only what the user must be told (useTextDoc), and the cursor position goes
 // to the status bar through its own store (doc-status.ts), so a cursor move
 // does not render this component.
@@ -106,6 +119,7 @@ export function TextEditor(props: {
     readOnly: new Compartment(),
     wrap: new Compartment(),
     zoom: new Compartment(),
+    language: new Compartment(),
   });
 
   // What the editor's callbacks read, so they need not be rebuilt with each render.
@@ -159,6 +173,8 @@ export function TextEditor(props: {
         parts.current.readOnly.of(EditorState.readOnly.of(latest.current.readOnly)),
         parts.current.wrap.of(latest.current.wordWrap ? EditorView.lineWrapping : []),
         parts.current.zoom.of(zoomTheme(latest.current.zoom)),
+        parts.current.language.of([]),
+        syntaxHighlighting(classHighlighter),
         EditorView.contentAttributes.of({ "aria-label": `Text of ${baseName(path)}` }),
       ],
     });
@@ -194,6 +210,52 @@ export function TextEditor(props: {
   useEffect(() => {
     view.current?.dispatch({ effects: parts.current.zoom.reconfigure(zoomTheme(zoom)) });
   }, [zoom, ready, initial]);
+
+  // ---- the language: chosen by the file's name, else its MIME type, and loaded after the text
+  // shows. A load that fails leaves the text plain and says so in the status bar. A rename to
+  // another kind of file changes the colouring; an answer for a name the tab no longer has, or for
+  // a view since replaced, is dropped. ----
+  const pathId = pathKey(path);
+  useEffect(() => {
+    const v = view.current;
+    if (!v) return;
+    let current = true;
+    const apply = (ext: Extension) => {
+      if (current && view.current === v) {
+        v.dispatch({ effects: parts.current.language.reconfigure(ext) });
+      }
+    };
+    const shown = displayPath(path);
+    void (async () => {
+      let found = languageFor(shown);
+      if (!found) {
+        try {
+          found = languageFor(shown, (await mimeOf(path)).mime);
+        } catch {
+          // No MIME type to go by: the text stays plain, as for any file with no language.
+        }
+      }
+      if (!found) {
+        apply([]);
+        return;
+      }
+      try {
+        apply(await loadLanguage(found));
+      } catch (e) {
+        if (!current) return;
+        apply([]);
+        useOps
+          .getState()
+          .notify(
+            `${baseName(path)} is shown without ${found.name} colouring: the language could not be loaded (${e instanceof Error ? e.message : String(e)}).`
+          );
+      }
+    })();
+    return () => {
+      current = false;
+    };
+    // `path` is read through `pathId`, which names the same path.
+  }, [pathId, ready, initial]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- focus and scroll follow the tab being shown ----
   useEffect(() => {
