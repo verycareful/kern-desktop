@@ -45,6 +45,11 @@ export function MarkdownSide(props: {
    * step. Side by side when not given.
    */
   mdView?: MarkdownView;
+  /**
+   * False while the tab is in the background: its page is hidden and cannot lay out a diagram,
+   * so a render waits until the tab is shown. True when not given.
+   */
+  active?: boolean;
   preview?: RefObject<MarkdownPreviewHandle | null>;
 }) {
   const { tabId, view, path, name, showErrors } = props;
@@ -162,7 +167,7 @@ export function MarkdownSide(props: {
       <MarkdownPreview
         ref={preview}
         rendered={rendered}
-        shown={mdView !== "edit"}
+        shown={(props.active ?? true) && mdView !== "edit"}
         name={name}
         theme={theme}
         onLink={(href) => followPreviewLink(tabId, href)}

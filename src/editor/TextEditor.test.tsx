@@ -949,6 +949,23 @@ test("turning_show_errors_off_and_on_keeps_a_markdown_files_problems", async () 
   );
 });
 
+test("a_markdown_tab_in_the_background_shows_its_render_once_it_is_active", async () => {
+  const md = p("/home/a/notes.md");
+  ipc.textOpen.mockResolvedValue(opened({ path: md, text: "# A\n" }));
+  const { rerender } = render(<TextEditor tabId="t1" path={md} active={false} />);
+  await waitFor(() => expect(ipc.markdownRender).toHaveBeenCalled());
+  const frame = (await screen.findByTitle(/^Preview of /)) as HTMLIFrameElement;
+  const methods: string[] = [];
+  vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation((m: unknown) => {
+    methods.push((m as { method: string }).method);
+  });
+  act(() => frame.dispatchEvent(new Event("load")));
+  await act(async () => undefined);
+  expect(methods).not.toContain("show");
+  rerender(<TextEditor tabId="t1" path={md} active />);
+  await waitFor(() => expect(methods).toContain("show"));
+});
+
 test("a_web_link_in_the_preview_asks_before_opening", async () => {
   await mountFile(p("/home/a/notes.md"), "[a](https://example.org/)\n");
   fromPreview({ kernPreview: 1, event: { type: "link", href: "https://example.org/" } });

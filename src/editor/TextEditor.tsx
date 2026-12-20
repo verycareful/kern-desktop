@@ -432,6 +432,7 @@ export function TextEditor(props: {
             name={name}
             showErrors={showErrors}
             mdView={mdView}
+            active={active}
             preview={preview}
           />
         )}
