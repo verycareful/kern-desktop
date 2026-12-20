@@ -919,6 +919,36 @@ test("the_preview_pages_problems_are_marked_on_their_lines", async () => {
   );
 });
 
+test("turning_show_errors_off_and_on_keeps_a_markdown_files_problems", async () => {
+  ipc.markdownRender.mockResolvedValue({
+    body: "<h1>A</h1>",
+    has_math: false,
+    has_code: false,
+    has_mermaid: false,
+    problems: [{ lines: [3, 3], kind: "image_missing", message: "x.png was not found" }],
+  });
+  const { host } = await mountFile(p("/home/a/notes.md"), "# A\n\n![x](x.png)\n\n$$\\nope$$\n");
+  await waitFor(() => expect(host.querySelector(".cm-lintRange-error")).not.toBeNull());
+  await act(async () => undefined);
+  fromPreview({
+    kernPreview: 1,
+    event: {
+      type: "problems",
+      problems: [{ lines: [5, 5], kind: "math", message: "Undefined control sequence" }],
+      token: 1,
+    },
+  });
+  const messages = () => useDocErrors.getState().byTab.t1?.map((e) => e.message) ?? [];
+  await waitFor(() => expect(messages()).toHaveLength(2));
+  act(() => useViewSettings.setState({ showErrors: false }));
+  expect(messages()).toEqual([]);
+  act(() => useViewSettings.setState({ showErrors: true }));
+  await waitFor(
+    () => expect(messages().sort()).toEqual(["Undefined control sequence", "x.png was not found"]),
+    { timeout: 4000 }
+  );
+});
+
 test("a_web_link_in_the_preview_asks_before_opening", async () => {
   await mountFile(p("/home/a/notes.md"), "[a](https://example.org/)\n");
   fromPreview({ kernPreview: 1, event: { type: "link", href: "https://example.org/" } });

@@ -69,18 +69,29 @@ export function MarkdownSide(props: {
     view.dispatch({ effects: setExternalDiagnostics.of({ source: "markdown", list }) });
   }, [rendered, showErrors, view]);
 
+  // The page's last problems, to mark again when the setting is turned back on.
+  const lastPage = useRef<{ problems: PageProblem[]; from: WireRendered } | null>(null);
+  const markPage = () => {
+    const last = lastPage.current;
+    // Problems of a render the text has moved on from would land on the wrong lines; the next
+    // render brings them again.
+    if (!last || !showErrors || !view.dom.isConnected) return;
+    if (renderedFrom.current.get(last.from) !== view.state.doc) return;
+    const list = problemDiagnostics(view.state.doc, last.problems, "preview");
+    view.dispatch({ effects: setExternalDiagnostics.of({ source: "preview", list }) });
+  };
+
   useEffect(() => {
-    if (showErrors || !view.dom.isConnected) return;
-    view.dispatch({ effects: setExternalDiagnostics.of({ source: "preview", list: null }) });
+    if (!view.dom.isConnected) return;
+    if (showErrors) markPage();
+    else view.dispatch({ effects: setExternalDiagnostics.of({ source: "preview", list: null }) });
+    // markPage reads this render's values; it runs again only when the setting changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showErrors, view]);
 
   const onProblems = (problems: PageProblem[], from: WireRendered) => {
-    // Problems of a render the text has moved on from would land on the wrong lines; the next
-    // render brings them again.
-    if (!showErrors || !view.dom.isConnected) return;
-    if (renderedFrom.current.get(from) !== view.state.doc) return;
-    const list = problemDiagnostics(view.state.doc, problems, "preview");
-    view.dispatch({ effects: setExternalDiagnostics.of({ source: "preview", list }) });
+    lastPage.current = { problems, from };
+    markPage();
   };
 
   useEffect(() => {

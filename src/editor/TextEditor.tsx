@@ -39,7 +39,7 @@ import { ReadOnlyBanner } from "./ReadOnlyBanner";
 import { MOVED_ONTO_OPEN } from "./read-only-text";
 import { useTextDoc } from "./useTextDoc";
 import { languageFor, loadLanguage } from "./language";
-import { diagnosticsSource } from "./diagnostics";
+import { diagnosticsSource, externalDiagnostics } from "./diagnostics";
 import { nextDiagnostic, previousDiagnostic, setDiagnosticsEffect } from "@codemirror/lint";
 import { errorEntries, registerErrors, useDocErrors, type ErrorEntry } from "./error-list";
 import { ErrorPanel } from "./ErrorPanel";
@@ -200,6 +200,8 @@ export function TextEditor(props: {
         parts.current.zoom.of(zoomTheme(latest.current.zoom)),
         parts.current.language.of([]),
         syntaxHighlighting(classHighlighter),
+        // The outside lists stay while the setting is off, so turning it on shows them again.
+        externalDiagnostics(),
         parts.current.errors.of(latest.current.showErrors ? diagnosticsSource() : []),
         EditorView.contentAttributes.of({ "aria-label": `Text of ${baseName(path)}` }),
       ],

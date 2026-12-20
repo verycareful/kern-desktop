@@ -176,6 +176,15 @@ const refresh = (u: ViewUpdate) =>
   u.transactions.some((tr) => tr.effects.some((e) => e.is(setExternalDiagnostics)));
 
 /**
+ * The outside lists alone, without the lint source. An editor that can turn its lint source off
+ * keeps this outside that switch, so the lists sent while it was off are there when it comes back
+ * on.
+ */
+export function externalDiagnostics(): Extension {
+  return externalField;
+}
+
+/**
  * The lint source of the editor, with its gutter. It looks again after the text has rested for
  * LINT_DELAY_MS, as the parse finishes, and at once when an outside list arrives.
  */
