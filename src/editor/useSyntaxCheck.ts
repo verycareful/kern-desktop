@@ -51,6 +51,9 @@ export function useSyntaxCheck(view: EditorView | null, path: WirePath): void {
     let current = true;
     const settle = (list: Parameters<typeof setExternalDiagnostics.of>[0]["list"]) => {
       if (!current || !view.dom.isConnected) return;
+      // The editor can change the text before React runs this effect's cleanup: a list for
+      // other text than the editor holds now is stale, even while `current` is still true.
+      if (list !== null && view.state.doc !== doc) return;
       view.dispatch({ effects: setExternalDiagnostics.of({ source: "kernkraft", list }) });
       listSet.current = list !== null;
     };

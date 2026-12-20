@@ -64,12 +64,22 @@ const externalField = StateField.define<External>({
     for (const e of tr.effects) {
       if (!e.is(setExternalDiagnostics)) continue;
       next = { ...next };
-      if (e.value.list) next[e.value.source] = e.value.list;
+      // No list may hold a position past the end of the text, or the next edit's mapping
+      // throws.
+      if (e.value.list) next[e.value.source] = clampTo(e.value.list, tr.state.doc.length);
       else delete next[e.value.source];
     }
     return next;
   },
 });
+
+function clampTo(list: EditorDiagnostic[], length: number): EditorDiagnostic[] {
+  return list.map((d) => {
+    const from = Math.min(Math.max(d.from, 0), length);
+    const to = Math.min(Math.max(d.to, from), length);
+    return from === d.from && to === d.to ? d : { ...d, from, to };
+  });
+}
 
 function mapThrough(d: EditorDiagnostic, map: (pos: number, assoc: number) => number) {
   const from = map(d.from, 1);

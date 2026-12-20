@@ -135,6 +135,16 @@ describe("external lists", () => {
     expect(state.sliceDoc(d!.from, d!.to)).toBe("bad");
   });
 
+  test("a list past the end of the text is clamped, so later edits still map it", async () => {
+    let state = await parsed("notes.md", "abc", diagnosticsSource());
+    state = state.update({
+      effects: setExternalDiagnostics.of({ source: "markdown", list: [ext(2, 9, "markdown")] }),
+    }).state;
+    const [d] = allDiagnostics(state);
+    expect([d!.from, d!.to]).toEqual([2, 3]);
+    expect(() => state.update({ changes: { from: 0, to: 3 } })).not.toThrow();
+  });
+
   test("the backend's exact errors replace the parser's", async () => {
     let state = await parsed("a.json", '{"a": 1,, "b": 2}\n', diagnosticsSource());
     expect(allDiagnostics(state).map((d) => d.source)).toEqual(["parser"]);

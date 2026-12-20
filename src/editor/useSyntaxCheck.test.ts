@@ -91,6 +91,21 @@ describe("useSyntaxCheck", () => {
     expect(allDiagnostics(view.state)).toEqual([]);
   });
 
+  test("an_answer_landing_before_react_sees_the_edit_is_dropped", async () => {
+    view = await editorFor("data.json", "[1,");
+    const first = later<WireDiagnostic[]>();
+    ipc.syntaxCheck.mockReturnValueOnce(first.promise).mockResolvedValue([]);
+    renderHook(() => useSyntaxCheck(view, p("/a/data.json")));
+    await act(() => vi.advanceTimersByTimeAsync(CHECK_PAUSE_MS));
+    // An edit React has not seen yet, as when CodeMirror flushes typed text outside an event:
+    // the effect's cleanup has not run when the answer for the old text arrives.
+    view.dispatch({ changes: { from: 2, to: 3 } });
+    first.resolve([{ from: 3, to: 3, message: "at the end" }]);
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    expect(() => view!.dispatch({ changes: { from: 2, insert: "]" } })).not.toThrow();
+    expect(allDiagnostics(view.state).map((d) => d.message)).not.toContain("at the end");
+  });
+
   test("a_check_that_fails_leaves_the_parsers_marks", async () => {
     view = await editorFor("data.json", '{"a": 1,, "b": 2}');
     ipc.syntaxCheck.mockRejectedValue({ kind: "Ipc", message: "gone", path: null, details: null });
