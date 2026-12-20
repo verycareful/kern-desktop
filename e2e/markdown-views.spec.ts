@@ -75,6 +75,10 @@ test("the_three_views_switch_by_key", async ({ page, mockTauri }) => {
   await expect(preview).toBeVisible();
   await expect(text).toBeHidden();
 
+  // Preview alone takes the focus into the preview's frame. In the app the page there passes
+  // Kern's keys on (MarkdownPreview's tests), but here the kern-preview scheme is not served, so
+  // the frame holds no page; the key is pressed from the main page instead.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press("Control+Alt+1");
   await expect(text).toBeVisible();
   await expect(preview).toBeHidden();
