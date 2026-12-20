@@ -77,8 +77,10 @@ export function MarkdownPreview(props: {
     theme,
     rendered: null,
   });
-  // The render the page is finishing: the next problems are about it.
-  const shown = useRef<WireRendered | null>(null);
+  // The render last sent to the page, with the token its problems come back with: the page sends
+  // problems only for its newest show, and problems with another token are about an older one.
+  const shown = useRef<{ rendered: WireRendered; token: number } | null>(null);
+  const tokens = useRef(0);
   // Shows a render in the page, while there is one.
   const showRef = useRef<((r: WireRendered) => void) | null>(null);
 
@@ -86,7 +88,8 @@ export function MarkdownPreview(props: {
     if (!frame.current) return;
     const quiet = (p: Promise<unknown>) => void p.catch(() => undefined);
     const show = (h: PreviewHost, r: WireRendered) => {
-      shown.current = r;
+      tokens.current += 1;
+      shown.current = { rendered: r, token: tokens.current };
       // A page that is gone or reloaded is shown the render again.
       quiet(
         h.call("show", {
@@ -94,6 +97,7 @@ export function MarkdownPreview(props: {
           hasMath: r.has_math,
           hasCode: r.has_code,
           hasMermaid: r.has_mermaid,
+          token: tokens.current,
         })
       );
     };
@@ -121,7 +125,8 @@ export function MarkdownPreview(props: {
       const p = handlers.current;
       if (e.type === "link") p.onLink?.(e.href);
       else if (e.type === "scroll") p.onScrollLine?.(e.line);
-      else if (e.type === "problems" && shown.current) p.onProblems?.(e.problems, shown.current);
+      else if (e.type === "problems" && shown.current && e.token === shown.current.token)
+        p.onProblems?.(e.problems, shown.current.rendered);
       else if (e.type === "key") pressOnFrame(e);
     };
     const h = new PreviewHost(frame.current, onEvent, () => greet(h));

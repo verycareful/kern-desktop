@@ -67,7 +67,7 @@ test("the_page_is_given_its_strings_the_theme_and_the_render_once_it_loads", () 
   expect(sent.map((c) => [c.method, c.args])).toEqual([
     ["setStrings", [{ imageMissing: IMAGE_MISSING }]],
     ["setTheme", [LIGHT]],
-    ["show", [{ body: "<p>a</p>", hasMath: false, hasCode: false, hasMermaid: false }]],
+    ["show", [{ body: "<p>a</p>", hasMath: false, hasCode: false, hasMermaid: false, token: 1 }]],
   ]);
 });
 
@@ -93,15 +93,37 @@ test("links_scrolling_and_problems_go_to_their_handlers", () => {
   const onScrollLine = vi.fn();
   const onProblems = vi.fn();
   const r = rendered("<p>$x$</p>", { has_math: true });
-  const { fromPage, load } = mount({ rendered: r, onLink, onScrollLine, onProblems });
+  const { fromPage, load, sent } = mount({ rendered: r, onLink, onScrollLine, onProblems });
   load();
   fromPage({ kernPreview: 1, event: { type: "link", href: "https://example.org/" } });
   fromPage({ kernPreview: 1, event: { type: "scroll", line: 12 } });
   const problems = [{ lines: [3, 3], kind: "math", message: "Undefined control sequence" }];
-  fromPage({ kernPreview: 1, event: { type: "problems", problems } });
+  const token = (sent.find((c) => c.method === "show")!.args[0] as { token: number }).token;
+  fromPage({ kernPreview: 1, event: { type: "problems", problems, token } });
   expect(onLink).toHaveBeenCalledWith("https://example.org/");
   expect(onScrollLine).toHaveBeenCalledWith(12);
   expect(onProblems).toHaveBeenCalledWith(problems, r);
+});
+
+test("problems_of_an_older_show_are_not_given_to_the_newer_render", () => {
+  const onProblems = vi.fn();
+  const a = rendered("<pre>graph bad</pre>", { has_mermaid: true });
+  const b = rendered("<p>no diagram</p>");
+  const { view, fromPage, load, sent } = mount({ rendered: a, onProblems });
+  load();
+  view.rerender(
+    <MarkdownPreview rendered={b} name="notes.md" theme={LIGHT} onProblems={onProblems} />
+  );
+  const tokens = sent
+    .filter((c) => c.method === "show")
+    .map((c) => (c.args[0] as { token: number }).token);
+  expect(tokens).toHaveLength(2);
+  const late = [{ lines: [1, 1], kind: "diagram", message: "Parse error" }];
+  fromPage({ kernPreview: 1, event: { type: "problems", problems: late, token: tokens[0] } });
+  fromPage({ kernPreview: 1, event: { type: "problems", problems: late } });
+  expect(onProblems).not.toHaveBeenCalled();
+  fromPage({ kernPreview: 1, event: { type: "problems", problems: [], token: tokens[1] } });
+  expect(onProblems).toHaveBeenCalledWith([], b);
 });
 
 test("the_handle_finds_and_scrolls_in_the_page", async () => {

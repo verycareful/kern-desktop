@@ -23,7 +23,12 @@ export const IMAGE_MISSING = "Image not shown";
 const PROTOCOL = 1;
 
 export type PreviewEvent =
-  | { type: "problems"; problems: { lines: [number, number]; kind: string; message: string }[] }
+  | {
+      type: "problems";
+      problems: { lines: [number, number]; kind: string; message: string }[];
+      /** The token of the show the problems are about. */
+      token?: unknown;
+    }
   | { type: "link"; href: string }
   | { type: "scroll"; line: number }
   | {

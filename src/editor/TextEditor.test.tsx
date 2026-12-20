@@ -905,6 +905,8 @@ test("the_preview_pages_problems_are_marked_on_their_lines", async () => {
     event: {
       type: "problems",
       problems: [{ lines: [3, 3], kind: "math", message: "Undefined control sequence" }],
+      // The page's answer to the one render shown.
+      token: 1,
     },
   });
   await waitFor(() =>
