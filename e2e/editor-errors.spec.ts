@@ -6,7 +6,8 @@ import { test, expect, EMPTY_PINNED_RECENT } from "./support/mockInvoke";
 // keys, and the setting that hides them. The mocks are serialised into the page, so each is
 // self-contained.
 const FILE = { k: "Utf8", v: "/home/tester/main.rs" };
-// Two missing semicolons: the parser marks the `let` after each, on lines 3 and 5.
+// Two missing semicolons: the stand-in for kernkraft's check below marks the `let` after each, on
+// lines 3 and 5.
 const BROKEN = "fn main() {\n    let a = 1\n    let b = 2;\n    let c = 3\n    let d = 4;\n}\n";
 const VALID = "fn main() {\n    let a = 1;\n}\n";
 
@@ -51,6 +52,23 @@ const common = (text: string, showErrors: boolean) => ({
   "plugin:kernkraft-tauri|user_dirs": { home: { k: "Utf8", v: "/home/tester" }, dirs: [] },
   "plugin:kernkraft-tauri|volumes_list": { mounted: [], unmounted: [], problems: [] },
   "plugin:kernkraft-tauri|volumes_problems_take": [],
+  "plugin:kernkraft-tauri|code_language": { id: "rust", name: "Rust", syntax_format: null },
+  "plugin:kernkraft-tauri|code_highlight": [],
+  // An unexpected `let` after a line that lacks its semicolon, as kernkraft reports one.
+  "plugin:kernkraft-tauri|code_check": (args: Record<string, unknown>) => {
+    const errors: { from: number; to: number; kind: string; symbol: string }[] = [];
+    let at = 0;
+    let open = false;
+    for (const line of String(args.text).split("\n")) {
+      const lead = line.length - line.trimStart().length;
+      if (open && line.trimStart().startsWith("let")) {
+        errors.push({ from: at + lead, to: at + lead + 3, kind: "unexpected", symbol: "let" });
+      }
+      open = line.trimStart().startsWith("let") && !line.trimEnd().endsWith(";");
+      at += line.length + 1;
+    }
+    return errors;
+  },
   doc_opened: null,
   doc_closed: null,
   recent_touch: { entries: [] },
@@ -82,7 +100,7 @@ test("errors_are_marked_counted_listed_and_reached_by_key", async ({ page, mockT
   const panel = page.getByRole("region", { name: "Errors in main.rs" });
   await expect(panel).toBeVisible();
   const entries = panel.getByRole("button", { name: /^Ln / });
-  await expect(entries).toHaveText(["Ln 3, Col 5Syntax error", "Ln 5, Col 5Syntax error"]);
+  await expect(entries).toHaveText(["Ln 3, Col 5Unexpected let", "Ln 5, Col 5Unexpected let"]);
   await entries.first().focus();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("status-position")).toHaveText("Ln 3, Col 5");
