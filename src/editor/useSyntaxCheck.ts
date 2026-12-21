@@ -2,13 +2,21 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { useEffect, useRef } from "react";
 import type { EditorView } from "@codemirror/view";
-import { displayPath, syntaxCheck, type SyntaxFormat, type WirePath } from "../ipc";
+import {
+  codeCheck,
+  displayPath,
+  syntaxCheck,
+  type SyntaxFormat,
+  type WireCodeError,
+  type WirePath,
+} from "../ipc";
 import { setExternalDiagnostics } from "./diagnostics";
 import { languageFor } from "./language";
 import { useEditorDoc } from "./useEditorDoc";
 
 // Exact syntax errors for JSON, TOML, YAML and XML, from kernkraft
-// (syntax_check), once the text has rested for CHECK_PAUSE_MS. They replace
+// (syntax_check), and for code files kernkraft parses (code_check, worded
+// here), once the text has rested for CHECK_PAUSE_MS. They replace
 // the parser's position-only marks for the file (diagnostics.ts). An answer
 // for text that has changed since it was asked for is dropped; a check that
 // fails leaves the parser's marks.
@@ -39,8 +47,32 @@ export function syntaxFormatFor(path: string): SyntaxFormat | null {
   }
 }
 
-/** Checks the text of `view`, the file at `path`, after each pause in typing. */
-export function useSyntaxCheck(view: EditorView | null, path: WirePath): void {
+/** The editor's message for a syntax error kernkraft found in a code file. */
+export function codeErrorMessage(e: Pick<WireCodeError, "kind" | "symbol">): string {
+  return e.kind === "missing" ? `Missing ${e.symbol}` : `Unexpected ${e.symbol}`;
+}
+
+/** The errors of `text` as kernkraft reads it: as `format`, else as the code `language`. */
+async function exactErrors(
+  format: SyntaxFormat | null,
+  language: string | null,
+  text: string
+): Promise<{ from: number; to: number; message: string }[]> {
+  if (format) return syntaxCheck(format, text);
+  if (!language) return [];
+  const found = await codeCheck(language, text);
+  return found.map((e) => ({ from: e.from, to: e.to, message: codeErrorMessage(e) }));
+}
+
+/**
+ * Checks the text of `view`, the file at `path`, after each pause in typing. `language` is
+ * kernkraft's id for the file's code language, or null; a file with a check format uses that.
+ */
+export function useSyntaxCheck(
+  view: EditorView | null,
+  path: WirePath,
+  language: string | null = null
+): void {
   const doc = useEditorDoc(view);
   const format = syntaxFormatFor(displayPath(path));
   const listSet = useRef(false);
@@ -57,14 +89,14 @@ export function useSyntaxCheck(view: EditorView | null, path: WirePath): void {
       view.dispatch({ effects: setExternalDiagnostics.of({ source: "kernkraft", list }) });
       listSet.current = list !== null;
     };
-    if (!format) {
+    if (!format && !language) {
       // No exact check for this file (or no longer, after a rename): the parser's marks stand.
       if (listSet.current) settle(null);
       return;
     }
     const timer = setTimeout(() => {
       const text = doc.toString();
-      syntaxCheck(format, text).then(
+      exactErrors(format, language, text).then(
         (found) =>
           settle(
             found.map((d) => ({
@@ -81,5 +113,5 @@ export function useSyntaxCheck(view: EditorView | null, path: WirePath): void {
       clearTimeout(timer);
       current = false;
     };
-  }, [view, doc, format]);
+  }, [view, doc, format, language]);
 }

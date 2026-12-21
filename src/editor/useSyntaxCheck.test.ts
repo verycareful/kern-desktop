@@ -7,12 +7,17 @@ import { ensureSyntaxTree } from "@codemirror/language";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { WireDiagnostic, WirePath } from "../ipc";
 
-const ipc = vi.hoisted(() => ({ syntaxCheck: vi.fn() }));
+const ipc = vi.hoisted(() => ({ syntaxCheck: vi.fn(), codeCheck: vi.fn() }));
 vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
 
 import { allDiagnostics, diagnosticsSource } from "./diagnostics";
 import { languageFor, loadLanguage } from "./language";
-import { CHECK_PAUSE_MS, syntaxFormatFor, useSyntaxCheck } from "./useSyntaxCheck";
+import {
+  CHECK_PAUSE_MS,
+  codeErrorMessage,
+  syntaxFormatFor,
+  useSyntaxCheck,
+} from "./useSyntaxCheck";
 
 const p = (v: string): WirePath => ({ k: "Utf8", v });
 
@@ -54,6 +59,7 @@ describe("useSyntaxCheck", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     ipc.syntaxCheck.mockReset();
+    ipc.codeCheck.mockReset();
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -119,5 +125,53 @@ describe("useSyntaxCheck", () => {
     renderHook(() => useSyntaxCheck(view, p("/a/tsconfig.json")));
     await act(() => vi.advanceTimersByTimeAsync(CHECK_PAUSE_MS * 2));
     expect(ipc.syntaxCheck).not.toHaveBeenCalled();
+  });
+});
+
+describe("code files", () => {
+  let view: EditorView | null = null;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    ipc.codeCheck.mockReset();
+    ipc.syntaxCheck.mockReset();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    view?.destroy();
+    view = null;
+  });
+
+  test("errors_are_worded_by_their_kind_and_symbol", () => {
+    expect(codeErrorMessage({ kind: "missing", symbol: ";" })).toBe("Missing ;");
+    expect(codeErrorMessage({ kind: "unexpected", symbol: "let" })).toBe("Unexpected let");
+  });
+
+  test("a_code_language_is_checked_by_code_check_and_worded_here", async () => {
+    const text = "fn main() { let x = 1 }\n";
+    view = new EditorView({
+      state: EditorState.create({ doc: text, extensions: [diagnosticsSource()] }),
+      parent: document.body,
+    });
+    ipc.codeCheck.mockResolvedValue([{ from: 21, to: 21, kind: "missing", symbol: ";" }]);
+    renderHook(() => useSyntaxCheck(view, p("/a/main.rs"), "rust"));
+    await act(() => vi.advanceTimersByTimeAsync(CHECK_PAUSE_MS));
+    expect(ipc.codeCheck).toHaveBeenCalledWith("rust", text);
+    expect(ipc.syntaxCheck).not.toHaveBeenCalled();
+    const found = allDiagnostics(view.state);
+    expect(found.map((d) => [d.from, d.message, d.source])).toEqual([
+      [21, "Missing ;", "kernkraft"],
+    ]);
+  });
+
+  test("a_check_format_wins_over_the_code_language", async () => {
+    view = new EditorView({
+      state: EditorState.create({ doc: "[]", extensions: [diagnosticsSource()] }),
+      parent: document.body,
+    });
+    ipc.syntaxCheck.mockResolvedValue([]);
+    renderHook(() => useSyntaxCheck(view, p("/a/data.json"), "json"));
+    await act(() => vi.advanceTimersByTimeAsync(CHECK_PAUSE_MS));
+    expect(ipc.syntaxCheck).toHaveBeenCalledWith("json", "[]");
+    expect(ipc.codeCheck).not.toHaveBeenCalled();
   });
 });
