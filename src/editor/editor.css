@@ -127,16 +127,20 @@
   margin: 0;
 }
 
-/* Colouring by language (language.ts), as the classes of @lezer/highlight's classHighlighter. The
+/* Colouring by language (language.ts), as the classes of @lezer/highlight's classHighlighter, and
+   by kernkraft (code-colours.ts), whose classes are styled alongside the matching ones. The
    colours come from the theme's tokens, so they follow the system theme and its accent; the six
    document-format hues (files.css) are not used here. */
-.kern-doc-host .tok-keyword {
+.kern-doc-host .tok-keyword,
+.kern-doc-host .tok-tag {
   color: var(--kern-accent);
 }
 
 .kern-doc-host .tok-string,
 .kern-doc-host .tok-string2,
-.kern-doc-host .tok-inserted {
+.kern-doc-host .tok-inserted,
+.kern-doc-host .tok-escape,
+.kern-doc-host .tok-regex {
   color: color-mix(in srgb, var(--kern-accent) 55%, var(--kern-text));
 }
 
@@ -148,7 +152,10 @@
 .kern-doc-host .tok-className,
 .kern-doc-host .tok-namespace,
 .kern-doc-host .tok-macroName,
-.kern-doc-host .tok-labelName {
+.kern-doc-host .tok-labelName,
+.kern-doc-host .tok-constant,
+.kern-doc-host .tok-type,
+.kern-doc-host .tok-attribute {
   color: var(--kern-accent-secondary);
 }
 
