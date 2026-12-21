@@ -95,10 +95,12 @@ Kern Desktop is in alpha.
   A file with mixed line endings, a file that is not UTF-8 and a very large
   file open read-only. A file you open from outside Kern gets a window of its
   own, and its Home button moves it into the main window.
-- **Colouring and syntax errors.** Source files are coloured by their
-  language, for every language CodeMirror knows, and a syntax error is
-  underlined where the parser gives up. JSON, TOML, YAML and XML get the exact
-  error and its cause. The status bar counts the errors; Ctrl+Shift+M lists
+- **Colouring and syntax errors.** kernkraft names each file's language and
+  colours it, about 150 languages including Markdown and the code in its
+  fenced blocks. Syntax errors are underlined in about 20 common languages
+  (Rust, Python, JavaScript, TypeScript, C, C++, C#, Go, Java, Kotlin, Swift,
+  Ruby, PHP, Bash, HTML, CSS, SQL, Lua) with what is missing or unexpected,
+  and JSON, TOML, YAML and XML get the exact error and its cause. The status bar counts the errors; Ctrl+Shift+M lists
   them, F8 and Shift+F8 go to the next and previous, and Settings > Editor
   can hide them.
 - **Markdown.** A Markdown file shows its text and a preview side by side,
