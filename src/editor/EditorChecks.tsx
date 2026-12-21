@@ -4,12 +4,17 @@ import type { EditorView } from "@codemirror/view";
 import type { WirePath } from "../ipc";
 import { useSyntaxCheck } from "./useSyntaxCheck";
 
-// The exact JSON, TOML, YAML or XML errors of a document, from kernkraft after
-// a pause in typing (useSyntaxCheck). It draws nothing; it is a component of
+// The exact JSON, TOML, YAML or XML errors of a document, or a code file's,
+// from kernkraft after a pause in typing (useSyntaxCheck). It draws nothing; it is a component of
 // its own so that the text it follows renders it, and not the editor. A
 // Markdown file's problems come with its render (MarkdownSide.tsx).
 
-export function EditorChecks(props: { view: EditorView; path: WirePath }) {
-  useSyntaxCheck(props.view, props.path);
+export function EditorChecks(props: {
+  view: EditorView;
+  path: WirePath;
+  /** kernkraft's id for the file's code language, or null. */
+  language: string | null;
+}) {
+  useSyntaxCheck(props.view, props.path, props.language);
   return null;
 }

@@ -26,6 +26,9 @@ const ipc = vi.hoisted(() => ({
   mimeOf: vi.fn(),
   markdownRender: vi.fn(),
   syntaxCheck: vi.fn(),
+  codeLanguage: vi.fn(),
+  codeHighlight: vi.fn(),
+  codeCheck: vi.fn(),
 }));
 vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
 
@@ -63,6 +66,47 @@ const opened = (over: Partial<WireText> = {}): WireText => ({
   stamp: S0,
   ...over,
 });
+// Stand-ins for kernkraft's code calls, enough for these tests: the language by extension or by a
+// shell MIME type, `fn` and `let` as keywords and `#` lines as comments, and an unexpected `let`
+// after a line that lacks its semicolon.
+const LANGUAGES: Record<string, { id: string; name: string }> = {
+  rs: { id: "rust", name: "Rust" },
+  md: { id: "markdown", name: "Markdown" },
+  json: { id: "json", name: "JSON" },
+};
+async function fakeLanguage(path: string, mime?: string) {
+  const ext = path.slice(path.lastIndexOf(".") + 1);
+  const known = path.includes(".") ? LANGUAGES[ext] : undefined;
+  if (known) return { ...known, syntax_format: known.id === "json" ? "json" : null };
+  if (mime === "application/x-shellscript")
+    return { id: "shell", name: "Shell", syntax_format: null };
+  return null;
+}
+async function fakeHighlight(_language: string, text: string, from: number, to: number) {
+  const spans: { start: number; end: number; class: string }[] = [];
+  for (const m of text.matchAll(/^#.*$|\b(fn|let)\b/gm)) {
+    const start = m.index;
+    const end = start + m[0].length;
+    if (end > from && start < to)
+      spans.push({ start, end, class: m[0].startsWith("#") ? "comment" : "keyword" });
+  }
+  return spans;
+}
+async function fakeCheck(_language: string, text: string) {
+  const errors: { from: number; to: number; kind: string; symbol: string }[] = [];
+  let at = 0;
+  let open = false;
+  for (const line of text.split("\n")) {
+    const lead = line.length - line.trimStart().length;
+    if (open && line.trimStart().startsWith("let")) {
+      errors.push({ from: at + lead, to: at + lead + 3, kind: "unexpected", symbol: "let" });
+    }
+    open = line.trimStart().startsWith("let") && !line.trimEnd().endsWith(";");
+    at += line.length + 1;
+  }
+  return errors;
+}
+
 const wireError = (kind: string, message = kind): WireError => ({
   kind,
   message,
@@ -107,6 +151,9 @@ beforeEach(() => {
     problems: [],
   });
   ipc.syntaxCheck.mockResolvedValue([]);
+  ipc.codeLanguage.mockImplementation(fakeLanguage);
+  ipc.codeHighlight.mockImplementation(fakeHighlight);
+  ipc.codeCheck.mockImplementation(fakeCheck);
   ipc.on.mockImplementation((name: string, h: (payload: unknown) => void) => {
     handlers[name] = h;
     return Promise.resolve(() => undefined);
@@ -743,6 +790,7 @@ test("a_plain_text_file_stays_plain", async () => {
   await act(async () => undefined);
   expect(coloured(host)).toHaveLength(0);
   expect(lang.loadLanguage).not.toHaveBeenCalled();
+  expect(ipc.codeHighlight).not.toHaveBeenCalled();
 });
 
 test("a_file_with_no_telling_name_is_coloured_by_its_mime_type", async () => {
@@ -753,11 +801,11 @@ test("a_file_with_no_telling_name_is_coloured_by_its_mime_type", async () => {
 
 test("a_language_that_fails_to_load_leaves_the_text_plain_and_says_so", async () => {
   lang.loadLanguage.mockRejectedValueOnce(new Error("chunk missing"));
-  const { host, view } = await mountFile(p("/home/a/main.rs"), "fn main() {}\n");
+  const { host, view } = await mountFile(p("/home/a/notes.md"), "# Title\n");
   await waitFor(() => expect(useOps.getState().notice).not.toBeNull());
-  expect(JSON.stringify(useOps.getState().notice)).toContain("Rust colouring");
+  expect(JSON.stringify(useOps.getState().notice)).toContain("Markdown colouring");
   expect(coloured(host)).toHaveLength(0);
-  expect(view.state.doc.toString()).toBe("fn main() {}\n");
+  expect(view.state.doc.toString()).toBe("# Title\n");
 });
 
 test("a_syntax_error_is_underlined_once_the_text_rests", async () => {
@@ -812,8 +860,8 @@ test("ctrl_shift_m_opens_the_error_list_and_enter_goes_to_an_error", async () =>
   const panel = await screen.findByTestId("error-panel");
   const entries = within(panel).getAllByRole("button", { name: /Ln/ });
   expect(entries.map((b) => b.textContent)).toEqual([
-    "Ln 3, Col 5Syntax error",
-    "Ln 5, Col 5Syntax error",
+    "Ln 3, Col 5Unexpected let",
+    "Ln 5, Col 5Unexpected let",
   ]);
   fireEvent.keyDown(entries[1]!, { key: "Enter" });
   expect(lineOfCursor(view)).toBe(5);

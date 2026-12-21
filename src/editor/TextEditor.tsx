@@ -8,6 +8,7 @@ import { search } from "@codemirror/search";
 import { syntaxHighlighting } from "@codemirror/language";
 import { classHighlighter } from "@lezer/highlight";
 import {
+  codeLanguage,
   displayPath,
   mimeOf,
   openDefault,
@@ -15,6 +16,7 @@ import {
   settingsGet,
   toWireError,
   type Location,
+  type WireCodeLanguage,
   type WirePath,
 } from "../ipc";
 import { openInKern } from "../files/open-entries";
@@ -39,6 +41,7 @@ import { ReadOnlyBanner } from "./ReadOnlyBanner";
 import { MOVED_ONTO_OPEN } from "./read-only-text";
 import { useTextDoc } from "./useTextDoc";
 import { languageFor, loadLanguage } from "./language";
+import { codeColours } from "./code-colours";
 import { diagnosticsSource, externalDiagnostics } from "./diagnostics";
 import { nextDiagnostic, previousDiagnostic, setDiagnosticsEffect } from "@codemirror/lint";
 import { errorEntries, registerErrors, useDocErrors, type ErrorEntry } from "./error-list";
@@ -133,6 +136,9 @@ export function TextEditor(props: {
   const view = useRef<EditorView | null>(null);
   // The same view as state, for the parts that follow its text (EditorChecks).
   const [shownView, setShownView] = useState<EditorView | null>(null);
+  // kernkraft's id for the file's code language, which its colours and checks take; null for a
+  // file with none, and for Markdown, which keeps its own colouring.
+  const [codeId, setCodeId] = useState<string | null>(null);
   const scrollTop = useRef(0);
   const [openError, setOpenError] = useState<string | null>(null);
   const parts = useRef({
@@ -264,39 +270,47 @@ export function TextEditor(props: {
     if (!showErrors) useDocErrors.getState().clear(tabId);
   }, [showErrors, ready, initial, tabId]);
 
-  // ---- the language: chosen by the file's name, else its MIME type, and loaded after the text
-  // shows. A load that fails leaves the text plain and says so in the status bar. A rename to
-  // another kind of file changes the colouring; an answer for a name the tab no longer has, or for
-  // a view since replaced, is dropped. ----
+  // ---- the language: kernkraft names it from the file's name, else its MIME type, after the
+  // text shows. A code file is coloured and checked by kernkraft (code-colours.ts,
+  // useSyntaxCheck.ts); Markdown keeps its own colouring, and a load of it that fails leaves the
+  // text plain and says so in the status bar. A rename to another kind of file changes the
+  // colouring; an answer for a name the tab no longer has, or for a view since replaced, is
+  // dropped. ----
   const pathId = pathKey(path);
   useEffect(() => {
     const v = view.current;
     if (!v) return;
     let current = true;
-    const apply = (ext: Extension) => {
+    const apply = (ext: Extension, id: string | null) => {
       if (current && view.current === v) {
         v.dispatch({ effects: parts.current.language.reconfigure(ext) });
+        setCodeId(id);
       }
     };
     const shown = displayPath(path);
     void (async () => {
-      let found = languageFor(shown);
-      if (!found) {
-        try {
-          found = languageFor(shown, (await mimeOf(path)).mime);
-        } catch {
-          // No MIME type to go by: the text stays plain, as for any file with no language.
-        }
+      let found: WireCodeLanguage | null = null;
+      try {
+        found = await codeLanguage(shown);
+        found ??= await codeLanguage(shown, (await mimeOf(path)).mime);
+      } catch {
+        // No language to go by: the text stays plain, as for any file with no language.
       }
+      if (!current) return;
       if (!found) {
-        apply([]);
+        apply([], null);
         return;
       }
+      if (found.id !== "markdown") {
+        apply(codeColours(found.id), found.id);
+        return;
+      }
+      const markdown = languageFor("x.md");
       try {
-        apply(await loadLanguage(found));
+        if (markdown) apply(await loadLanguage(markdown), null);
       } catch (e) {
         if (!current) return;
-        apply([]);
+        apply([], null);
         useOps
           .getState()
           .notify(
@@ -437,7 +451,9 @@ export function TextEditor(props: {
           />
         )}
       </MarkdownLayout>
-      {ready && showErrors && shownView && <EditorChecks view={shownView} path={path} />}
+      {ready && showErrors && shownView && (
+        <EditorChecks view={shownView} path={path} language={codeId} />
+      )}
       {ready && (
         <ErrorPanel
           tabId={tabId}
