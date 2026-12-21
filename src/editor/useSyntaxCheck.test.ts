@@ -3,7 +3,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { ensureSyntaxTree } from "@codemirror/language";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { WireDiagnostic, WirePath } from "../ipc";
 
@@ -11,40 +10,19 @@ const ipc = vi.hoisted(() => ({ syntaxCheck: vi.fn(), codeCheck: vi.fn() }));
 vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
 
 import { allDiagnostics, diagnosticsSource } from "./diagnostics";
-import { languageFor, loadLanguage } from "./language";
-import {
-  CHECK_PAUSE_MS,
-  codeErrorMessage,
-  syntaxFormatFor,
-  useSyntaxCheck,
-} from "./useSyntaxCheck";
+import { CHECK_PAUSE_MS, codeErrorMessage, useSyntaxCheck } from "./useSyntaxCheck";
 
 const p = (v: string): WirePath => ({ k: "Utf8", v });
 
-describe("syntaxFormatFor", () => {
-  test("the_four_formats_kernkraft_checks", () => {
-    expect(syntaxFormatFor("/a/data.json")).toBe("json");
-    expect(syntaxFormatFor("/a/Cargo.toml")).toBe("toml");
-    expect(syntaxFormatFor("/a/ci.yml")).toBe("yaml");
-    expect(syntaxFormatFor("/a/feed.xml")).toBe("xml");
-  });
-
-  test("json_with_comments_and_other_files_keep_the_parser", () => {
-    expect(syntaxFormatFor("/a/settings.jsonc")).toBeNull();
-    expect(syntaxFormatFor("/a/tsconfig.json")).toBeNull();
-    expect(syntaxFormatFor("/a/tsconfig.node.json")).toBeNull();
-    expect(syntaxFormatFor("/a/main.rs")).toBeNull();
-    expect(syntaxFormatFor("/a/notes.md")).toBeNull();
-  });
-});
-
-async function editorFor(name: string, doc: string): Promise<EditorView> {
-  const ext = await loadLanguage(languageFor(name)!);
-  const state = EditorState.create({ doc, extensions: [ext, diagnosticsSource()] });
-  ensureSyntaxTree(state, doc.length, 5000);
-  const view = new EditorView({ state, parent: document.body });
-  return view;
+async function editorFor(_name: string, doc: string): Promise<EditorView> {
+  const state = EditorState.create({ doc, extensions: diagnosticsSource() });
+  return new EditorView({ state, parent: document.body });
 }
+
+/** kernkraft's names for the files these tests check. */
+const JSON_FILE = { id: "json", name: "JSON", syntax_format: "json" } as const;
+const JSONC_FILE = { id: "json", name: "JSON", syntax_format: null };
+const RUST_FILE = { id: "rust", name: "Rust", syntax_format: null };
 
 function later<T>() {
   let resolve!: (v: T) => void;
@@ -67,13 +45,13 @@ describe("useSyntaxCheck", () => {
     view = null;
   });
 
-  test("the_exact_errors_replace_the_parsers_once_the_text_rests", async () => {
+  test("the_exact_errors_are_marked_once_the_text_rests", async () => {
     // A trailing comma after an emoji: kernkraft answers in UTF-16 code units, used as they are.
     const text = '{"😄": 1,}';
     view = await editorFor("data.json", text);
     ipc.syntaxCheck.mockResolvedValue([{ from: 9, to: 10, message: "key must be a string" }]);
-    renderHook(() => useSyntaxCheck(view, p("/a/data.json")));
-    expect(sources(view)).toEqual(["parser"]);
+    renderHook(() => useSyntaxCheck(view, p("/a/data.json"), JSON_FILE));
+    expect(sources(view)).toEqual([]);
     await act(() => vi.advanceTimersByTimeAsync(CHECK_PAUSE_MS));
     expect(ipc.syntaxCheck).toHaveBeenCalledWith("json", text);
     const [d] = allDiagnostics(view.state);
@@ -86,7 +64,7 @@ describe("useSyntaxCheck", () => {
     const first = later<WireDiagnostic[]>();
     const second = later<WireDiagnostic[]>();
     ipc.syntaxCheck.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
-    renderHook(() => useSyntaxCheck(view, p("/a/data.json")));
+    renderHook(() => useSyntaxCheck(view, p("/a/data.json"), JSON_FILE));
     await act(() => vi.advanceTimersByTimeAsync(CHECK_PAUSE_MS));
     act(() => view!.dispatch({ changes: { from: 2, insert: ",2" } }));
     await act(() => vi.advanceTimersByTimeAsync(CHECK_PAUSE_MS));
@@ -101,7 +79,7 @@ describe("useSyntaxCheck", () => {
     view = await editorFor("data.json", "[1,");
     const first = later<WireDiagnostic[]>();
     ipc.syntaxCheck.mockReturnValueOnce(first.promise).mockResolvedValue([]);
-    renderHook(() => useSyntaxCheck(view, p("/a/data.json")));
+    renderHook(() => useSyntaxCheck(view, p("/a/data.json"), JSON_FILE));
     await act(() => vi.advanceTimersByTimeAsync(CHECK_PAUSE_MS));
     // An edit React has not seen yet, as when CodeMirror flushes typed text outside an event:
     // the effect's cleanup has not run when the answer for the old text arrives.
@@ -112,17 +90,17 @@ describe("useSyntaxCheck", () => {
     expect(allDiagnostics(view.state).map((d) => d.message)).not.toContain("at the end");
   });
 
-  test("a_check_that_fails_leaves_the_parsers_marks", async () => {
+  test("a_check_that_fails_leaves_no_marks", async () => {
     view = await editorFor("data.json", '{"a": 1,, "b": 2}');
     ipc.syntaxCheck.mockRejectedValue({ kind: "Ipc", message: "gone", path: null, details: null });
-    renderHook(() => useSyntaxCheck(view, p("/a/data.json")));
+    renderHook(() => useSyntaxCheck(view, p("/a/data.json"), JSON_FILE));
     await act(() => vi.advanceTimersByTimeAsync(CHECK_PAUSE_MS));
-    expect(sources(view)).toEqual(["parser"]);
+    expect(sources(view)).toEqual([]);
   });
 
   test("a_file_kernkraft_does_not_check_is_never_sent", async () => {
     view = await editorFor("tsconfig.json", '{ "a": 1, // note\n}');
-    renderHook(() => useSyntaxCheck(view, p("/a/tsconfig.json")));
+    renderHook(() => useSyntaxCheck(view, p("/a/tsconfig.json"), JSONC_FILE));
     await act(() => vi.advanceTimersByTimeAsync(CHECK_PAUSE_MS * 2));
     expect(ipc.syntaxCheck).not.toHaveBeenCalled();
   });
@@ -153,7 +131,7 @@ describe("code files", () => {
       parent: document.body,
     });
     ipc.codeCheck.mockResolvedValue([{ from: 21, to: 21, kind: "missing", symbol: ";" }]);
-    renderHook(() => useSyntaxCheck(view, p("/a/main.rs"), "rust"));
+    renderHook(() => useSyntaxCheck(view, p("/a/main.rs"), RUST_FILE));
     await act(() => vi.advanceTimersByTimeAsync(CHECK_PAUSE_MS));
     expect(ipc.codeCheck).toHaveBeenCalledWith("rust", text);
     expect(ipc.syntaxCheck).not.toHaveBeenCalled();
@@ -169,7 +147,7 @@ describe("code files", () => {
       parent: document.body,
     });
     ipc.syntaxCheck.mockResolvedValue([]);
-    renderHook(() => useSyntaxCheck(view, p("/a/data.json"), "json"));
+    renderHook(() => useSyntaxCheck(view, p("/a/data.json"), JSON_FILE));
     await act(() => vi.advanceTimersByTimeAsync(CHECK_PAUSE_MS));
     expect(ipc.syntaxCheck).toHaveBeenCalledWith("json", "[]");
     expect(ipc.codeCheck).not.toHaveBeenCalled();

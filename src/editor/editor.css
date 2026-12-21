@@ -127,8 +127,8 @@
   margin: 0;
 }
 
-/* Colouring by language (language.ts), as the classes of @lezer/highlight's classHighlighter, and
-   by kernkraft (code-colours.ts), whose classes are styled alongside the matching ones. The
+/* Colouring by kernkraft (code-colours.ts): each class as `tok-<class>`. Some selectors also name
+   the classes of the lezer highlighter the editor used before; they match nothing now. The
    colours come from the theme's tokens, so they follow the system theme and its accent; the six
    document-format hues (files.css) are not used here. */
 .kern-doc-host .tok-keyword,

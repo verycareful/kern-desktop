@@ -2,7 +2,6 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { displayPath, type WirePath } from "../ipc";
 import type { Tab } from "../store/tabs";
-import { languageFor } from "./language";
 
 // How a Markdown tab shows its file: the text alone (Edit), the preview alone (Preview) or the
 // two beside each other (Side by side). The choice is kept per tab (DocTab.markdownView) and
@@ -18,9 +17,15 @@ export const DEFAULT_MARKDOWN_VIEW: MarkdownView = "split";
 export const isMarkdownView = (v: unknown): v is MarkdownView =>
   typeof v === "string" && (MARKDOWN_VIEWS as readonly string[]).includes(v);
 
-/** Whether `path` is a Markdown file, by its name, as the editor colours it. */
-export const isMarkdownPath = (path: WirePath): boolean =>
-  languageFor(displayPath(path))?.name === "Markdown";
+/** The extensions of Markdown files, as kernkraft's language table has them. */
+const MARKDOWN_EXTENSIONS = new Set(["md", "markdown", "mkd"]);
+
+/** Whether `path` is a Markdown file, by its extension (case does not matter). */
+export function isMarkdownPath(path: WirePath): boolean {
+  const name = displayPath(path).slice(displayPath(path).lastIndexOf("/") + 1);
+  const dot = name.lastIndexOf(".");
+  return dot > 0 && MARKDOWN_EXTENSIONS.has(name.slice(dot + 1).toLowerCase());
+}
 
 /** Whether `tab` is a document tab that shows a Markdown file as text. */
 export function isMarkdownTab(tab: Tab | null | undefined): boolean {

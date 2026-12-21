@@ -32,11 +32,11 @@ const ipc = vi.hoisted(() => ({
 }));
 vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
 
-const lang = vi.hoisted(() => ({ loadLanguage: vi.fn() }));
+const lang = vi.hoisted(() => ({ loadMarkdownKeys: vi.fn() }));
 vi.mock("./language", async (orig) => {
   const real = await orig<typeof import("./language")>();
-  lang.loadLanguage.mockImplementation(real.loadLanguage);
-  return { ...real, loadLanguage: lang.loadLanguage };
+  lang.loadMarkdownKeys.mockImplementation(real.loadMarkdownKeys);
+  return { ...real, loadMarkdownKeys: lang.loadMarkdownKeys };
 });
 
 import { useShortcuts } from "../keys/useShortcuts";
@@ -797,7 +797,7 @@ test("a_plain_text_file_stays_plain", async () => {
   await waitFor(() => expect(ipc.mimeOf).toHaveBeenCalled());
   await act(async () => undefined);
   expect(coloured(host)).toHaveLength(0);
-  expect(lang.loadLanguage).not.toHaveBeenCalled();
+  expect(lang.loadMarkdownKeys).not.toHaveBeenCalled();
   expect(ipc.codeHighlight).not.toHaveBeenCalled();
 });
 
@@ -808,7 +808,7 @@ test("a_file_with_no_telling_name_is_coloured_by_its_mime_type", async () => {
 });
 
 test("markdowns_editing_keys_failing_to_load_keeps_kernkrafts_colours", async () => {
-  lang.loadLanguage.mockRejectedValueOnce(new Error("chunk missing"));
+  lang.loadMarkdownKeys.mockRejectedValueOnce(new Error("chunk missing"));
   const { host, view } = await mountFile(p("/home/a/notes.md"), "# Title\n");
   await waitFor(() => expect(host.querySelector(".tok-heading")?.textContent).toBe("# Title"));
   await act(async () => undefined);

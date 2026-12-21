@@ -8,44 +8,20 @@ import {
   syntaxCheck,
   type SyntaxFormat,
   type WireCodeError,
+  type WireCodeLanguage,
   type WirePath,
 } from "../ipc";
 import { setExternalDiagnostics } from "./diagnostics";
-import { languageFor } from "./language";
 import { useEditorDoc } from "./useEditorDoc";
 
 // Exact syntax errors for JSON, TOML, YAML and XML, from kernkraft
 // (syntax_check), and for code files kernkraft parses (code_check, worded
 // here), once the text has rested for CHECK_PAUSE_MS. They replace
-// the parser's position-only marks for the file (diagnostics.ts). An answer
-// for text that has changed since it was asked for is dropped; a check that
-// fails leaves the parser's marks.
+// the file's earlier marks (diagnostics.ts). An answer for text that has
+// changed since it was asked for is dropped; a check that fails clears them.
 
 /** How long the text must rest before it is checked again. */
 export const CHECK_PAUSE_MS = 500;
-
-/**
- * JSON that allows comments by convention (TypeScript's and JavaScript's project files): the
- * strict JSON check would mark every comment, so these keep the parser's marks.
- */
-const JSON_WITH_COMMENTS = /^(tsconfig|jsconfig)(\..*)?\.json$/i;
-
-/** The format kernkraft checks the file at `path` as, or null when it checks none for it. */
-export function syntaxFormatFor(path: string): SyntaxFormat | null {
-  const name = path.slice(path.lastIndexOf("/") + 1);
-  switch (languageFor(path)?.name) {
-    case "JSON":
-      return JSON_WITH_COMMENTS.test(name) ? null : "json";
-    case "TOML":
-      return "toml";
-    case "YAML":
-      return "yaml";
-    case "XML":
-      return "xml";
-    default:
-      return null;
-  }
-}
 
 /** The editor's message for a syntax error kernkraft found in a code file. */
 export function codeErrorMessage(e: Pick<WireCodeError, "kind" | "symbol">): string {
@@ -65,16 +41,20 @@ async function exactErrors(
 }
 
 /**
- * Checks the text of `view`, the file at `path`, after each pause in typing. `language` is
- * kernkraft's id for the file's code language, or null; a file with a check format uses that.
+ * Checks the text of `view`, the file at `path`, after each pause in typing, as kernkraft names
+ * its `language`: by its check format where it has one, else by its code language. Nothing is
+ * checked for a file with no language.
  */
 export function useSyntaxCheck(
   view: EditorView | null,
   path: WirePath,
-  language: string | null = null
+  language: WireCodeLanguage | null
 ): void {
   const doc = useEditorDoc(view);
-  const format = syntaxFormatFor(displayPath(path));
+  const format = language?.syntax_format ?? null;
+  const code = language?.id ?? null;
+  // Read so that a rename re-runs the check: the language follows the name.
+  const shown = displayPath(path);
   const listSet = useRef(false);
 
   useEffect(() => {
@@ -89,14 +69,14 @@ export function useSyntaxCheck(
       view.dispatch({ effects: setExternalDiagnostics.of({ source: "kernkraft", list }) });
       listSet.current = list !== null;
     };
-    if (!format && !language) {
-      // No exact check for this file (or no longer, after a rename): the parser's marks stand.
+    if (!format && !code) {
+      // No check for this file (or no longer, after a rename): its marks go.
       if (listSet.current) settle(null);
       return;
     }
     const timer = setTimeout(() => {
       const text = doc.toString();
-      exactErrors(format, language, text).then(
+      exactErrors(format, code, text).then(
         (found) =>
           settle(
             found.map((d) => ({
@@ -113,5 +93,5 @@ export function useSyntaxCheck(
       clearTimeout(timer);
       current = false;
     };
-  }, [view, doc, format, language]);
+  }, [view, doc, format, code, shown]);
 }

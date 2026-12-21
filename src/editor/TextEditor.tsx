@@ -38,7 +38,7 @@ import type { HandedDoc } from "./handed-doc";
 import { ReadOnlyBanner } from "./ReadOnlyBanner";
 import { MOVED_ONTO_OPEN } from "./read-only-text";
 import { useTextDoc } from "./useTextDoc";
-import { languageFor, loadLanguage } from "./language";
+import { loadMarkdownKeys } from "./language";
 import { codeColours } from "./code-colours";
 import { diagnosticsSource, externalDiagnostics } from "./diagnostics";
 import { nextDiagnostic, previousDiagnostic, setDiagnosticsEffect } from "@codemirror/lint";
@@ -134,9 +134,9 @@ export function TextEditor(props: {
   const view = useRef<EditorView | null>(null);
   // The same view as state, for the parts that follow its text (EditorChecks).
   const [shownView, setShownView] = useState<EditorView | null>(null);
-  // kernkraft's id for the file's code language, which its colours and checks take; null for a
-  // file with none, and for Markdown, which keeps its own colouring.
-  const [codeId, setCodeId] = useState<string | null>(null);
+  // The file's language as kernkraft names it, which its checks take; null for a file with none,
+  // and for Markdown, whose problems come with its render.
+  const [code, setCode] = useState<WireCodeLanguage | null>(null);
   const scrollTop = useRef(0);
   const [openError, setOpenError] = useState<string | null>(null);
   const parts = useRef({
@@ -277,10 +277,10 @@ export function TextEditor(props: {
     const v = view.current;
     if (!v) return;
     let current = true;
-    const apply = (ext: Extension, id: string | null) => {
+    const apply = (ext: Extension, language: WireCodeLanguage | null) => {
       if (current && view.current === v) {
         v.dispatch({ effects: parts.current.language.reconfigure(ext) });
-        setCodeId(id);
+        setCode(language);
       }
     };
     const shown = displayPath(path);
@@ -297,20 +297,17 @@ export function TextEditor(props: {
         apply([], null);
         return;
       }
-      apply(codeColours(found.id), found.id === "markdown" ? null : found.id);
+      apply(codeColours(found.id), found.id === "markdown" ? null : found);
       if (found.id !== "markdown") return;
       // Markdown is coloured by kernkraft too; CodeMirror's Markdown support adds its editing
       // keys (lists and quotes carried on to the next line). If it fails to load, the colours
       // stay and the keys are the plain ones.
-      const markdown = languageFor("x.md");
       try {
-        if (markdown) {
-          const keys = await loadLanguage(markdown);
-          if (current && view.current === v) {
-            v.dispatch({
-              effects: parts.current.language.reconfigure([keys, codeColours("markdown")]),
-            });
-          }
+        const keys = await loadMarkdownKeys();
+        if (current && view.current === v) {
+          v.dispatch({
+            effects: parts.current.language.reconfigure([keys, codeColours("markdown")]),
+          });
         }
       } catch {
         // The colours shown already stand.
@@ -450,7 +447,7 @@ export function TextEditor(props: {
         )}
       </MarkdownLayout>
       {ready && showErrors && shownView && (
-        <EditorChecks view={shownView} path={path} language={codeId} />
+        <EditorChecks view={shownView} path={path} language={code} />
       )}
       {ready && (
         <ErrorPanel

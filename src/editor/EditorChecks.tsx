@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import type { EditorView } from "@codemirror/view";
-import type { WirePath } from "../ipc";
+import type { WireCodeLanguage, WirePath } from "../ipc";
 import { useSyntaxCheck } from "./useSyntaxCheck";
 
 // The exact JSON, TOML, YAML or XML errors of a document, or a code file's,
@@ -12,8 +12,8 @@ import { useSyntaxCheck } from "./useSyntaxCheck";
 export function EditorChecks(props: {
   view: EditorView;
   path: WirePath;
-  /** kernkraft's id for the file's code language, or null. */
-  language: string | null;
+  /** The file's language as kernkraft names it, or null. */
+  language: WireCodeLanguage | null;
 }) {
   useSyntaxCheck(props.view, props.path, props.language);
   return null;
