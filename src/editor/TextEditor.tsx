@@ -5,8 +5,6 @@ import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView, drawSelection, keymap, lineNumbers, type ViewUpdate } from "@codemirror/view";
 import { history } from "@codemirror/commands";
 import { search } from "@codemirror/search";
-import { syntaxHighlighting } from "@codemirror/language";
-import { classHighlighter } from "@lezer/highlight";
 import {
   codeLanguage,
   displayPath,
@@ -205,7 +203,6 @@ export function TextEditor(props: {
         parts.current.wrap.of(latest.current.wordWrap ? EditorView.lineWrapping : []),
         parts.current.zoom.of(zoomTheme(latest.current.zoom)),
         parts.current.language.of([]),
-        syntaxHighlighting(classHighlighter),
         // The outside lists stay while the setting is off, so turning it on shows them again.
         externalDiagnostics(),
         parts.current.errors.of(latest.current.showErrors ? diagnosticsSource() : []),
@@ -272,8 +269,7 @@ export function TextEditor(props: {
 
   // ---- the language: kernkraft names it from the file's name, else its MIME type, after the
   // text shows. A code file is coloured and checked by kernkraft (code-colours.ts,
-  // useSyntaxCheck.ts); Markdown keeps its own colouring, and a load of it that fails leaves the
-  // text plain and says so in the status bar. A rename to another kind of file changes the
+  // useSyntaxCheck.ts), Markdown coloured by kernkraft with CodeMirror's Markdown keys. A rename to another kind of file changes the
   // colouring; an answer for a name the tab no longer has, or for a view since replaced, is
   // dropped. ----
   const pathId = pathKey(path);
@@ -301,21 +297,23 @@ export function TextEditor(props: {
         apply([], null);
         return;
       }
-      if (found.id !== "markdown") {
-        apply(codeColours(found.id), found.id);
-        return;
-      }
+      apply(codeColours(found.id), found.id === "markdown" ? null : found.id);
+      if (found.id !== "markdown") return;
+      // Markdown is coloured by kernkraft too; CodeMirror's Markdown support adds its editing
+      // keys (lists and quotes carried on to the next line). If it fails to load, the colours
+      // stay and the keys are the plain ones.
       const markdown = languageFor("x.md");
       try {
-        if (markdown) apply(await loadLanguage(markdown), null);
-      } catch (e) {
-        if (!current) return;
-        apply([], null);
-        useOps
-          .getState()
-          .notify(
-            `${baseName(path)} is shown without ${found.name} colouring: the language could not be loaded (${e instanceof Error ? e.message : String(e)}).`
-          );
+        if (markdown) {
+          const keys = await loadLanguage(markdown);
+          if (current && view.current === v) {
+            v.dispatch({
+              effects: parts.current.language.reconfigure([keys, codeColours("markdown")]),
+            });
+          }
+        }
+      } catch {
+        // The colours shown already stand.
       }
     })();
     return () => {

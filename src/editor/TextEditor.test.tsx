@@ -82,13 +82,21 @@ async function fakeLanguage(path: string, mime?: string) {
     return { id: "shell", name: "Shell", syntax_format: null };
   return null;
 }
-async function fakeHighlight(_language: string, text: string, from: number, to: number) {
+async function fakeHighlight(language: string, text: string, from: number, to: number) {
   const spans: { start: number; end: number; class: string }[] = [];
-  for (const m of text.matchAll(/^#.*$|\b(fn|let)\b/gm)) {
+  const pattern = language === "markdown" ? /^# .*$|\*[^*\n]+\*/gm : /^#.*$|\b(fn|let)\b/gm;
+  for (const m of text.matchAll(pattern)) {
     const start = m.index;
     const end = start + m[0].length;
-    if (end > from && start < to)
-      spans.push({ start, end, class: m[0].startsWith("#") ? "comment" : "keyword" });
+    const cls =
+      language === "markdown"
+        ? m[0].startsWith("#")
+          ? "heading"
+          : "emphasis"
+        : m[0].startsWith("#")
+          ? "comment"
+          : "keyword";
+    if (end > from && start < to) spans.push({ start, end, class: cls });
   }
   return spans;
 }
@@ -799,12 +807,12 @@ test("a_file_with_no_telling_name_is_coloured_by_its_mime_type", async () => {
   await waitFor(() => expect(host.querySelector(".tok-comment")?.textContent).toBe("# set up"));
 });
 
-test("a_language_that_fails_to_load_leaves_the_text_plain_and_says_so", async () => {
+test("markdowns_editing_keys_failing_to_load_keeps_kernkrafts_colours", async () => {
   lang.loadLanguage.mockRejectedValueOnce(new Error("chunk missing"));
   const { host, view } = await mountFile(p("/home/a/notes.md"), "# Title\n");
-  await waitFor(() => expect(useOps.getState().notice).not.toBeNull());
-  expect(JSON.stringify(useOps.getState().notice)).toContain("Markdown colouring");
-  expect(coloured(host)).toHaveLength(0);
+  await waitFor(() => expect(host.querySelector(".tok-heading")?.textContent).toBe("# Title"));
+  await act(async () => undefined);
+  expect(JSON.stringify(useOps.getState().notice)).not.toContain("Markdown");
   expect(view.state.doc.toString()).toBe("# Title\n");
 });
 
