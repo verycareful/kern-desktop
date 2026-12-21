@@ -325,6 +325,69 @@ export interface WireDiagnostic {
 export const syntaxCheck = (format: SyntaxFormat, text: string) =>
   invoke<WireDiagnostic[]>(cmd("syntax_check"), { format, text });
 
+// ---- code files ----
+
+/** The language of a code file, as kernkraft names it. */
+export interface WireCodeLanguage {
+  /** The stable id the other code calls take (`rust`, `cpp`). */
+  id: string;
+  /** The name people know it by (`Rust`, `C++`). */
+  name: string;
+  /** The format `syntaxCheck` takes for this file, or null when `codeCheck` is the check. */
+  syntax_format: SyntaxFormat | null;
+}
+
+/** One of kernkraft's colour classes; the editor styles each as `tok-<class>`. */
+export type CodeClass =
+  | "keyword"
+  | "string"
+  | "comment"
+  | "number"
+  | "constant"
+  | "function"
+  | "type"
+  | "variable"
+  | "property"
+  | "attribute"
+  | "tag"
+  | "operator"
+  | "punctuation"
+  | "escape"
+  | "regex"
+  | "heading"
+  | "link"
+  | "emphasis"
+  | "strong"
+  | "invalid";
+
+/** A coloured span: UTF-16 code units `start..end` are `class`. */
+export interface WireSpan {
+  start: number;
+  end: number;
+  class: CodeClass;
+}
+
+/** A syntax error in UTF-16 code units; empty where a symbol is missing. The editor words it. */
+export interface WireCodeError {
+  from: number;
+  to: number;
+  kind: "missing" | "unexpected";
+  /** The missing symbol's name, or the start of the unexpected text. */
+  symbol: string;
+}
+
+/** The language of the file named `path` (only its name is read), else by `mime`; null for none. */
+export const codeLanguage = (path: string, mime?: string) =>
+  invoke<WireCodeLanguage | null>(cmd("code_language"), { path, mime: mime ?? null });
+
+/** The coloured spans of `text` that touch UTF-16 code units `from..to`, cut to that range. */
+export const codeHighlight = (language: string, text: string, from: number, to: number) =>
+  invoke<WireSpan[]>(cmd("code_highlight"), { language, text, from, to });
+
+/** The syntax errors of `text`, in order; none for a language without a grammar to check. */
+export const codeCheck = (language: string, text: string) =>
+  invoke<WireCodeError[]>(cmd("code_check"), { language, text });
+
 // ---- thumbnails ----
 
 export type ThumbSize = "normal" | "large";

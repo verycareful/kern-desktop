@@ -6,6 +6,9 @@ const invoke = vi.hoisted(() => vi.fn());
 vi.mock("./invoke", () => ({ invoke }));
 
 import {
+  codeCheck,
+  codeHighlight,
+  codeLanguage,
   launchApp,
   markdownRender,
   openDefault,
@@ -91,6 +94,51 @@ describe("markdown and syntax", () => {
     expect(invoke).toHaveBeenCalledWith("plugin:kernkraft-tauri|syntax_check", {
       format: "json",
       text: "{}",
+    });
+  });
+});
+
+describe("code calls", () => {
+  beforeEach(() => {
+    invoke.mockReset();
+  });
+
+  test("code_language_passes_the_name_and_a_null_mime_when_none_is_given", async () => {
+    invoke.mockResolvedValue({ id: "rust", name: "Rust", syntax_format: null });
+    expect(await codeLanguage("/w/main.rs")).toEqual({
+      id: "rust",
+      name: "Rust",
+      syntax_format: null,
+    });
+    expect(invoke).toHaveBeenCalledWith("plugin:kernkraft-tauri|code_language", {
+      path: "/w/main.rs",
+      mime: null,
+    });
+    await codeLanguage("run", "text/x-python");
+    expect(invoke).toHaveBeenLastCalledWith("plugin:kernkraft-tauri|code_language", {
+      path: "run",
+      mime: "text/x-python",
+    });
+  });
+
+  test("code_highlight_and_code_check_pass_the_language_text_and_range", async () => {
+    invoke.mockResolvedValue([{ start: 0, end: 2, class: "keyword" }]);
+    expect(await codeHighlight("rust", "fn a() {}", 0, 9)).toEqual([
+      { start: 0, end: 2, class: "keyword" },
+    ]);
+    expect(invoke).toHaveBeenCalledWith("plugin:kernkraft-tauri|code_highlight", {
+      language: "rust",
+      text: "fn a() {}",
+      from: 0,
+      to: 9,
+    });
+    invoke.mockResolvedValue([{ from: 21, to: 21, kind: "missing", symbol: ";" }]);
+    expect(await codeCheck("rust", "x")).toEqual([
+      { from: 21, to: 21, kind: "missing", symbol: ";" },
+    ]);
+    expect(invoke).toHaveBeenLastCalledWith("plugin:kernkraft-tauri|code_check", {
+      language: "rust",
+      text: "x",
     });
   });
 });
