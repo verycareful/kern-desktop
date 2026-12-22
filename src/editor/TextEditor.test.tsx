@@ -110,6 +110,10 @@ async function fakeCheck(_language: string, text: string) {
       errors.push({ from: at + lead, to: at + lead + 3, kind: "unexpected", symbol: "let" });
     }
     open = line.trimStart().startsWith("let") && !line.trimEnd().endsWith(";");
+    // A call left open is a missing `)`, reported at one place, as tree-sitter does.
+    if (line.endsWith("(")) {
+      errors.push({ from: at + line.length, to: at + line.length, kind: "missing", symbol: ")" });
+    }
     at += line.length + 1;
   }
   return errors;
@@ -792,6 +796,15 @@ test("a_markdown_file_is_coloured_with_its_code_blocks", async () => {
   expect(emphasis).toContain("one");
 });
 
+test("a_markdown_file_is_coloured_by_one_call_that_its_editing_keys_keep", async () => {
+  const { host } = await mountFile(p("/home/a/notes.md"), "# Title\n\n*one*\n");
+  await waitFor(() => expect(lang.loadMarkdownKeys).toHaveBeenCalled());
+  await waitFor(() => expect(host.querySelector(".tok-heading")).not.toBeNull());
+  await act(() => new Promise((r) => setTimeout(r, 300)));
+  expect(host.querySelector(".tok-heading")).not.toBeNull();
+  expect(ipc.codeHighlight).toHaveBeenCalledTimes(1);
+});
+
 test("a_plain_text_file_stays_plain", async () => {
   const { host } = await mountFile(p("/home/a/notes.txt"), "fn main() {}\n# not a heading\n");
   await waitFor(() => expect(ipc.mimeOf).toHaveBeenCalled());
@@ -825,6 +838,13 @@ test("a_syntax_error_is_underlined_once_the_text_rests", async () => {
     timeout: 4000,
   });
   expect(host.querySelector(".cm-lint-marker-error")).not.toBeNull();
+});
+
+test("a_missing_symbol_underlines_the_character_before_it", async () => {
+  const { host } = await mountFile(p("/home/a/main.rs"), "fn main() {\n    call(\n}\n");
+  await waitFor(() => expect(host.querySelector(".cm-lintRange-error")?.textContent).toBe("("), {
+    timeout: 4000,
+  });
 });
 
 test("a_valid_file_has_no_error_marks", async () => {

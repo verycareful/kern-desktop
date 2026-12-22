@@ -4,13 +4,12 @@ import { useEffect, useRef } from "react";
 import type { EditorView } from "@codemirror/view";
 import {
   codeCheck,
-  displayPath,
   syntaxCheck,
   type SyntaxFormat,
   type WireCodeError,
   type WireCodeLanguage,
-  type WirePath,
 } from "../ipc";
+import { MAX_CODE_UNITS } from "./code-colours";
 import { setExternalDiagnostics } from "./diagnostics";
 import { useEditorDoc } from "./useEditorDoc";
 
@@ -28,6 +27,25 @@ export function codeErrorMessage(e: Pick<WireCodeError, "kind" | "symbol">): str
   return e.kind === "missing" ? `Missing ${e.symbol}` : `Unexpected ${e.symbol}`;
 }
 
+/**
+ * A range to underline for an error at `from..to` of `text`: a missing symbol is reported at one
+ * place, which the editor would draw as a dot. It takes the word or character before it on its
+ * line, else the next character, else the last one of the text.
+ */
+export function widen(text: string, from: number, to: number): { from: number; to: number } {
+  if (to > from || text.length === 0) return { from, to };
+  const at = Math.min(from, text.length);
+  let end = at;
+  while (end > 0 && (text[end - 1] === " " || text[end - 1] === "\t")) end--;
+  if (end > 0 && text[end - 1] !== "\n" && text[end - 1] !== "\r") {
+    let start = end - 1;
+    while (start > 0 && /\w/.test(text[start - 1]!) && /\w/.test(text[end - 1]!)) start--;
+    return { from: start, to: end };
+  }
+  if (at < text.length) return { from: at, to: at + 1 };
+  return { from: text.length - 1, to: text.length };
+}
+
 /** The errors of `text` as kernkraft reads it: as `format`, else as the code `language`. */
 async function exactErrors(
   format: SyntaxFormat | null,
@@ -36,25 +54,20 @@ async function exactErrors(
 ): Promise<{ from: number; to: number; message: string }[]> {
   if (format) return syntaxCheck(format, text);
   if (!language) return [];
+  if (text.length > MAX_CODE_UNITS) return [];
   const found = await codeCheck(language, text);
-  return found.map((e) => ({ from: e.from, to: e.to, message: codeErrorMessage(e) }));
+  return found.map((e) => ({ ...widen(text, e.from, e.to), message: codeErrorMessage(e) }));
 }
 
 /**
- * Checks the text of `view`, the file at `path`, after each pause in typing, as kernkraft names
+ * Checks the text of `view` after each pause in typing, as kernkraft names
  * its `language`: by its check format where it has one, else by its code language. Nothing is
  * checked for a file with no language.
  */
-export function useSyntaxCheck(
-  view: EditorView | null,
-  path: WirePath,
-  language: WireCodeLanguage | null
-): void {
+export function useSyntaxCheck(view: EditorView | null, language: WireCodeLanguage | null): void {
   const doc = useEditorDoc(view);
   const format = language?.syntax_format ?? null;
   const code = language?.id ?? null;
-  // Read so that a rename re-runs the check: the language follows the name.
-  const shown = displayPath(path);
   const listSet = useRef(false);
 
   useEffect(() => {
@@ -93,5 +106,5 @@ export function useSyntaxCheck(
       clearTimeout(timer);
       current = false;
     };
-  }, [view, doc, format, code, shown]);
+  }, [view, doc, format, code]);
 }

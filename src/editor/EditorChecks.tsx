@@ -15,6 +15,6 @@ export function EditorChecks(props: {
   /** The file's language as kernkraft names it, or null. */
   language: WireCodeLanguage | null;
 }) {
-  useSyntaxCheck(props.view, props.path, props.language);
+  useSyntaxCheck(props.view, props.language);
   return null;
 }
