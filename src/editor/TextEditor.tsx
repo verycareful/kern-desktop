@@ -53,9 +53,9 @@ import "./editor.css";
 
 // The text editor of a document tab. CodeMirror
 // 6 with line numbers, undo and redo, find and replace, and colouring by the
-// file's language (language.ts), which loads after the text is shown and
-// leaves the text plain when the file has none, with its syntax errors marked
-// (diagnostics.ts). The text is CodeMirror's: the React side holds
+// file's language, which kernkraft names and colours after the text is shown
+// (code-colours.ts) and which leaves the text plain when the file has none,
+// with the syntax errors kernkraft finds marked (useSyntaxCheck.ts, diagnostics.ts). The text is CodeMirror's: the React side holds
 // only what the user must be told (useTextDoc), and the cursor position goes
 // to the status bar through its own store (doc-status.ts), so a cursor move
 // does not render this component.
@@ -288,9 +288,22 @@ export function TextEditor(props: {
       let found: WireCodeLanguage | null = null;
       try {
         found = await codeLanguage(shown);
-        found ??= await codeLanguage(shown, (await mimeOf(path)).mime);
-      } catch {
-        // No language to go by: the text stays plain, as for any file with no language.
+      } catch (e) {
+        // kernkraft could not be asked: say so once, as for a language that fails to load.
+        if (current) {
+          useOps
+            .getState()
+            .notify(
+              `${baseName(path)} is shown without colours: its language could not be read (${e instanceof Error ? e.message : String(e)}).`
+            );
+        }
+      }
+      if (!found) {
+        try {
+          found = await codeLanguage(shown, (await mimeOf(path)).mime);
+        } catch {
+          // No MIME type to go by: the text stays plain, as for any file with no language.
+        }
       }
       if (!current) return;
       if (!found) {

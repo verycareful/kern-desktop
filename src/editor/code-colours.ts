@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import { RangeSetBuilder, type Extension } from "@codemirror/state";
+import type { Extension } from "@codemirror/state";
 import {
   Decoration,
   ViewPlugin,
@@ -10,17 +10,24 @@ import {
 } from "@codemirror/view";
 import { codeHighlight, type WireSpan } from "../ipc";
 
-// Colours for a code file, from kernkraft (code_highlight). The editor asks for the part of the
-// text on screen and a margin around it, once the text has rested for COLOUR_PAUSE_MS after an
-// edit or a scroll; between an edit and its answer the old colours move with the text. An answer
-// for text or a view that has changed since it was asked for is dropped, and a call that fails
-// keeps the colours already shown. Each class is styled as `tok-<class>` in editor.css.
+// Colours for a code file, from kernkraft (code_highlight). The editor asks for the text on screen
+// and a margin around it, and keeps what each answer coloured: scrolling within that stretch asks
+// nothing, and scrolling past it asks at once for the new part while the colours already shown
+// stay. After an edit it asks again once the text has rested for COLOUR_PAUSE_MS; until then the
+// old colours move with the text. At most one call is in flight: an ask while one runs waits for
+// it and then asks once for where the view is by then. An answer for text that has changed since
+// it was asked for is dropped, and a call that fails keeps the colours already shown. A text
+// longer than kernkraft colours (MAX_CODE_UNITS) is left plain and never sent. Each class is
+// styled as `tok-<class>` in editor.css.
 
-/** How long the text must rest after an edit or a scroll before it is coloured again. */
+/** How long the text must rest after an edit before it is coloured again. */
 export const COLOUR_PAUSE_MS = 120;
 
 /** How far past each end of the visible text, in UTF-16 code units, the colours reach. */
 export const COLOUR_MARGIN = 2000;
+
+/** The longest text kernkraft colours, in UTF-16 code units (kernkraft-code's MAX_CODE_UNITS). */
+export const MAX_CODE_UNITS = 1_000_000;
 
 const marks = new Map<string, Decoration>();
 
@@ -33,24 +40,61 @@ function mark(cls: string): Decoration {
   return found;
 }
 
-/** `spans`, in order and not overlapping, as decorations of a text `length` units long. */
-export function spanDecorations(spans: readonly WireSpan[], length: number): DecorationSet {
-  const builder = new RangeSetBuilder<Decoration>();
+/**
+ * `spans` as decoration ranges in a text `length` units long: cut to the text, empty ones and any
+ * that would overlap the one before left out, so a broken answer cannot throw.
+ */
+export function spanRanges(spans: readonly WireSpan[], length: number) {
+  const out = [];
+  let end = 0;
   for (const s of spans) {
-    const from = Math.min(s.start, length);
+    const from = Math.max(Math.min(s.start, length), end);
     const to = Math.min(s.end, length);
-    if (to > from) builder.add(from, to, mark(s.class));
+    if (to > from) {
+      out.push(mark(s.class).range(from, to));
+      end = to;
+    }
   }
-  return builder.finish();
+  return out;
 }
 
+/** `spans` as a decoration set of a text `length` units long. */
+export function spanDecorations(spans: readonly WireSpan[], length: number): DecorationSet {
+  return Decoration.set(spanRanges(spans, length));
+}
+
+type Highlight = typeof codeHighlight;
+
+/** One colouring extension per language and highlighter, so a reconfigure keeps the same plugin. */
+const made = new Map<Highlight, Map<string, Extension>>();
+
 /** The colouring of a file in kernkraft's language `language`. */
-export function codeColours(language: string, highlight = codeHighlight): Extension {
+export function codeColours(language: string, highlight: Highlight = codeHighlight): Extension {
+  let byLanguage = made.get(highlight);
+  if (!byLanguage) {
+    byLanguage = new Map();
+    made.set(highlight, byLanguage);
+  }
+  let found = byLanguage.get(language);
+  if (!found) {
+    found = colourPlugin(language, highlight);
+    byLanguage.set(language, found);
+  }
+  return found;
+}
+
+function colourPlugin(language: string, highlight: Highlight): Extension {
   return ViewPlugin.fromClass(
     class {
       decorations: DecorationSet = Decoration.none;
+      /** The stretch the shown colours were asked for, mapped through edits since. */
+      private covered: { from: number; to: number } | null = null;
+      /** The text changed since the shown colours were asked for: outside the next answer they
+       * may be stale (a comment opened above them), so they stop counting as covered. */
+      private edited = false;
       private timer: ReturnType<typeof setTimeout> | undefined;
-      private asked = 0;
+      private running = false;
+      private again = false;
       private gone = false;
 
       constructor(readonly view: EditorView) {
@@ -58,13 +102,30 @@ export function codeColours(language: string, highlight = codeHighlight): Extens
       }
 
       update(u: ViewUpdate) {
-        if (u.docChanged) this.decorations = this.decorations.map(u.changes);
-        if (u.docChanged || u.viewportChanged) this.schedule(COLOUR_PAUSE_MS);
+        if (u.docChanged) {
+          this.decorations = this.decorations.map(u.changes);
+          this.edited = true;
+          if (this.covered) {
+            this.covered = {
+              from: u.changes.mapPos(this.covered.from, 1),
+              to: u.changes.mapPos(this.covered.to, -1),
+            };
+          }
+          this.schedule(COLOUR_PAUSE_MS);
+        } else if (u.viewportChanged && !this.shows(u.view.viewport)) {
+          this.schedule(0);
+        }
       }
 
       destroy() {
         this.gone = true;
         clearTimeout(this.timer);
+      }
+
+      private shows(range: { from: number; to: number }): boolean {
+        return (
+          this.covered !== null && this.covered.from <= range.from && this.covered.to >= range.to
+        );
       }
 
       private schedule(ms: number) {
@@ -73,23 +134,48 @@ export function codeColours(language: string, highlight = codeHighlight): Extens
       }
 
       private async ask() {
-        const ask = ++this.asked;
-        const doc = this.view.state.doc;
-        const { from, to } = this.view.viewport;
-        let spans: WireSpan[];
-        try {
-          spans = await highlight(
-            language,
-            doc.toString(),
-            Math.max(0, from - COLOUR_MARGIN),
-            Math.min(doc.length, to + COLOUR_MARGIN)
-          );
-        } catch {
+        if (this.gone) return;
+        if (this.running) {
+          this.again = true;
           return;
         }
-        if (this.gone || ask !== this.asked || this.view.state.doc !== doc) return;
-        this.decorations = spanDecorations(spans, doc.length);
-        this.view.dispatch({});
+        const doc = this.view.state.doc;
+        if (doc.length > MAX_CODE_UNITS) {
+          this.decorations = Decoration.none;
+          this.covered = null;
+          return;
+        }
+        const { from, to } = this.view.viewport;
+        const lo = Math.max(0, from - COLOUR_MARGIN);
+        const hi = Math.min(doc.length, to + COLOUR_MARGIN);
+        const edited = this.edited;
+        this.edited = false;
+        this.running = true;
+        try {
+          const spans = await highlight(language, doc.toString(), lo, hi);
+          if (this.gone || this.view.state.doc !== doc) return;
+          // The new stretch replaces what was shown there; colours outside it stay.
+          this.decorations = this.decorations.update({
+            filterFrom: lo,
+            filterTo: hi,
+            filter: () => false,
+            add: spanRanges(spans, doc.length),
+          });
+          const was = edited ? null : this.covered;
+          this.covered =
+            was && was.from <= hi && was.to >= lo
+              ? { from: Math.min(was.from, lo), to: Math.max(was.to, hi) }
+              : { from: lo, to: hi };
+          this.view.dispatch({});
+        } catch {
+          // The colours already shown stand.
+        } finally {
+          this.running = false;
+          if (!this.gone && (this.again || this.view.state.doc !== doc)) {
+            this.again = false;
+            this.schedule(this.view.state.doc !== doc ? COLOUR_PAUSE_MS : 0);
+          }
+        }
       }
     },
     { decorations: (p) => p.decorations }

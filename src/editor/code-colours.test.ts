@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { EditorView } from "@codemirror/view";
 import type { WireSpan } from "../ipc";
-import { codeColours, COLOUR_PAUSE_MS, spanDecorations } from "./code-colours";
+import { codeColours, COLOUR_PAUSE_MS, MAX_CODE_UNITS, spanDecorations } from "./code-colours";
 
 /** The text of each coloured mark in the view, with its class. */
 function coloured(view: EditorView): string[] {
@@ -71,6 +71,78 @@ describe("codeColours", () => {
   });
 });
 
+describe("codeColours, more", () => {
+  let view: EditorView | undefined;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    view?.destroy();
+    view = undefined;
+    vi.useRealTimers();
+  });
+
+  test("keeps_at_most_one_call_in_flight", async () => {
+    const answers: ((spans: WireSpan[]) => void)[] = [];
+    const highlight = vi.fn(
+      () =>
+        new Promise<WireSpan[]>((resolve) => {
+          answers.push(resolve);
+        })
+    );
+    view = new EditorView({ doc: "fn a() {}", extensions: codeColours("rust", highlight) });
+    await vi.advanceTimersByTimeAsync(0);
+    for (let i = 0; i < 3; i++) {
+      view.dispatch({ changes: { from: 0, insert: " " } });
+      await vi.advanceTimersByTimeAsync(COLOUR_PAUSE_MS);
+    }
+    expect(highlight).toHaveBeenCalledTimes(1);
+    answers[0]!([]);
+    await vi.advanceTimersByTimeAsync(COLOUR_PAUSE_MS);
+    expect(highlight).toHaveBeenCalledTimes(2);
+    answers[1]!([{ start: 3, end: 5, class: "keyword" }]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(coloured(view)).toEqual(["tok-keyword:fn"]);
+  });
+
+  test("a_view_closed_before_its_answer_takes_nothing", async () => {
+    let answer: (spans: WireSpan[]) => void = () => {};
+    const highlight = vi.fn(
+      () =>
+        new Promise<WireSpan[]>((resolve) => {
+          answer = resolve;
+        })
+    );
+    const closing = new EditorView({
+      doc: "fn a() {}",
+      extensions: codeColours("rust", highlight),
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    closing.destroy();
+    answer([{ start: 0, end: 2, class: "keyword" }]);
+    await vi.advanceTimersByTimeAsync(COLOUR_PAUSE_MS);
+    expect(highlight).toHaveBeenCalledTimes(1);
+  });
+
+  test("a_text_past_the_limit_is_never_sent", async () => {
+    const highlight = vi.fn(async (): Promise<WireSpan[]> => []);
+    view = new EditorView({
+      doc: "x".repeat(MAX_CODE_UNITS + 1),
+      extensions: codeColours("rust", highlight),
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(highlight).not.toHaveBeenCalled();
+  });
+
+  test("the_same_language_gives_the_same_extension", () => {
+    const highlight = vi.fn(async (): Promise<WireSpan[]> => []);
+    expect(codeColours("markdown", highlight)).toBe(codeColours("markdown", highlight));
+    expect(codeColours("rust", highlight)).not.toBe(codeColours("markdown", highlight));
+  });
+});
+
 describe("spanDecorations", () => {
   test("cuts_spans_to_the_text_and_skips_empty_ones", () => {
     const set = spanDecorations(
@@ -86,5 +158,21 @@ describe("spanDecorations", () => {
       found.push(`${from}-${to}`);
     });
     expect(found).toEqual(["0-2", "4-6"]);
+  });
+
+  test("leaves_out_a_span_that_overlaps_the_one_before", () => {
+    const set = spanDecorations(
+      [
+        { start: 0, end: 4, class: "keyword" },
+        { start: 2, end: 6, class: "string" },
+        { start: 1, end: 2, class: "comment" },
+      ],
+      10
+    );
+    const found: string[] = [];
+    set.between(0, 10, (from, to) => {
+      found.push(`${from}-${to}`);
+    });
+    expect(found).toEqual(["0-4", "4-6"]);
   });
 });
