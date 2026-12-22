@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import { House } from "lucide-react";
 import { DocView } from "../pdf/DocView";
+import { MarkdownViewSwitch } from "../editor/MarkdownViewSwitch";
 import { detached, refuseDetach, toWireError } from "../ipc";
 import { errorText } from "../ops/error-text";
 import { useRaisedText } from "../ops/raised-text";
@@ -74,6 +75,7 @@ export function DocumentWindow(props: { label: string; starting: boolean }) {
           <House size={18} strokeWidth={2} aria-hidden />
         </button>
         <span className="kern-doc-window-title">{doc ? tabTitle(doc) : ""}</span>
+        <MarkdownViewSwitch tabId={label} />
       </header>
       {homeError && (
         <div role="alert" className="kern-banner" data-testid="home-error">
