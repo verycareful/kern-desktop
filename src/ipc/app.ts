@@ -654,6 +654,21 @@ export const compactStage = (handle: number, path: WirePath, job: number) =>
 export const compactSave = (id: number, out: WirePath) => invoke<null>("compact_save", { id, out });
 export const compactDiscard = (id: number) => invoke<null>("compact_discard", { id });
 
+/** What a relative link of a document leads to: a file Kern opens, or why it opens none. */
+export type LinkedFile =
+  | { state: "file"; path: WirePath }
+  | { state: "folder" }
+  | { state: "other_type" }
+  | { state: "missing" };
+/** What `link`, a decoded relative path in `document`, leads to from that document's folder. */
+export const linkedFile = (document: WirePath, link: string) =>
+  invoke<LinkedFile>("linked_file", { document, link });
+/** Asks for a heading of the open document `path`, in whichever window shows it. */
+export const headingAsk = (path: WirePath, heading: string) =>
+  invoke<null>("heading_ask", { path, heading });
+/** The heading asked for in `path`, given once; null for none. */
+export const headingTake = (path: WirePath) => invoke<string | null>("heading_take", { path });
+
 export const dragOut = (paths: WirePath[]) => invoke<void>("drag_out", { paths });
 /** Answers kern://drag-over: the backend then shows the pointer what Kern will do at that place. */
 export const dndTarget = (drag: number, target: DragTarget) =>

@@ -78,6 +78,7 @@ export const EVENT_PROPERTIES = "kern://properties";
 export const EVENT_DOC_RELEASED = "kern://doc-released";
 export const EVENT_DOC_MOVED = "kern://doc-moved";
 export const EVENT_DOC_MOVED_ONTO_OPEN = "kern://doc-moved-onto-open";
+export const EVENT_HEADING_ASKED = "kern://heading-asked";
 
 // Event name to payload. `kern://close-requested` is emitted with the unit
 // value, which arrives as null. `kern://select` and `kern://properties` are
@@ -118,6 +119,8 @@ export interface EventPayloads {
    * open: its tab cannot follow, and stays registered at `from`.
    */
   "kern://doc-moved-onto-open": { from: WirePath; to: WirePath };
+  /** A heading of some document is asked for: the window that shows it takes it (headingTake). */
+  "kern://heading-asked": null;
   "kern://select": { tab: WirePath; paths: WirePath[] };
   "kern://properties": { paths: WirePath[] };
 }

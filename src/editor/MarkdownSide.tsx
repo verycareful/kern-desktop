@@ -2,13 +2,22 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { useEffect, useRef, type RefObject } from "react";
 import type { EditorView } from "@codemirror/view";
-import type { WirePath, WireRendered } from "../ipc";
+import {
+  EVENT_HEADING_ASKED,
+  headingTake,
+  on,
+  pathKey,
+  toWireError,
+  type WirePath,
+  type WireRendered,
+} from "../ipc";
 import { errorText } from "../ops/error-text";
 import { useOps } from "../ops/useOps";
 import { LinkPrompt } from "../pdf/LinkPrompt";
 import { useLinkPrompt } from "../pdf/pdf-link-prompt";
 import { setExternalDiagnostics } from "./diagnostics";
 import { MarkdownPreview, type MarkdownPreviewHandle, type PageProblem } from "./MarkdownPreview";
+import { headingLine } from "./heading-line";
 import { followPreviewLink } from "./preview-links";
 import { usePreviewTheme } from "./preview-theme";
 import { useEditorDoc } from "./useEditorDoc";
@@ -54,6 +63,8 @@ export function MarkdownSide(props: {
   startTop?: number;
   /** The source line now at the top of the text. */
   textTop?: () => number;
+  /** A link asked for the heading at source line `line`; the preview goes there by itself. */
+  onHeading?: (line: number) => void;
   /** The user has scrolled the preview; `line` is the source line now at its top. */
   onPreviewTop?: (line: number) => void;
 }) {
@@ -97,7 +108,10 @@ export function MarkdownSide(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showErrors, view]);
 
+  // The render the page last finished drawing.
+  const drawn = useRef<WireRendered | null>(null);
   const onProblems = (problems: PageProblem[], from: WireRendered) => {
+    drawn.current = from;
     onDrawn();
     lastPage.current = { problems, from };
     markPage();
@@ -134,16 +148,27 @@ export function MarkdownSide(props: {
   // it reports them done (its problems, an empty list included), unless the user has scrolled it.
   const placing = useRef<"first" | "again" | null>("first");
   const shown = (props.active ?? true) && mdView !== "edit";
+  // The line of the heading a link asked for, until the preview is there.
+  const headingAt = useRef<number | null>(null);
   const place = () => {
-    const line = mdView === "split" ? (props.textTop?.() ?? 1) : (props.startTop ?? 1);
-    if (line <= 1) return false;
+    const left = mdView === "split" ? props.textTop?.() : props.startTop;
+    const line = headingAt.current ?? left ?? 1;
+    if (line <= 1 && headingAt.current === null) return false;
     if (sync.current) sync.current.placePreview(line);
     else void preview.current?.scrollToLine(line);
     return true;
   };
-  useEffect(() => {
+  const placeFirst = () => {
     if (!rendered || !shown || placing.current !== "first") return;
-    placing.current = place() ? "again" : null;
+    const moved = place();
+    if (moved && drawn.current !== rendered) placing.current = "again";
+    else {
+      placing.current = null;
+      headingAt.current = null;
+    }
+  };
+  useEffect(() => {
+    placeFirst();
     // `place` reads this render's values, and runs for the first render shown only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rendered, shown]);
@@ -154,6 +179,7 @@ export function MarkdownSide(props: {
       placedAt.current ??= line;
       if (Math.abs(line - placedAt.current) < 1) return;
       placing.current = null;
+      headingAt.current = null;
     }
     sync.current?.previewScrolled(line);
     props.onPreviewTop?.(line);
@@ -162,7 +188,63 @@ export function MarkdownSide(props: {
     if (placing.current !== "again") return;
     placing.current = null;
     place();
+    headingAt.current = null;
   };
+
+  // ---- the heading a link to this file asked for ----
+  const heading = useRef<string | null>(null);
+  const goToHeading = () => {
+    const wanted = heading.current;
+    if (wanted === null || !rendered) return;
+    heading.current = null;
+    const line = headingLine(rendered.body, wanted);
+    if (line === null) {
+      useOps.getState().notify(`${name} has no heading #${wanted}`);
+      return;
+    }
+    props.onHeading?.(line);
+    if (mdView === "edit") return;
+    headingAt.current = line;
+    placing.current = "first";
+    placeFirst();
+  };
+  const latestGo = useRef(goToHeading);
+  useEffect(() => {
+    latestGo.current = goToHeading;
+    // With a render just arrived, a heading that waited for it is gone to.
+    goToHeading();
+  });
+  const pathId = pathKey(path);
+  useEffect(() => {
+    let current = true;
+    const take = () => {
+      headingTake(path).then(
+        (asked) => {
+          if (!current || asked === null) return;
+          heading.current = asked;
+          latestGo.current();
+        },
+        (e: unknown) => {
+          if (current) {
+            const why = errorText(toWireError(e));
+            useOps.getState().notify(`The heading asked for in ${name} is not known: ${why}`);
+          }
+        }
+      );
+    };
+    const listening = on(EVENT_HEADING_ASKED, take);
+    // One asked for before this listened is taken once it does.
+    listening.then(take, () => undefined);
+    return () => {
+      current = false;
+      listening.then(
+        (off) => off(),
+        () => undefined
+      );
+    };
+    // `path` is read through `pathId`, which names the same path.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathId]);
 
   // Ctrl+F goes to the side in use: the preview when it is shown alone or has the focus, else
   // the text's own find.
@@ -211,7 +293,7 @@ export function MarkdownSide(props: {
         shown={shown}
         name={name}
         theme={theme}
-        onLink={(href) => followPreviewLink(tabId, href)}
+        onLink={(href) => void followPreviewLink(tabId, path, href)}
         onScrollLine={onPreviewScroll}
         bar={<PreviewFindBar tabId={tabId} onClose={() => preview.current?.focus()} />}
         onProblems={onProblems}

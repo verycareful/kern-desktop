@@ -77,6 +77,9 @@ const COMMANDS: &[&str] = &[
     "compact_stage",
     "compact_save",
     "compact_discard",
+    "linked_file",
+    "heading_ask",
+    "heading_take",
 ];
 
 fn main() {

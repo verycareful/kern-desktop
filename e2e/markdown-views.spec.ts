@@ -87,3 +87,33 @@ test("the_three_views_switch_by_key", async ({ page, mockTauri }) => {
   await expect(text).toBeVisible();
   await expect(preview).toBeVisible();
 });
+
+test("next_error_in_preview_shows_the_text_at_the_error", async ({ page, mockTauri }) => {
+  const line = 150;
+  const text = Array.from({ length: 200 }, (_, i) =>
+    i + 1 === line ? "![x](x.png)" : `line ${i + 1}`
+  ).join("\n");
+  const problem = { lines: [line, line], kind: "image_missing", message: "x.png was not found" };
+  await mockTauri({
+    ...mocks,
+    // Left in Preview, so the text has not been on screen when the key is pressed.
+    place_get: { markdown_view: "preview", text: { top: 40, line: 40, column: 0 } },
+    "plugin:kernkraft-tauri|text_open": { ...mocks["plugin:kernkraft-tauri|text_open"], text },
+    "plugin:kernkraft-tauri|markdown_render": {
+      ...mocks["plugin:kernkraft-tauri|markdown_render"],
+      problems: [problem],
+    },
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("status-errors")).toHaveText("1 error");
+  await expect(page.locator(".cm-content")).toBeHidden();
+
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("F8");
+  await expect(page.getByTestId("markdown-preview")).toBeVisible();
+  await expect(page.getByTestId("status-position")).toHaveText(new RegExp(`^Ln ${line},`));
+  await expect(page.locator(".cm-line", { hasText: "![x](x.png)" })).toBeInViewport();
+  // It stays there: the place the text was left at does not win.
+  await page.waitForTimeout(300);
+  await expect(page.locator(".cm-line", { hasText: "![x](x.png)" })).toBeInViewport();
+});

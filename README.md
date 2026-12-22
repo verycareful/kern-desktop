@@ -109,9 +109,10 @@ Kern Desktop is in alpha.
   tables, task lists, footnotes, alerts, front matter, maths, Mermaid
   diagrams, emoji, local images and coloured code, renders after a pause in
   typing, and has its own find (Ctrl+F). Raw HTML in a document never runs,
-  and the preview loads nothing from the network. A link asks before it
-  opens, and a formula or diagram that cannot be drawn is in the error list
-  on its line.
+  and the preview loads nothing from the network. A link to another text file
+  or PDF on your disk opens it in Kern, at the heading the link names; a web,
+  mail or phone link asks before it opens. A formula or diagram that cannot be
+  drawn is in the error list on its line.
 - **Your place in a file.** A text file opens again at the line and cursor
   you left it at, a Markdown preview where it was scrolled to, and a PDF at
   its page, spot and zoom. Kern keeps this for the last 500 files on your own
@@ -141,7 +142,8 @@ Kern Desktop is in alpha.
   every change. The first change asks whether to keep a copy of the file
   first. Ctrl+S saves in place and asks before writing over a file another
   program changed; Save As writes a new file, and a file that cannot be
-  edited as it is offers a compacted copy.
+  edited as it is offers a compacted copy. That copy can be made of any PDF,
+  and its size is shown beside the file's before you choose where it goes.
 - **Limits of PDF text editing.** New and edited text is set in the font,
   size and colour of the block it replaces or of the nearest text, with no
   shaping: ligatures, kerning, combining marks and the joining of Arabic

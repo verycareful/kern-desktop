@@ -14,6 +14,7 @@ pub mod guard;
 pub mod handled;
 pub mod identity;
 pub mod instance;
+pub mod linked_file;
 pub mod open;
 pub mod pick;
 pub mod prelaunch;
@@ -100,6 +101,7 @@ pub fn run() {
             whats_new::record_first_launch(app.handle());
             app.manage(windows::WindowState::default());
             app.manage(compact::CompactState::from_env());
+            app.manage(linked_file::HeadingState::default());
             session::manage(app.handle());
             if let Err(e) = windows::announce_releases(app.handle()) {
                 eprintln!("kern: {e:?}");
@@ -212,6 +214,9 @@ pub fn run() {
             compact::compact_stage,
             compact::compact_save,
             compact::compact_discard,
+            linked_file::linked_file,
+            linked_file::heading_ask,
+            linked_file::heading_take,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Kern")

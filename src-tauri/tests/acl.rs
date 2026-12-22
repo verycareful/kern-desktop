@@ -38,6 +38,7 @@ fn env(label: &str) -> Env {
         .plugin(tauri_plugin_dialog::init())
         .plugin(kernkraft_tauri::init())
         .plugin(zoom::plugin())
+        .manage(kern_lib::linked_file::HeadingState::default())
         .manage(StoreState::new(Store::new(config, state)))
         // Focus through Tauri only: the mock runtime has no GTK window.
         .manage(WindowState::new(kern_lib::windows::ADOPT_TIMEOUT))
@@ -89,6 +90,9 @@ fn env(label: &str) -> Env {
             kern_lib::compact::compact_stage,
             kern_lib::compact::compact_save,
             kern_lib::compact::compact_discard,
+            kern_lib::linked_file::linked_file,
+            kern_lib::linked_file::heading_ask,
+            kern_lib::linked_file::heading_take,
         ])
         .build(tauri::generate_context!())
         .unwrap();
@@ -1330,6 +1334,24 @@ fn merge_extract_and_split_are_allowed_in_doc_and_editor_windows() {
         }
         for cmd in PICK_COMMANDS {
             assert!(kern_cmds.iter().any(|c| c == cmd), "{file}: {cmd}");
+        }
+    }
+}
+
+/// A Markdown file's links are followed from every window that shows one, and from no other.
+#[test]
+fn the_windows_that_show_text_may_follow_a_link_to_a_file() {
+    for (label, allowed) in [
+        ("main", true),
+        ("doc-1", true),
+        ("editor-1", true),
+        ("settings", false),
+    ] {
+        let e = env(label);
+        for cmd in ["linked_file", "heading_ask", "heading_take"] {
+            let err = invoke(&e, cmd, json!({})).unwrap_err();
+            let refused = err.as_str().is_some_and(|s| s.contains("not allowed"));
+            assert_eq!(refused, !allowed, "{label} {cmd}: {err}");
         }
     }
 }

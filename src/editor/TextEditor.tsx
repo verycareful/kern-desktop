@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Compartment, EditorState, type Extension, type Text } from "@codemirror/state";
 import { EditorView, drawSelection, keymap, lineNumbers, type ViewUpdate } from "@codemirror/view";
 import { history } from "@codemirror/commands";
@@ -44,7 +45,13 @@ import { loadMarkdownKeys } from "./language";
 import { codeColours, colourOutcome } from "./code-colours";
 import { diagnosticsSource, externalDiagnostics } from "./diagnostics";
 import { nextDiagnostic, previousDiagnostic, setDiagnosticsEffect } from "@codemirror/lint";
-import { errorEntries, registerErrors, useDocErrors, type ErrorEntry } from "./error-list";
+import {
+  errorController,
+  errorEntries,
+  registerErrors,
+  useDocErrors,
+  type ErrorEntry,
+} from "./error-list";
 import { ErrorPanel } from "./ErrorPanel";
 import { EditorChecks } from "./EditorChecks";
 import { MarkdownSide } from "./MarkdownSide";
@@ -161,6 +168,8 @@ export function TextEditor(props: {
   const placing = useRef<"due" | "moving" | null>("due");
   // Where the text settled, until the user scrolls away from it.
   const placedPx = useRef<number | null>(null);
+  // Stops the text from being brought to a place it is no longer to go to.
+  const stopPlacing = useRef<() => void>(() => undefined);
   const [openError, setOpenError] = useState<string | null>(null);
   // A failure to colour the file has been said, until a colour call works again.
   const coloursFailed = useRef(false);
@@ -195,7 +204,8 @@ export function TextEditor(props: {
   /** Brings the text to the line it was left at; what it scrolls by meanwhile is not the user's. */
   const bringToPlace = (v: EditorView) => {
     placing.current = "moving";
-    placeText(v, topLine.current, () => {
+    stopPlacing.current();
+    stopPlacing.current = placeText(v, topLine.current, () => {
       // Taken off screen meanwhile: it is placed when it is shown again.
       if (v.scrollDOM.closest("[hidden]") || !latest.current.textShown) {
         placing.current = "due";
@@ -205,6 +215,28 @@ export function TextEditor(props: {
       placedPx.current = v.scrollDOM.scrollTop;
       scrollTop.current = v.scrollDOM.scrollTop;
     });
+  };
+
+  /** Puts the cursor at the start of source line `line` and the line at the top of the text. */
+  const goToLine = (line: number) => {
+    const v = view.current;
+    if (!v) return;
+    const { doc: text } = v.state;
+    const whole = Math.min(Math.max(line, 1), text.lines);
+    topLine.current = whole;
+    v.dispatch({ selection: { anchor: text.line(whole).from } });
+    notePlace(tabId, { text: { top: whole, line: whole, column: 0 } });
+    // A text that is not shown is brought there when it is.
+    if (active && textShown) bringToPlace(v);
+    else placing.current = "due";
+  };
+
+  /** Shows a Markdown file's text beside its preview when only that is shown. */
+  const showText = () => {
+    if (latest.current.textShown) return;
+    // The place it is shown for wins over the one it was left at.
+    placing.current = null;
+    flushSync(() => useTabs.getState().setMarkdownView(tabId, "split"));
   };
 
   // Another place has this file open (the registry refused this tab): with nothing typed here the
@@ -293,14 +325,19 @@ export function TextEditor(props: {
     publish(state);
     const unregisterErrors = registerErrors(tabId, {
       next: () => {
+        showText();
         nextDiagnostic(v);
         v.focus();
       },
       previous: () => {
+        showText();
         previousDiagnostic(v);
         v.focus();
       },
-      goTo: (entry) => goTo(v, entry),
+      goTo: (entry) => {
+        showText();
+        goTo(v, entry);
+      },
     });
     // The offset is taken as the user scrolls, while the tab is shown: a hidden element reports
     // none, so it cannot be read once the tab has been hidden.
@@ -585,6 +622,7 @@ export function TextEditor(props: {
             preview={preview}
             startTop={currentPlace(tabId).preview_top}
             textTop={() => topLine.current}
+            onHeading={goToLine}
             onPreviewTop={(line) => {
               const left = currentPlace(tabId).preview_top ?? 1;
               if (Math.abs(line - left) >= PREVIEW_WITHIN) notePlace(tabId, { preview_top: line });
@@ -600,7 +638,7 @@ export function TextEditor(props: {
           tabId={tabId}
           name={name}
           onGoTo={(entry) => {
-            if (view.current) goTo(view.current, entry);
+            errorController(tabId)?.goTo(entry);
           }}
           onClose={() => {
             useDocErrors.getState().setPanel(tabId, false);

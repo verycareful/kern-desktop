@@ -820,7 +820,7 @@ where
 /// Which document the editor opens `path` as, decided by kernkraft's MIME
 /// database: a PDF, text, or none (`Kind::Other`). A PDF is told apart
 /// before text, so a type that is both is a PDF.
-async fn file_kind<R: Runtime>(
+pub(crate) async fn file_kind<R: Runtime>(
     app: &AppHandle<R>,
     path: &Path,
 ) -> Result<(Kind, String), WireError> {

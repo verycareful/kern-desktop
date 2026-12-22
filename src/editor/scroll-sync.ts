@@ -104,18 +104,20 @@ const ON_LINE = 0.02;
 
 /**
  * Brings source line `line` to the top of a text just shown, again on the next frames while
- * drawing it moves the line, then calls `settled`.
+ * drawing it moves the line, then calls `settled`. The answer stops it.
  */
-export function placeText(view: EditorView, line: number, settled: () => void): void {
+export function placeText(view: EditorView, line: number, settled: () => void): () => void {
   let frames = 0;
+  let next = 0;
   scrollTextToLine(view, line);
   const look = () => {
     if (!view.dom.isConnected) return;
     frames += 1;
     if (Math.abs(textTopLine(view) - line) > ON_LINE && frames < SETTLE_FRAMES) {
       scrollTextToLine(view, line);
-      requestAnimationFrame(look);
+      next = requestAnimationFrame(look);
     } else settled();
   };
-  requestAnimationFrame(look);
+  next = requestAnimationFrame(look);
+  return () => cancelAnimationFrame(next);
 }
