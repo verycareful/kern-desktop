@@ -640,8 +640,8 @@ export const pickSavePdf = (title: string, folder?: WirePath, fileName?: string)
 /** A compacted copy of an open PDF that waits to be saved; the sizes are in bytes. */
 export interface CompactedCopy {
   id: number;
-  /** The size of the document's file now. */
-  before: number;
+  /** The size of the document's file now; null when it cannot be read, as after it was deleted. */
+  before: number | null;
   after: number;
 }
 /**

@@ -18,7 +18,11 @@ import type { EditorDiagnostic } from "./diagnostics";
 // for is dropped, so a slow render never replaces a newer one. A render that
 // fails keeps the last good one on show and says why.
 
-/** How long the text must rest before it is rendered again. */
+/**
+ * How long the text must rest before it is rendered again: a render sends and reads the whole text,
+ * and the page then draws all of it. Reasoned, not measured: longer than the gap between two keys of
+ * steady typing, so that a render comes with a pause and not with each key.
+ */
 export const RENDER_PAUSE_MS = 300;
 
 export interface RenderState {

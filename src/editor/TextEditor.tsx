@@ -65,10 +65,11 @@ import "./editor.css";
 // 6 with line numbers, undo and redo, find and replace, and colouring by the
 // file's language, which kernkraft names and colours after the text is shown
 // (code-colours.ts) and which leaves the text plain when the file has none,
-// with the syntax errors kernkraft finds marked (useSyntaxCheck.ts, diagnostics.ts). The text is CodeMirror's: the React side holds
-// only what the user must be told (useTextDoc), and the cursor position goes
-// to the status bar through its own store (doc-status.ts), so a cursor move
-// does not render this component.
+// with the syntax errors kernkraft finds marked (useSyntaxCheck.ts,
+// diagnostics.ts). The text is CodeMirror's: the React side holds only what
+// the user must be told (useTextDoc), and the cursor position goes to the
+// status bar through its own store (doc-status.ts), so a cursor move does not
+// render this component.
 //
 // The editor of a tab that is not shown stays mounted, hidden, so the edits,
 // the undo history and the watch on the file survive a switch of tab.
@@ -96,9 +97,16 @@ function cursorIn(doc: Text, place: Place): number {
   return line.from + Math.min(Math.max(place.text.column, 0), line.length);
 }
 
-/** Pixels the text may rest from where it was placed without the user having scrolled it. */
+/**
+ * Pixels the text may rest from where it was placed without the user having scrolled it. Reasoned:
+ * rounding an offset to whole pixels moves it by less than one, and a step of a wheel or a key by
+ * far more than two.
+ */
 const PLACED_WITHIN_PX = 2;
-/** The part of a line within which the preview counts as where it was left. */
+/**
+ * The part of a line within which the preview counts as where it was left, so that a page that
+ * settles by a pixel is not noted as a scroll. Reasoned: about one pixel of a line 20 pixels tall.
+ */
 const PREVIEW_WITHIN = 0.05;
 
 export function TextEditor(props: {
@@ -408,9 +416,9 @@ export function TextEditor(props: {
 
   // ---- the language: kernkraft names it from the file's name, else its MIME type, after the
   // text shows. A code file is coloured and checked by kernkraft (code-colours.ts,
-  // useSyntaxCheck.ts), Markdown coloured by kernkraft with CodeMirror's Markdown keys. A rename to another kind of file changes the
-  // colouring; an answer for a name the tab no longer has, or for a view since replaced, is
-  // dropped. ----
+  // useSyntaxCheck.ts), Markdown coloured by kernkraft with CodeMirror's Markdown keys. A rename
+  // to another kind of file changes the colouring; an answer for a name the tab no longer has, or
+  // for a view since replaced, is dropped. ----
   const pathId = pathKey(path);
   useEffect(() => {
     const v = view.current;
@@ -433,7 +441,7 @@ export function TextEditor(props: {
           useOps
             .getState()
             .notify(
-              `${baseName(path)} is shown without colours: its language could not be read (${e instanceof Error ? e.message : String(e)}).`
+              `${baseName(path)} is shown without colours: its language could not be read (${errorText(toWireError(e))}).`
             );
         }
       }

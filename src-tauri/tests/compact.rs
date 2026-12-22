@@ -144,6 +144,23 @@ fn a_copy_is_made_with_both_sizes_and_then_saved_as_a_new_file() {
     assert_eq!(err["kind"], "NoCompactedCopy");
 }
 
+/// The document is held open, so its copy is the way to get back a file that was deleted.
+#[test]
+fn a_copy_of_a_pdf_whose_file_was_deleted_is_made_and_saved() {
+    let e = Env::new();
+    let (_, handle) = e.open_book();
+    fs::remove_file(e.path("book.pdf")).unwrap();
+    let copy = e.stage(&handle).unwrap();
+    assert_eq!(copy["before"], Value::Null);
+    let out = e.path("rescued.pdf");
+    let save = json!({ "id": copy["id"], "out": wire(&out) });
+    e.invoke("compact_save", save).unwrap();
+    assert_eq!(fs::metadata(&out).unwrap().len(), copy["after"]);
+    let open = json!({ "path": wire(&out) });
+    let opened = e.invoke("plugin:kernkraft-tauri|pdf_open", open).unwrap();
+    assert_eq!(opened["pages"], 1);
+}
+
 #[test]
 fn a_copy_never_replaces_a_file_and_can_then_go_elsewhere() {
     let e = Env::new();

@@ -10,8 +10,14 @@ export function compactedName(name: string): string {
     : `${name}_compacted.pdf`;
 }
 
-/** The two sizes of a compacted copy, in words; plainly so when it saves nothing. */
+/**
+ * The two sizes of a compacted copy, in words; plainly so when it saves nothing, and its own alone
+ * when the file cannot be read.
+ */
 export function compactedSizes({ before, after }: CompactedCopy): string {
+  if (before === null) {
+    return `The compacted copy is ${formatSize(after)}. The file on the disk could not be read, so there is no size to compare it with.`;
+  }
   return after < before
     ? `The compacted copy is ${formatSize(after)}. The file on the disk is ${formatSize(before)}.`
     : `The compacted copy is no smaller: it is ${formatSize(after)}, and the file on the disk is ${formatSize(before)}. You can still save it.`;

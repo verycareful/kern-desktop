@@ -12,22 +12,28 @@ import { codeHighlight, toWireError, type WireError, type WireSpan } from "../ip
 import { codeSession, MAX_ASKS, type CodeSession } from "./code-session";
 
 // Colours for a code file, from kernkraft (code_highlight, asked through code-session.ts). The
-// editor asks for the text on screen and a margin around it, and keeps what each answer coloured: scrolling within that stretch asks
-// nothing, and scrolling past it asks at once for the new part while the colours already shown
-// stay. After an edit it asks again once the text has rested for COLOUR_PAUSE_MS; until then the
-// old colours move with the text. At most one call is in flight: an ask while one runs waits for
-// it and then asks once for where the view is by then. An answer for text that has changed since
-// it was asked for is dropped, and a call that fails keeps the colours already shown and is told to
-// `colourOutcome`. A text
-// longer than kernkraft colours (MAX_CODE_UNITS) is left plain and never sent. Each class is
-// styled as `tok-<class>` in editor.css.
+// editor asks for the text on screen and a margin around it, and keeps what each answer coloured:
+// scrolling within that stretch asks nothing, and scrolling past it asks at once for the new part
+// while the colours already shown stay. After an edit it asks again once the text has rested for
+// COLOUR_PAUSE_MS; until then the old colours move with the text. At most one call is in flight:
+// an ask while one runs waits for it and then asks once for where the view is by then. An answer
+// for text that has changed since it was asked for is dropped, and a call that fails keeps the
+// colours already shown and is told to `colourOutcome`. A text longer than kernkraft colours
+// (MAX_CODE_UNITS) is left plain and never sent. Each class is styled as `tok-<class>` in
+// editor.css.
 
-/** How long the text must rest after an edit before it is coloured again. */
+/**
+ * How long the text must rest after an edit before it is coloured again, so that keys pressed in
+ * quick succession cost one call and not one each. Reasoned, not measured: the shortest of the
+ * editor's pauses, as a new word without its colour is what a typist looks at.
+ */
 export const COLOUR_PAUSE_MS = 120;
 
 /**
  * The least distance past each end of the visible text, in UTF-16 code units, that the colours
- * reach; a view taller than that reaches two of its own heights.
+ * reach; a view taller than that reaches two of its own heights. It keeps a short view, which two
+ * heights would give little, from asking at every few lines of a scroll. Reasoned, not measured:
+ * 2,000 is 25 lines of 80 characters.
  */
 export const COLOUR_MARGIN = 2000;
 

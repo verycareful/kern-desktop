@@ -100,9 +100,9 @@ Kern Desktop is in alpha.
   fenced blocks. Syntax errors are underlined in about 20 common languages
   (Rust, Python, JavaScript, TypeScript, C, C++, C#, Go, Java, Kotlin, Swift,
   Ruby, PHP, Bash, HTML, CSS, SQL, Lua) with what is missing or unexpected,
-  and JSON, TOML, YAML and XML get the exact error and its cause. The status bar counts the errors; Ctrl+Shift+M lists
-  them, F8 and Shift+F8 go to the next and previous, and Settings > Editor
-  can hide them.
+  and JSON, TOML, YAML and XML get the exact error and its cause. The status
+  bar counts the errors; Ctrl+Shift+M lists them, F8 and Shift+F8 go to the
+  next and previous, and Settings > Editor can hide them.
 - **Markdown.** A Markdown file shows its text and a preview side by side,
   kept scrolled in step, or either alone: Edit (Ctrl+Alt+1), Preview
   (Ctrl+Alt+2), Side by side (Ctrl+Alt+3), kept for each file. The preview has

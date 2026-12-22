@@ -4,7 +4,14 @@ import { Profiler } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { EditorView } from "@codemirror/view";
 import { beforeEach, expect, test, vi } from "vitest";
-import type { WireCodeError, WireError, WirePath, WireSpan, WireText } from "../ipc";
+import {
+  EVENT_DOC_MOVED,
+  type WireCodeError,
+  type WireError,
+  type WirePath,
+  type WireSpan,
+  type WireText,
+} from "../ipc";
 
 const ipc = vi.hoisted(() => ({
   textOpen: vi.fn(),
@@ -834,6 +841,16 @@ test("a_file_that_cannot_be_coloured_says_so_once", async () => {
   expect(useOps.getState().notice).toBeNull();
 });
 
+test("a_file_whose_language_cannot_be_read_says_why", async () => {
+  ipc.codeLanguage.mockRejectedValueOnce(wireError("Ipc", "the call was lost"));
+  await mountFile(p("/home/a/main.rs"), "fn main() {}\n");
+  await waitFor(() =>
+    expect(useOps.getState().notice?.text).toBe(
+      "main.rs is shown without colours: its language could not be read (Ipc: the call was lost)."
+    )
+  );
+});
+
 test("a_file_read_only_in_part_says_so_for_colours_and_for_errors", async () => {
   ipc.codeHighlight.mockResolvedValue({ spans: [], complete: false });
   ipc.codeCheck.mockResolvedValue({ errors: [], complete: false });
@@ -1037,6 +1054,39 @@ test("the_preview_pages_problems_are_marked_on_their_lines", async () => {
   await waitFor(() =>
     expect(host.querySelector(".cm-lintRange-error")?.textContent).toBe("$$\\nope$$")
   );
+});
+
+test("a_markdown_file_renamed_to_another_type_keeps_none_of_its_problems", async () => {
+  ipc.markdownRender.mockResolvedValue({
+    body: "<h1>A</h1>",
+    has_math: false,
+    has_code: false,
+    has_mermaid: false,
+    problems: [{ lines: [3, 3], kind: "image_missing", message: "x.png was not found" }],
+  });
+  const { host, view } = await mountFile(
+    p("/home/a/notes.md"),
+    "# A\n\n![x](x.png)\n\n$$\\nope$$\n"
+  );
+  await waitFor(() => expect(useDocErrors.getState().byTab.t1).toHaveLength(1), { timeout: 4000 });
+  fromPreview({
+    kernPreview: 1,
+    event: {
+      type: "problems",
+      problems: [{ lines: [5, 5], kind: "math", message: "Undefined control sequence" }],
+      token: 1,
+    },
+  });
+  await waitFor(() => expect(useDocErrors.getState().byTab.t1).toHaveLength(2));
+  const moved = { from: p("/home/a/notes.md"), to: p("/home/a/notes.txt") };
+  await act(async () => handlers[EVENT_DOC_MOVED]?.(moved));
+  await waitFor(() => expect(screen.queryByTestId("markdown-preview")).toBeNull());
+  // The same editor, with nothing marked, listed or counted.
+  expect(EditorView.findFromDOM(host)).toBe(view);
+  await waitFor(() => expect(useDocErrors.getState().byTab.t1 ?? []).toEqual([]));
+  expect(allDiagnostics(view.state)).toEqual([]);
+  expect(host.querySelector(".cm-lintRange-error")).toBeNull();
+  expect(screen.queryByTestId("status-errors")).toBeNull();
 });
 
 test("turning_show_errors_off_and_on_keeps_a_markdown_files_problems", async () => {

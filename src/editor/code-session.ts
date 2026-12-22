@@ -30,7 +30,11 @@ export function wireChanges(set: ChangeSet): WireCodeChange[] {
   return out;
 }
 
-/** How often a question is asked while its answer stops short, the first time included. */
+/**
+ * How often a question is asked while its answer stops short, the first time included. It keeps a
+ * text kernkraft cannot get through from being asked about for ever. Reasoned: kernkraft works at
+ * most 1.5 s on a question, so three let a text take 4.5 s before it is said to be read in part.
+ */
 export const MAX_ASKS = 3;
 
 export class CodeSession {

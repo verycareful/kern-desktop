@@ -50,8 +50,9 @@ struct StagedCopy {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct CompactedCopy {
     pub id: u64,
-    /// The size of the document's file now, in bytes.
-    pub before: u64,
+    /// The size of the document's file now, in bytes; none when it cannot be read, as after the
+    /// file was deleted.
+    pub before: Option<u64>,
     /// The size of the copy, in bytes.
     pub after: u64,
 }
@@ -166,7 +167,9 @@ pub async fn compact_stage<R: Runtime>(
     let path = path.to_path_buf().map_err(WireError::from)?;
     blocking(move || {
         let app = window.app_handle();
-        let before = size(&path)?;
+        // The copy is made from the open document, so a file that is gone or cannot be read does
+        // not stand in its way: it may be the only way to get the PDF back.
+        let before = size(&path).ok();
         let (id, file) = state(app).place()?;
         app.kernkraft()
             .pdf_compact(handle, WirePath::from(file.as_path()), job)?;

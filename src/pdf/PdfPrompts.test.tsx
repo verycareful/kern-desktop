@@ -92,6 +92,12 @@ test("a_compacted_copy_that_is_no_smaller_says_so", () => {
   expect(compactedSizes({ id: 1, before: 2048, after: 2047 })).not.toContain("no smaller");
 });
 
+test("a_compacted_copy_of_a_file_that_is_gone_gives_its_own_size_alone", () => {
+  expect(compactedSizes({ id: 1, before: null, after: 2048 })).toBe(
+    "The compacted copy is 2 KB. The file on the disk could not be read, so there is no size to compare it with."
+  );
+});
+
 test("while_a_compacted_copy_is_made_it_can_be_cancelled", () => {
   const cancelPrompt = vi.fn();
   render(<PdfPrompts path={FILE} doc={testDoc({ prompt: "compact", cancelPrompt })} />);

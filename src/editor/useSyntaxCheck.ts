@@ -21,7 +21,11 @@ import { useEditorDoc } from "./useEditorDoc";
 // the file's earlier marks (diagnostics.ts). An answer for text that has
 // changed since it was asked for is dropped; a check that fails clears them.
 
-/** How long the text must rest before it is checked again. */
+/**
+ * How long the text must rest before it is checked again. A check may read the whole text, and what
+ * is half typed is nearly always an error. Reasoned, not measured: longer than the gap between two
+ * keys, and shorter than the LINT_DELAY_MS that marks wait for after an edit.
+ */
 export const CHECK_PAUSE_MS = 500;
 
 /** The editor's message for a syntax error kernkraft found in a code file. */

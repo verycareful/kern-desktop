@@ -32,7 +32,7 @@ export type PreviewEvent =
   | { type: "link"; href: string }
   | { type: "scroll"; line: number }
   | {
-      /** A key pressed in the page that can be the app's (kernkraft K-17). */
+      /** A key pressed in the page that can be the app's. */
       type: "key";
       key: string;
       code: string;

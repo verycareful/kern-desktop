@@ -108,6 +108,19 @@ export function MarkdownSide(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showErrors, view]);
 
+  // A file renamed to another type keeps its editor and loses this side, and its problems with it.
+  useEffect(
+    () => () => {
+      if (!view.dom.isConnected) return;
+      view.dispatch({
+        effects: (["markdown", "preview"] as const).map((source) =>
+          setExternalDiagnostics.of({ source, list: null })
+        ),
+      });
+    },
+    [view]
+  );
+
   // The render the page last finished drawing.
   const drawn = useRef<WireRendered | null>(null);
   const onProblems = (problems: PageProblem[], from: WireRendered) => {

@@ -177,7 +177,9 @@ These hold everywhere in Kern Desktop. A change that breaks one is not merged.
 - **Never lose or corrupt a user's file.** Kern reads and writes files where they
   live and keeps no app folder of copies. Saves go through kernkraft's atomic writer.
   Permanent deletion asks first.
-- **Constants have a source**: a specification, `std` or the type's limits.
+- **Constants have a source**: a specification (cited), `std` or the type's limits. A
+  limit chosen for speed or memory says beside it what it protects and what it was
+  measured or reasoned from. No bare magic numbers.
 - **Tests come with logic.** Frontend tests sit beside the file
   (`Thing.test.tsx`); Rust tests go in `src-tauri/tests/`; Playwright flows go in
   `e2e/`. Expected values are derived from the specification or the behaviour, never

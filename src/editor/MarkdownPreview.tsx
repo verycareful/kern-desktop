@@ -155,8 +155,8 @@ export function MarkdownPreview(props: {
   }, [theme]);
 
   // A frame shown again (its tab chosen, or Edit left for Preview) is made to draw once: WebKitGTK
-  // may leave a frame that comes back from display: none unpainted until the next input event.
-  // Not seen in the driver suite, where it draws either way; this asks for one more paint.
+  // may leave a frame that comes back from display: none unpainted until the next input event, and
+  // a change of style asks it for one more paint.
   const wasShown = useRef(shownOnScreen);
   useEffect(() => {
     const was = wasShown.current;

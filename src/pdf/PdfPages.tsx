@@ -48,7 +48,10 @@ const DOM_DELTA_LINE = 1;
 /** A spot brought into view (a match of Find) stands this fraction of the view below its top. */
 const SPOT_ABOVE = 0.25;
 
-/** The part of a row's height within which the view counts as not having moved. */
+/**
+ * The part of a row's height within which the view counts as not having moved, so that an offset
+ * rounded to whole pixels is not noted as a scroll. Reasoned: 2 pixels of a row 1,000 pixels tall.
+ */
 const PLACE_WITHIN = 0.002;
 
 interface Anchor {

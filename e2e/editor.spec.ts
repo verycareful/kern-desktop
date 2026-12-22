@@ -119,6 +119,28 @@ test("status_bar_tracks_cursor", async ({ page, mockTauri }) => {
   await expect(page.getByTestId("status-ending")).toHaveText("CRLF");
 });
 
+test("the_close_button_of_a_tab_is_marked_under_the_pointer_and_stays_in_its_place", async ({
+  page,
+  mockTauri,
+}) => {
+  await mockTauri({ ...COMMON, "plugin:kernkraft-tauri|text_open": OPENED("hello") });
+  await page.goto("/");
+  const close = page
+    .getByTestId("tab")
+    .filter({ hasText: "notes.txt" })
+    .locator("..")
+    .locator(".kern-tab-close");
+  await expect(close).toBeVisible();
+  const background = () => close.evaluate((e) => getComputedStyle(e).backgroundColor);
+  const margin = () => close.evaluate((e) => getComputedStyle(e).marginRight);
+  const [box, plain] = [await close.boundingBox(), await background()];
+  expect(await margin()).toBe("0px");
+  await close.hover();
+  await expect.poll(background).not.toBe(plain);
+  expect(await margin()).toBe("0px");
+  expect(await close.boundingBox()).toEqual(box);
+});
+
 test("a_mixed_line_ending_file_opens_read_only_with_the_reason", async ({ page, mockTauri }) => {
   await mockTauri({
     ...COMMON,

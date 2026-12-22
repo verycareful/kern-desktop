@@ -27,7 +27,10 @@ export type EditorDiagnostic = {
   source: DiagnosticSource;
 };
 
-/** How long the text must rest before the marks are drawn again. */
+/**
+ * How long the text must rest before the marks are drawn again, so that they do not come and go
+ * under the hands of someone typing: @codemirror/lint's own default.
+ */
 export const LINT_DELAY_MS = 750;
 
 /** Replaces the diagnostics of one source with `list`; null takes the source's list away. */

@@ -12,10 +12,19 @@ import { boundedRead } from "./bounded-read";
 // shows anything and notes each change here; what was noted is written a moment after the last
 // change, and at once when the document closes, its window closes or it moves to another window.
 
-/** How long a change waits for the next before it is written: a scroll is one write, at its end. */
+/**
+ * How long a change waits for the next before it is written: a scroll is one write, at its end.
+ * It spares the disk a write for each frame of a scroll. Reasoned, not measured: longer than the
+ * gaps between turns of a wheel; a crash loses the last second of scrolling, a close nothing.
+ */
 export const PLACE_DELAY_MS = 1000;
 
-/** How long a document waits for its place; one that is not read by then opens at its start. */
+/**
+ * How long a document waits for its place; one that is not read by then opens at its start. It
+ * keeps a disk that does not answer from holding back the text. Reasoned, not measured: the read is
+ * of one small file, so two seconds is far more than it takes, and is as long as a user should wait
+ * at 'Opening' for nothing but a scroll position.
+ */
 export const PLACE_READ_BOUND_MS = 2000;
 
 interface Keeper {
