@@ -141,6 +141,35 @@ test("the_close_button_of_a_tab_is_marked_under_the_pointer_and_stays_in_its_pla
   expect(await close.boundingBox()).toEqual(box);
 });
 
+// WebKitGTK gives the pinned gutter a layer of its own and does not reliably paint a new one: a
+// gutter taken out of the page and put back shows no line numbers.
+test("the_line_numbers_stay_in_the_page_while_the_text_scrolls", async ({ page, mockTauri }) => {
+  const lines = 3000;
+  const text = Array.from({ length: lines }, (_, i) => `line ${i + 1}`).join("\n");
+  await mockTauri({ ...COMMON, "plugin:kernkraft-tauri|text_open": OPENED(text) });
+  await page.goto("/");
+  await expect(page.locator(".cm-content")).toContainText("line 1");
+  const scroller = page.locator(".cm-scroller");
+  await scroller.evaluate((el) => {
+    const seen = window as unknown as { gutterMoves: number };
+    seen.gutterMoves = 0;
+    new MutationObserver((records) => {
+      for (const n of records.flatMap((r) => [...r.removedNodes, ...r.addedNodes])) {
+        if (n instanceof HTMLElement && n.classList.contains("cm-gutters")) seen.gutterMoves += 1;
+      }
+    }).observe(el, { childList: true });
+  });
+  // Each step is several screens, past everything drawn for the one before.
+  for (const part of [0.25, 0.5, 0.75, 1]) {
+    await scroller.evaluate((el, to) => (el.scrollTop = to * el.scrollHeight), part);
+    await expect(page.locator(".cm-lineNumbers")).toContainText(String(part * lines - 5));
+  }
+  await expect(page.locator(".cm-content")).toContainText(`line ${lines}`);
+  expect(
+    await page.evaluate(() => (window as unknown as { gutterMoves: number }).gutterMoves)
+  ).toBe(0);
+});
+
 test("a_mixed_line_ending_file_opens_read_only_with_the_reason", async ({ page, mockTauri }) => {
   await mockTauri({
     ...COMMON,

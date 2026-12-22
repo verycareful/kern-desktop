@@ -43,6 +43,7 @@ import { MOVED_ONTO_OPEN } from "./read-only-text";
 import { useTextDoc } from "./useTextDoc";
 import { loadMarkdownKeys } from "./language";
 import { codeColours, colourOutcome } from "./code-colours";
+import { gutterInPlace } from "./gutter-in-place";
 import { diagnosticsSource, externalDiagnostics } from "./diagnostics";
 import { nextDiagnostic, previousDiagnostic, setDiagnosticsEffect } from "@codemirror/lint";
 import {
@@ -288,6 +289,7 @@ export function TextEditor(props: {
       selection: { anchor: cursorIn(initial, left) },
       extensions: [
         lineNumbers(),
+        gutterInPlace(),
         history(),
         drawSelection(),
         search({ top: true }),
