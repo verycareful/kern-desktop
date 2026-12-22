@@ -199,6 +199,34 @@ export const recentTouch = (path: WirePath, asEditor = false) =>
 export const recentRemove = (path: WirePath) => invoke<Recents>("recent_remove", { path });
 /** Empties the recents; only the Settings window may. */
 export const recentsClear = () => invoke<Recents>("recents_clear");
+/** Where the user was in a document and how it was shown (store.rs Place, places.json). */
+export interface Place {
+  text?: {
+    /** The line at the top of the view, from 1; 12.25 is a quarter of the way through line 12. */
+    top: number;
+    /** The cursor's line, from 1. */
+    line: number;
+    /** The UTF-16 units before the cursor on its line. */
+    column: number;
+  };
+  /** The source line at the top of a Markdown file's preview, counted as `text.top`. */
+  preview_top?: number;
+  markdown_view?: "edit" | "preview" | "split";
+  pdf?: {
+    /** The page in view, from 0. */
+    page: number;
+    /** How far down the page's row the top of the view was, 0 to 1. */
+    down: number;
+    /** The zoom as a factor; null fits the width. */
+    zoom: number | null;
+  };
+}
+
+/** The place kept for the document at `path`, or null. */
+export const placeGet = (path: WirePath) => invoke<Place | null>("place_get", { path });
+/** Keeps the parts `place` has; the others stay as they were. */
+export const placePut = (path: WirePath, place: Place) =>
+  invoke<void>("place_put", { path, place });
 export const prune = () => invoke<PruneReport>("prune");
 export const storeErrorsTake = () => invoke<CorruptReport[]>("store_errors_take");
 /** Adds a line to the error log (error_log.rs): `source` is a short name for where it came from. */

@@ -4,8 +4,9 @@ import { displayPath, type WirePath } from "../ipc";
 import type { Tab } from "../store/tabs";
 
 // How a Markdown tab shows its file: the text alone (Edit), the preview alone (Preview) or the
-// two beside each other (Side by side). The choice is kept per tab (DocTab.markdownView) and
-// goes with the tab when it moves to another window (handed-doc.ts).
+// two beside each other (Side by side). The choice is kept per tab (DocTab.markdownView), goes
+// with the tab when it moves to another window (handed-doc.ts), and is kept with the place in the
+// file (file-places.ts), which opens as it was last shown.
 
 export type MarkdownView = "edit" | "preview" | "split";
 

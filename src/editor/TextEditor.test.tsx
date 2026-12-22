@@ -29,6 +29,8 @@ const ipc = vi.hoisted(() => ({
   codeLanguage: vi.fn(),
   codeHighlight: vi.fn(),
   codeCheck: vi.fn(),
+  placeGet: vi.fn(),
+  placePut: vi.fn(),
 }));
 vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
 
@@ -44,6 +46,7 @@ import { useViewSettings } from "../files/view-settings";
 import { useUserDirs } from "../shell/user-dirs-store";
 import { StatusBar } from "../shell/StatusBar";
 import { useOps } from "../ops/useOps";
+import { flushPlaces } from "../store/file-places";
 import { useTabs, type DocTab } from "../store/tabs";
 import { useDocStatus } from "./doc-status";
 import { TextEditor } from "./TextEditor";
@@ -51,6 +54,7 @@ import { LINT_DELAY_MS } from "./diagnostics";
 import { useDocErrors } from "./error-list";
 import { useLinkPrompt } from "../pdf/pdf-link-prompt";
 import { findInMarkdown } from "./preview-find";
+import * as scrollSync from "./scroll-sync";
 
 const p = (v: string): WirePath => ({ k: "Utf8", v });
 const FILE = p("/home/a/notes.txt");
@@ -163,6 +167,8 @@ beforeEach(() => {
     problems: [],
   });
   ipc.syntaxCheck.mockResolvedValue([]);
+  ipc.placeGet.mockResolvedValue(null);
+  ipc.placePut.mockResolvedValue(undefined);
   ipc.codeLanguage.mockImplementation(fakeLanguage);
   ipc.codeHighlight.mockImplementation(fakeHighlight);
   ipc.codeCheck.mockImplementation(fakeCheck);
@@ -189,13 +195,13 @@ function Window(props: { onRender?: () => void }) {
 }
 
 async function mount(onRender?: () => void) {
-  render(<Window onRender={onRender} />);
+  const { unmount } = render(<Window onRender={onRender} />);
   const host = await screen.findByTestId("editor-host");
   await waitFor(() => expect(host.querySelector(".cm-content")).not.toBeNull());
   await waitFor(() => expect(ipc.watchDir).toHaveBeenCalled());
   const content = host.querySelector<HTMLElement>(".cm-content")!;
   const view = EditorView.findFromDOM(host)!;
-  return { host, content, view };
+  return { host, content, view, unmount };
 }
 
 const key = (el: Element, k: string, mods: Partial<KeyboardEventInit> = {}) =>
@@ -1152,4 +1158,103 @@ test("a_markdown_render_that_fails_is_said", async () => {
   await waitFor(() =>
     expect(useOps.getState().notice?.text).toMatch(/^notes\.md could not be rendered/)
   );
+});
+
+const LONG = Array.from({ length: 60 }, (_, i) => `line ${i + 1}`).join("\n");
+const MD = p("/home/a/notes.md");
+/** The scroll positions a text is sent to, by the source line at its top. */
+function watchPlacing() {
+  return vi.spyOn(scrollSync, "placeText").mockImplementation((_v, _line, settled) => settled());
+}
+
+test("a_file_opens_with_the_cursor_and_the_scroll_where_they_were_left", async () => {
+  const placed = watchPlacing();
+  ipc.placeGet.mockResolvedValue({ text: { top: 30.5, line: 33, column: 4 } });
+  const { view } = await mountFile(FILE, LONG);
+  expect(view.state.doc.lineAt(view.state.selection.main.head).number).toBe(33);
+  expect(useDocStatus.getState().byTab.t1).toMatchObject({ line: 33, col: 5 });
+  await waitFor(() => expect(placed).toHaveBeenCalledTimes(1));
+  expect(placed.mock.calls[0]![1]).toBe(30.5);
+  placed.mockRestore();
+});
+
+test("a_place_past_the_end_of_a_file_that_got_shorter_is_its_end", async () => {
+  ipc.placeGet.mockResolvedValue({ text: { top: 900, line: 950, column: 80 } });
+  const { view } = await mountFile(FILE, "one\ntwo");
+  expect(view.state.selection.main.head).toBe(7);
+});
+
+test("a_file_opened_in_the_background_is_placed_when_it_is_shown", async () => {
+  const placed = watchPlacing();
+  ipc.placeGet.mockResolvedValue({ text: { top: 30, line: 1, column: 0 } });
+  ipc.textOpen.mockResolvedValue(opened({ text: LONG }));
+  const { rerender } = render(<TextEditor tabId="t1" path={FILE} active={false} />);
+  await waitFor(() => expect(document.querySelector(".cm-content")).not.toBeNull());
+  expect(placed).not.toHaveBeenCalled();
+  rerender(<TextEditor tabId="t1" path={FILE} active />);
+  await waitFor(() => expect(placed).toHaveBeenCalledTimes(1));
+  placed.mockRestore();
+});
+
+test("the_cursor_and_the_view_chosen_are_kept_when_the_file_closes", async () => {
+  const { view, unmount } = await mountFile(MD, LONG);
+  act(() => view.dispatch({ selection: { anchor: view.state.doc.line(9).from + 2 } }));
+  act(() => useTabs.getState().setMarkdownView("t1", "preview"));
+  unmount();
+  await waitFor(() =>
+    expect(ipc.placePut).toHaveBeenCalledWith(MD, {
+      text: { top: 1, line: 9, column: 2 },
+      markdown_view: "preview",
+    })
+  );
+});
+
+test("opening_a_file_and_closing_it_keeps_nothing", async () => {
+  const { unmount } = await mountFile(MD, LONG);
+  await act(() => flushPlaces());
+  unmount();
+  await act(async () => undefined);
+  expect(ipc.placePut).not.toHaveBeenCalled();
+});
+
+test("a_markdown_file_opens_in_the_view_it_was_left_in_unless_its_tab_chose", async () => {
+  ipc.placeGet.mockResolvedValue({ markdown_view: "edit" });
+  const { unmount } = await mountFile(MD, "# A\n");
+  expect(screen.getByTestId("doc-body").getAttribute("data-md-view")).toBe("edit");
+  unmount();
+  useTabs.setState({
+    tabs: [{ id: "t1", kind: "doc", path: MD, dirty: false, markdownView: "preview" }],
+  });
+  await mount();
+  expect(screen.getByTestId("doc-body").getAttribute("data-md-view")).toBe("preview");
+});
+
+test("a_preview_opens_where_it_was_left_and_again_once_its_drawing_is_done", async () => {
+  ipc.placeGet.mockResolvedValue({ markdown_view: "preview", preview_top: 40.5 });
+  // The render waits, so the page is listened to before it is shown anything.
+  let finish!: (r: unknown) => void;
+  ipc.markdownRender.mockReturnValue(new Promise((r) => (finish = r)));
+  const { unmount } = await mountFile(MD, LONG);
+  const frame = screen.getByTitle(/^Preview of /) as HTMLIFrameElement;
+  const sent: { method: string; args: unknown[] }[] = [];
+  vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation((m: unknown) => {
+    sent.push(m as { method: string; args: unknown[] });
+  });
+  act(() => frame.dispatchEvent(new Event("load")));
+  await act(async () =>
+    finish({ body: "", has_math: false, has_code: false, has_mermaid: true, problems: [] })
+  );
+  const order = () => sent.map((m) => m.method).filter((m) => m === "show" || m === "scrollToLine");
+  await waitFor(() => expect(order()).toEqual(["show", "scrollToLine"]));
+  fromPreview({ kernPreview: 1, event: { type: "problems", problems: [], token: 1 } });
+  expect(order()).toEqual(["show", "scrollToLine", "scrollToLine"]);
+  expect(sent.filter((m) => m.method === "scrollToLine").map((m) => m.args)).toEqual([
+    [40.5],
+    [40.5],
+  ]);
+  // Where the page settles is not a move; a scroll of the user's is.
+  fromPreview({ kernPreview: 1, event: { type: "scroll", line: 40.51 } });
+  fromPreview({ kernPreview: 1, event: { type: "scroll", line: 12 } });
+  unmount();
+  await waitFor(() => expect(ipc.placePut.mock.calls).toEqual([[MD, { preview_top: 12 }]]));
 });

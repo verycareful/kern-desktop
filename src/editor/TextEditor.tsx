@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Compartment, EditorState, type Extension } from "@codemirror/state";
+import { Compartment, EditorState, type Extension, type Text } from "@codemirror/state";
 import { EditorView, drawSelection, keymap, lineNumbers, type ViewUpdate } from "@codemirror/view";
 import { history } from "@codemirror/commands";
 import { search } from "@codemirror/search";
@@ -14,12 +14,14 @@ import {
   settingsGet,
   toWireError,
   type Location,
+  type Place,
   type WireCodeLanguage,
   type WirePath,
 } from "../ipc";
 import { openInKern } from "../files/open-entries";
 import { useViewSettings } from "../files/view-settings";
 import { useOps } from "../ops/useOps";
+import { currentPlace, notePlace, onFlushPlace, useFilePlace } from "../store/file-places";
 import { useTabs } from "../store/tabs";
 import { errorText } from "../ops/error-text";
 import { recordRecent } from "../ops/record-recent";
@@ -46,6 +48,7 @@ import { errorEntries, registerErrors, useDocErrors, type ErrorEntry } from "./e
 import { ErrorPanel } from "./ErrorPanel";
 import { EditorChecks } from "./EditorChecks";
 import { MarkdownSide } from "./MarkdownSide";
+import { placeText, textTopLine } from "./scroll-sync";
 import { MarkdownLayout } from "./MarkdownLayout";
 import { isMarkdownPath, markdownViewOf } from "./markdown-view";
 import type { MarkdownPreviewHandle } from "./MarkdownPreview";
@@ -78,6 +81,18 @@ function goTo(v: EditorView, entry: ErrorEntry) {
   v.dispatch({ selection: { anchor: at }, scrollIntoView: true });
   v.focus();
 }
+
+/** The position of `place`'s cursor in `doc`, which may have changed since: the nearest there is. */
+function cursorIn(doc: Text, place: Place): number {
+  if (!place.text) return 0;
+  const line = doc.line(Math.min(Math.max(place.text.line, 1), doc.lines));
+  return line.from + Math.min(Math.max(place.text.column, 0), line.length);
+}
+
+/** Pixels the text may rest from where it was placed without the user having scrolled it. */
+const PLACED_WITHIN_PX = 2;
+/** The part of a line within which the preview counts as where it was left. */
+const PREVIEW_WITHIN = 0.05;
 
 export function TextEditor(props: {
   tabId: string;
@@ -127,6 +142,7 @@ export function TextEditor(props: {
     }
     // `settle` only reads refs.
   }, [doc.phase]); // eslint-disable-line react-hooks/exhaustive-deps
+  const placeRead = useFilePlace(tabId, path);
   const wordWrap = useViewSettings((s) => s.wordWrap);
   const zoom = safeZoom(useViewSettings((s) => s.editorZoom));
   const showErrors = useViewSettings((s) => s.showErrors);
@@ -138,6 +154,13 @@ export function TextEditor(props: {
   // and for Markdown, whose problems come with its render.
   const [code, setCode] = useState<WireCodeLanguage | null>(null);
   const scrollTop = useRef(0);
+  // The source line at the top of the text, as last seen on screen.
+  const topLine = useRef(1);
+  // The text has yet to be brought to the line it was left at: "due" until it is first on
+  // screen, "moving" while it settles there. Its scrolls are not the user's until then.
+  const placing = useRef<"due" | "moving" | null>("due");
+  // Where the text settled, until the user scrolls away from it.
+  const placedPx = useRef<number | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
   const parts = useRef({
     readOnly: new Compartment(),
@@ -150,10 +173,36 @@ export function TextEditor(props: {
   // What the editor's callbacks read, so they need not be rebuilt with each render.
   // A document moving to another window takes no edits: one made after its state was taken would be lost.
   const isReadOnly = doc.readOnly !== null || doc.moving;
-  const latest = useRef({ edited: doc.edited, readOnly: isReadOnly, wordWrap, zoom, showErrors });
+  const markdown = isMarkdownPath(path);
+  const mdView = useTabs((s) => markdownViewOf(s.tabs.find((t) => t.id === tabId)));
+  const textShown = !markdown || mdView !== "preview";
+  const now = {
+    edited: doc.edited,
+    readOnly: isReadOnly,
+    wordWrap,
+    zoom,
+    showErrors,
+    textShown,
+  };
+  const latest = useRef(now);
   useLayoutEffect(() => {
-    latest.current = { edited: doc.edited, readOnly: isReadOnly, wordWrap, zoom, showErrors };
+    latest.current = now;
   });
+
+  /** Brings the text to the line it was left at; what it scrolls by meanwhile is not the user's. */
+  const bringToPlace = (v: EditorView) => {
+    placing.current = "moving";
+    placeText(v, topLine.current, () => {
+      // Taken off screen meanwhile: it is placed when it is shown again.
+      if (v.scrollDOM.closest("[hidden]") || !latest.current.textShown) {
+        placing.current = "due";
+        return;
+      }
+      placing.current = null;
+      placedPx.current = v.scrollDOM.scrollTop;
+      scrollTop.current = v.scrollDOM.scrollTop;
+    });
+  };
 
   // Another place has this file open (the registry refused this tab): with nothing typed here the
   // tab goes and that place is brought forward; with edits it stays, read-only (the banner says
@@ -170,7 +219,8 @@ export function TextEditor(props: {
     // Only the moment the refusal is known and the tab is clean decides.
   }, [heldElsewhere, doc.dirty]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const ready = doc.phase === "ready";
+  // The text waits for the place in it, so it is never shown at its start first.
+  const ready = doc.phase === "ready" && placeRead;
   const initial = doc.doc;
 
   // ---- the CodeMirror view: built for each document the hook hands over ----
@@ -179,12 +229,20 @@ export function TextEditor(props: {
     const publish = (state: EditorState) => {
       const head = state.selection.main.head;
       const line = state.doc.lineAt(head);
+      const cursor = { line: line.number, column: head - line.from };
+      const known = currentPlace(tabId).text ?? { line: 1, column: 0 };
+      if (cursor.line !== known.line || cursor.column !== known.column) {
+        notePlace(tabId, { text: { top: topLine.current, ...cursor } });
+      }
       useDocStatus
         .getState()
         .patch(tabId, { line: line.number, col: columnOf(line.text, head, line.from) });
     };
+    const left = currentPlace(tabId);
+    if (placing.current === "due") topLine.current = left.text?.top ?? 1;
     const state = EditorState.create({
       doc: initial,
+      selection: { anchor: cursorIn(initial, left) },
       extensions: [
         lineNumbers(),
         history(),
@@ -194,6 +252,15 @@ export function TextEditor(props: {
         EditorView.updateListener.of((u: ViewUpdate) => {
           if (u.docChanged) latest.current.edited(u.state.doc);
           if (u.docChanged || u.selectionSet) publish(u.state);
+          // Line heights that change under a text the user has not touched since it was placed
+          // (word wrap or a font read after it was shown) would slide it off its line.
+          if (u.docChanged || u.selectionSet) placedPx.current = null;
+          else if (u.geometryChanged && placedPx.current !== null && !placing.current) {
+            placing.current = "moving";
+            requestAnimationFrame(() => {
+              if (view.current === u.view) bringToPlace(u.view);
+            });
+          }
           const marked = u.transactions.some((tr) =>
             tr.effects.some((e) => e.is(setDiagnosticsEffect))
           );
@@ -227,11 +294,33 @@ export function TextEditor(props: {
     // The offset is taken as the user scrolls, while the tab is shown: a hidden element reports
     // none, so it cannot be read once the tab has been hidden.
     const scroller = v.scrollDOM;
+    // The line at the top takes a look at the layout, so it is read once a frame at most.
+    let frame = 0;
+    const seeTop = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      if (scroller.closest("[hidden]") || !latest.current.textShown || placing.current) return;
+      if (placedPx.current !== null) {
+        if (Math.abs(scroller.scrollTop - placedPx.current) < PLACED_WITHIN_PX) return;
+        placedPx.current = null;
+      }
+      topLine.current = textTopLine(v);
+      const known = currentPlace(tabId).text ?? { top: 1, line: 1, column: 0 };
+      if (topLine.current !== known.top) {
+        notePlace(tabId, { text: { ...known, top: topLine.current } });
+      }
+    };
     const onScroll = () => {
       if (!scroller.closest("[hidden]")) scrollTop.current = scroller.scrollTop;
+      frame ||= requestAnimationFrame(seeTop);
     };
     scroller.addEventListener("scroll", onScroll);
+    const offFlush = onFlushPlace(tabId, seeTop);
     return () => {
+      offFlush();
+      cancelAnimationFrame(frame);
+      // A text replaced while it settles leaves the next one to be placed.
+      if (placing.current === "moving") placing.current = "due";
       scroller.removeEventListener("scroll", onScroll);
       unregisterErrors();
       useDocErrors.getState().clear(tabId);
@@ -343,9 +432,36 @@ export function TextEditor(props: {
   }, [active, ready, initial]);
 
   const name = baseName(path);
-  const markdown = isMarkdownPath(path);
-  const mdView = useTabs((s) => markdownViewOf(s.tabs.find((t) => t.id === tabId)));
   const preview = useRef<MarkdownPreviewHandle>(null);
+
+  // ---- a Markdown file opens in the view it was last shown in, unless its tab has chosen ----
+  const chosenView = useTabs((s) => {
+    const tab = s.tabs.find((t) => t.id === tabId);
+    return tab?.kind === "doc" ? tab.markdownView : undefined;
+  });
+  useLayoutEffect(() => {
+    if (!ready || !markdown) return;
+    const left = currentPlace(tabId).markdown_view;
+    if (chosenView) notePlace(tabId, { markdown_view: chosenView });
+    else if (left) useTabs.getState().setMarkdownView(tabId, left);
+  }, [ready, markdown, chosenView, tabId]);
+
+  // ---- the text is brought to where it was left once it is on screen ----
+  useEffect(() => {
+    const v = view.current;
+    if (!v || !active || !textShown || placing.current !== "due") return;
+    if (topLine.current <= 1) {
+      placing.current = null;
+      return;
+    }
+    bringToPlace(v);
+  }, [active, ready, initial, textShown]);
+
+  // A file that opens in its preview gives the preview the focus, as its text would have it.
+  useEffect(() => {
+    if (shownView && active && !textShown) preview.current?.focus();
+    // Only when the document opens; a view chosen later moves the focus below.
+  }, [shownView]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- a Markdown view chosen while the tab is in front takes the focus to its side ----
   const shownMdView = useRef(mdView);
@@ -370,7 +486,7 @@ export function TextEditor(props: {
   };
 
   let body;
-  if (doc.phase === "loading") {
+  if (doc.phase === "loading" || (doc.phase === "ready" && !placeRead)) {
     body = (
       <div className="kern-doc-note" role="status" data-testid="doc-loading">
         <p>Opening {name}…</p>
@@ -456,6 +572,12 @@ export function TextEditor(props: {
             mdView={mdView}
             active={active}
             preview={preview}
+            startTop={currentPlace(tabId).preview_top}
+            textTop={() => topLine.current}
+            onPreviewTop={(line) => {
+              const left = currentPlace(tabId).preview_top ?? 1;
+              if (Math.abs(line - left) >= PREVIEW_WITHIN) notePlace(tabId, { preview_top: line });
+            }}
           />
         )}
       </MarkdownLayout>

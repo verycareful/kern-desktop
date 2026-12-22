@@ -43,6 +43,13 @@ export class ScrollSync {
     this.follow("preview", line);
   }
 
+  /** Brings the preview to `line`, where the text is, though the text has not scrolled. */
+  placePreview(line: number): void {
+    this.last = { text: line, preview: line };
+    this.quietUntil.preview = this.now() + FOLLOW_QUIET_MS;
+    this.sides.scrollPreview(line);
+  }
+
   private follow(from: "text" | "preview", line: number) {
     if (!Number.isFinite(line) || line < 1) return;
     const to = from === "text" ? "preview" : "text";
@@ -80,7 +87,7 @@ export function scrollTextToLine(view: EditorView, line: number): void {
   const at = doc.line(whole).from;
   const part = whole === Math.floor(line) ? line - whole : 0;
   if (part <= 0) {
-    view.dispatch({ effects: EditorView.scrollIntoView(at, { y: "start" }) });
+    view.dispatch({ effects: EditorView.scrollIntoView(at, { y: "start", yMargin: 0 }) });
     return;
   }
   // Where the document starts inside the scroller, so a height in the document is a scroll top.
@@ -88,4 +95,27 @@ export function scrollTextToLine(view: EditorView, line: number): void {
     view.documentTop - view.scrollDOM.getBoundingClientRect().top + view.scrollDOM.scrollTop;
   const block = view.lineBlockAt(at);
   view.scrollDOM.scrollTop = start + block.top + part * block.height;
+}
+
+/** Frames a text is given to settle on a line: line heights are estimates until they are drawn. */
+const SETTLE_FRAMES = 6;
+/** The part of a line within which the text counts as being on the line asked for. */
+const ON_LINE = 0.02;
+
+/**
+ * Brings source line `line` to the top of a text just shown, again on the next frames while
+ * drawing it moves the line, then calls `settled`.
+ */
+export function placeText(view: EditorView, line: number, settled: () => void): void {
+  let frames = 0;
+  scrollTextToLine(view, line);
+  const look = () => {
+    if (!view.dom.isConnected) return;
+    frames += 1;
+    if (Math.abs(textTopLine(view) - line) > ON_LINE && frames < SETTLE_FRAMES) {
+      scrollTextToLine(view, line);
+      requestAnimationFrame(look);
+    } else settled();
+  };
+  requestAnimationFrame(look);
 }

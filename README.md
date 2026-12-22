@@ -105,13 +105,17 @@ Kern Desktop is in alpha.
   can hide them.
 - **Markdown.** A Markdown file shows its text and a preview side by side,
   kept scrolled in step, or either alone: Edit (Ctrl+Alt+1), Preview
-  (Ctrl+Alt+2), Side by side (Ctrl+Alt+3), chosen per tab. The preview has
+  (Ctrl+Alt+2), Side by side (Ctrl+Alt+3), kept for each file. The preview has
   tables, task lists, footnotes, alerts, front matter, maths, Mermaid
   diagrams, emoji, local images and coloured code, renders after a pause in
   typing, and has its own find (Ctrl+F). Raw HTML in a document never runs,
   and the preview loads nothing from the network. A link asks before it
   opens, and a formula or diagram that cannot be drawn is in the error list
   on its line.
+- **Your place in a file.** A text file opens again at the line and cursor
+  you left it at, a Markdown preview where it was scrolled to, and a PDF at
+  its page, spot and zoom. Kern keeps this for the last 500 files on your own
+  disk; Clear recents in Settings forgets it.
 - **PDF viewer.** A PDF opens in a tab like a text file, and one opened from
   outside Kern gets a window of its own. An encrypted file asks for its
   password. Four layouts: continuous scroll (Ctrl+Alt+1), single page

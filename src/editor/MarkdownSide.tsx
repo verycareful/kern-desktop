@@ -51,6 +51,12 @@ export function MarkdownSide(props: {
    */
   active?: boolean;
   preview?: RefObject<MarkdownPreviewHandle | null>;
+  /** The source line the preview was left at; its start when not given. */
+  startTop?: number;
+  /** The source line now at the top of the text. */
+  textTop?: () => number;
+  /** The user has scrolled the preview; `line` is the source line now at its top. */
+  onPreviewTop?: (line: number) => void;
 }) {
   const { tabId, view, path, name, showErrors } = props;
   const own = useRef<MarkdownPreviewHandle>(null);
@@ -95,6 +101,7 @@ export function MarkdownSide(props: {
   }, [showErrors, view]);
 
   const onProblems = (problems: PageProblem[], from: WireRendered) => {
+    onDrawn();
     lastPage.current = { problems, from };
     markPage();
   };
@@ -124,6 +131,41 @@ export function MarkdownSide(props: {
       sync.current = null;
     };
   }, [syncScroll, view, preview]);
+
+  // The preview's first render is shown where the preview was left, or side by side where the
+  // text is. The page may still grow as it draws maths and diagrams, so it is placed again when
+  // it reports them done (its problems, an empty list included), unless the user has scrolled it.
+  const placing = useRef<"first" | "again" | null>("first");
+  const shown = (props.active ?? true) && mdView !== "edit";
+  const place = () => {
+    const line = mdView === "split" ? (props.textTop?.() ?? 1) : (props.startTop ?? 1);
+    if (line <= 1) return false;
+    if (sync.current) sync.current.placePreview(line);
+    else void preview.current?.scrollToLine(line);
+    return true;
+  };
+  useEffect(() => {
+    if (!rendered || !shown || placing.current !== "first") return;
+    placing.current = place() ? "again" : null;
+    // `place` reads this render's values, and runs for the first render shown only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rendered, shown]);
+  const placedAt = useRef<number | null>(null);
+  const onPreviewScroll = (line: number) => {
+    if (placing.current === "again") {
+      // The first scroll is the placing's own; one away from it is the user's.
+      placedAt.current ??= line;
+      if (Math.abs(line - placedAt.current) < 1) return;
+      placing.current = null;
+    }
+    sync.current?.previewScrolled(line);
+    props.onPreviewTop?.(line);
+  };
+  const onDrawn = () => {
+    if (placing.current !== "again") return;
+    placing.current = null;
+    place();
+  };
 
   // Ctrl+F goes to the side in use: the preview when it is shown alone or has the focus, else
   // the text's own find.
@@ -167,11 +209,11 @@ export function MarkdownSide(props: {
       <MarkdownPreview
         ref={preview}
         rendered={rendered}
-        shown={(props.active ?? true) && mdView !== "edit"}
+        shown={shown}
         name={name}
         theme={theme}
         onLink={(href) => followPreviewLink(tabId, href)}
-        onScrollLine={(line) => sync.current?.previewScrolled(line)}
+        onScrollLine={onPreviewScroll}
         bar={<PreviewFindBar tabId={tabId} onClose={() => preview.current?.focus()} />}
         onProblems={onProblems}
       />

@@ -5,6 +5,7 @@ import type { Location, WirePath } from "../ipc";
 import { ReadOnlyBanner } from "../editor/ReadOnlyBanner";
 import { errorText } from "../ops/error-text";
 import { baseName } from "../ops/labels";
+import { useFilePlace } from "../store/file-places";
 import { FindBar } from "./FindBar";
 import { LinkPrompt } from "./LinkPrompt";
 import { PasswordPrompt } from "./PasswordPrompt";
@@ -58,6 +59,7 @@ export function PdfViewer(props: {
           : { ok: false, reason: "the document could not be registered as open in this window" }
       ),
   });
+  const placeRead = useFilePlace(tabId, path);
   usePdfDocController(tabId, doc);
   useFindSearch(tabId, doc);
   const linkUrl = useLinkPrompt((s) => s.byTab[tabId]);
@@ -79,7 +81,8 @@ export function PdfViewer(props: {
 
   const name = baseName(path);
   let body;
-  if (doc.phase === "opening") {
+  // The pages wait for the place in them, so they are never shown at their start first.
+  if (doc.phase === "opening" || (doc.phase === "ready" && !placeRead)) {
     body = (
       <div className="kern-doc-note" role="status" data-testid="pdf-opening">
         <p>Opening {name}…</p>

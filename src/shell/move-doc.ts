@@ -17,6 +17,7 @@ import { docController, type DocController } from "../editor/doc-controller";
 import { parseHanded, type HandedDoc } from "../editor/handed-doc";
 import { errorText } from "../ops/error-text";
 import { useOps } from "../ops/useOps";
+import { flushPlaces } from "../store/file-places";
 import { tabTitle, useTabs } from "../store/tabs";
 
 // A document moving between windows: "Move to new window"
@@ -27,7 +28,7 @@ import { tabTitle, useTabs } from "../store/tabs";
 // goes along (handed-doc.ts), unsaved text included. While it moves the editor
 // takes no edits, since an edit made after the state was taken would be lost
 // when the source closes. If the move fails the document stays where it was
-// and can be edited again.
+// and can be edited again. The place in it is written first, so the other window opens it there.
 
 const say = (text: string) => useOps.getState().notify(text);
 
@@ -76,6 +77,7 @@ export async function moveTabToWindow(id: string): Promise<void> {
   }
   const { state } = ready;
   doc?.setMoving(true);
+  await flushPlaces(id);
   try {
     await detachDoc(id, tab.path, state, tab.format);
   } catch (e) {
@@ -109,6 +111,7 @@ export async function moveDocHome(): Promise<string | null> {
   if (typeof ready === "string") return `The document was not moved: ${ready}.`;
   const { state } = ready;
   doc?.setMoving(true);
+  await flushPlaces(label);
   try {
     await moveDocToMain(label, state, formatOf(label));
     return null;
@@ -184,6 +187,7 @@ export async function handTo(path: WirePath, to: string): Promise<void> {
   }
   const { state } = ready;
   doc?.setMoving(true);
+  await flushPlaces(id);
   try {
     await handDoc(own ? null : id, path, state, to, formatOf(id));
   } catch (e) {
