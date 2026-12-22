@@ -18,6 +18,7 @@ import { usePdfSelection } from "./pdf-selection";
 import { toolStateOf, usePdfTool } from "./pdf-tool";
 import { copySelection, hasSelection, searchSelection, selectAllOnPage } from "./selection-actions";
 import {
+  clampZoom,
   FIT_WIDTH,
   PAGE_MARGIN,
   factorOf,
@@ -30,6 +31,7 @@ import {
   type Zoom,
 } from "./page-geometry";
 import { registerPdf, type RotateScope, type Turn } from "./pdf-controller";
+import { currentPlace, notePlace, onFlushPlace } from "../store/file-places";
 import { usePageSelection, selectedPages } from "./page-selection";
 import { formatRanges } from "./page-range";
 import { usePdfFind } from "./pdf-find";
@@ -46,6 +48,12 @@ const DOM_DELTA_LINE = 1;
 /** A spot brought into view (a match of Find) stands this fraction of the view below its top. */
 const SPOT_ABOVE = 0.25;
 
+/**
+ * The part of a row's height within which the view counts as not having moved, so that an offset
+ * rounded to whole pixels is not noted as a scroll. Reasoned: 2 pixels of a row 1,000 pixels tall.
+ */
+const PLACE_WITHIN = 0.002;
+
 interface Anchor {
   /** The page in view: the first of its row, or the one the reader was last on if it is in the row. */
   page: number;
@@ -54,6 +62,9 @@ interface Anchor {
   /** The view is at the very top of the scroll. */
   top: boolean;
 }
+
+/** Where a PDF with no place kept opens: the top of its first page, fitted to the width. */
+const START = { page: 0, down: 0, zoom: null };
 
 // The pages of an open PDF in the layout the settings name (view-layout.ts): a continuous
 // scroll, one page at a time, a spread or a grid. Sized from the engine, drawn while near the
@@ -73,7 +84,16 @@ export function PdfPages(props: {
 }) {
   const { tabId, doc, active, sizes, sizesAt, sizeError } = props;
   const scroll = useRef<HTMLDivElement>(null);
-  const [zoom, setZoom] = useState<Zoom>(FIT_WIDTH);
+  // The document opens at the page and zoom it was left at (file-places.ts), as far as it still
+  // has that page.
+  const [left] = useState(() => {
+    const kept = currentPlace(tabId).pdf ?? START;
+    const page = Math.min(kept.page, Math.max(0, doc.pages - 1));
+    return page === kept.page ? kept : { ...kept, page, down: 0 };
+  });
+  const [zoom, setZoom] = useState<Zoom>(
+    left.zoom === null ? FIT_WIDTH : { fit: false, factor: clampZoom(left.zoom) }
+  );
   const [view, setView] = useState({ width: 0, height: 0 });
   const [near, setNear] = useState<ReadonlySet<number>>(() => new Set());
   const goTo = usePdfView((s) => s.byTab[tabId]?.goTo ?? false);
@@ -91,6 +111,7 @@ export function PdfPages(props: {
   useEffect(() => noteLayout(layoutKind), [layoutKind]);
   const patchView = usePdfView((s) => s.patch);
   const clearView = usePdfView((s) => s.clear);
+  useLayoutEffect(() => patchView(tabId, { page: left.page }), [patchView, tabId, left]);
 
   const { pages } = doc;
 
@@ -124,7 +145,27 @@ export function PdfPages(props: {
 
   // The page the top of the view is on, and how far into it, so a zoom or a resize keeps what
   // the reader is looking at where it was.
-  const anchor = useRef<Anchor>({ page: 0, frac: 0, top: true });
+  const anchor = useRef<Anchor>({
+    page: left.page,
+    frac: left.down,
+    top: left.page === 0 && left.down === 0,
+  });
+  const zoomNow = useRef(zoom);
+  const keepPlace = useCallback(() => {
+    const { page, frac } = anchor.current;
+    const z = zoomNow.current;
+    const next = { page, down: frac, zoom: z.fit ? null : z.factor };
+    const kept = currentPlace(tabId).pdf ?? START;
+    const moved =
+      next.page !== kept.page ||
+      next.zoom !== kept.zoom ||
+      Math.abs(next.down - kept.down) >= PLACE_WITHIN;
+    if (moved) notePlace(tabId, { pdf: next });
+  }, [tabId]);
+  useEffect(() => {
+    zoomNow.current = zoom;
+    keepPlace();
+  }, [zoom, keepPlace]);
   const boxesNow = useRef(boxes);
   const rowsNow = useRef(rows);
   const singleNow = useRef(single);
@@ -148,9 +189,20 @@ export function PdfPages(props: {
       row.height > 0 ? Math.min(1, Math.max(0, (el.scrollTop - row.top) / row.height)) : 0;
     anchor.current = { page, frac, top: el.scrollTop <= 0 };
     patchView(tabId, { page });
-  }, [patchView, tabId]);
-  // A zoom, a resize or a new layout puts the view back on the row of the page it was on; a new
-  // layout starts at the top of that row.
+    keepPlace();
+  }, [patchView, tabId, keepPlace]);
+  useEffect(
+    () =>
+      onFlushPlace(tabId, () => {
+        // A hidden view reports no scroll.
+        if (scroll.current && scroll.current.clientWidth > 0) onScroll();
+      }),
+    [tabId, onScroll]
+  );
+  // A zoom, a resize or a new layout puts the view back on the row of the page it was on, as does
+  // coming on screen, since a hidden view does not scroll; a new layout starts at the top of that
+  // row.
+  const onScreen = view.width > 0;
   const layoutKey = `${layout.kind}:${across}`;
   const layoutNow = useRef(layoutKey);
   useLayoutEffect(() => {
@@ -165,7 +217,7 @@ export function PdfPages(props: {
     const row = boxes.rows[rowOfPage(rowsNow.current, a.page)];
     if (!row) return;
     el.scrollTop = a.top ? 0 : Math.max(0, row.top + a.frac * row.height);
-  }, [boxes, layoutKey]);
+  }, [boxes, layoutKey, onScreen]);
 
   const showPage = useCallback(
     (page: number, at?: number) => {
@@ -173,8 +225,9 @@ export function PdfPages(props: {
       const frac = at === undefined ? 0 : Math.max(0, at - SPOT_ABOVE);
       anchor.current = { page, frac, top: frac === 0 };
       patchView(tabId, { page });
+      keepPlace();
     },
-    [patchView, tabId]
+    [patchView, tabId, keepPlace]
   );
   const goToPage = useCallback(
     (page: number, at?: number) => {
@@ -196,8 +249,9 @@ export function PdfPages(props: {
         row.height > 0 ? Math.min(1, Math.max(0, (el.scrollTop - row.top) / row.height)) : 0;
       anchor.current = { page, frac, top: el.scrollTop <= 0 };
       patchView(tabId, { page });
+      keepPlace();
     },
-    [patchView, showPage, tabId]
+    [patchView, showPage, tabId, keepPlace]
   );
   const stepPage = useCallback(
     (direction: 1 | -1) => {

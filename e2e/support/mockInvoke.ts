@@ -47,6 +47,8 @@ export async function installTauriMocks(page: Page, handlers: MockResponses = {}
   const literals: Record<string, unknown> = {
     layout_get: NO_LAYOUT,
     binds_get: { binds: {} },
+    place_get: null,
+    place_put: null,
     // A record newer than any release: What's new stays shut.
     whats_new_get: { previous: "999.0.0.0" },
     whats_new_seen: null,

@@ -126,3 +126,190 @@
   max-width: 60ch;
   margin: 0;
 }
+
+/* Colouring by kernkraft (code-colours.ts): each class as `tok-<class>`, in the code colours of
+   theme/code-colours.ts, the same as Kern Android's. Variables and punctuation keep the text
+   colour, as most editors leave them. */
+.kern-doc-host .tok-keyword {
+  color: var(--kern-code-keyword);
+}
+
+.kern-doc-host .tok-tag {
+  color: var(--kern-code-tag);
+}
+
+.kern-doc-host .tok-string,
+.kern-doc-host .tok-regex {
+  color: var(--kern-code-string);
+}
+
+.kern-doc-host .tok-escape,
+.kern-doc-host .tok-number,
+.kern-doc-host .tok-constant {
+  color: var(--kern-code-number);
+}
+
+.kern-doc-host .tok-type {
+  color: var(--kern-code-type);
+}
+
+.kern-doc-host .tok-function {
+  color: var(--kern-code-function);
+}
+
+.kern-doc-host .tok-property,
+.kern-doc-host .tok-attribute {
+  color: var(--kern-code-property);
+}
+
+.kern-doc-host .tok-operator {
+  color: var(--kern-code-operator);
+}
+
+.kern-doc-host .tok-comment {
+  color: var(--kern-code-comment);
+}
+
+.kern-doc-host .tok-heading,
+.kern-doc-host .tok-strong {
+  font-weight: 600;
+}
+
+.kern-doc-host .tok-emphasis {
+  font-style: italic;
+}
+
+.kern-doc-host .tok-link {
+  color: var(--kern-link);
+  text-decoration: underline;
+}
+
+/* Text kernkraft's colour rules mark as not valid: the wavy line of an error, in the red of the
+   error marks below. */
+.kern-doc-host .tok-invalid {
+  text-decoration: underline wavy #d11;
+}
+
+/* Syntax errors (diagnostics.ts). The underline and the gutter marker keep @codemirror/lint's own
+   red, the colour an error has in every editor; the hover card follows the theme. The source of an
+   error (kernkraft) is Kern's own bookkeeping and is not shown. */
+.kern-doc-host .cm-tooltip {
+  color: var(--kern-text);
+  background: var(--kern-surface);
+  border: 1px solid var(--kern-border);
+  border-radius: var(--kern-radius-small);
+}
+
+.kern-doc-host .cm-tooltip-lint .cm-diagnostic {
+  font-family: var(--kern-font-ui);
+}
+
+.kern-doc-host .cm-diagnosticSource {
+  display: none;
+}
+
+/* The error list (ErrorPanel.tsx), under the editor. */
+.kern-error-panel {
+  display: flex;
+  max-height: 30%;
+  flex-direction: column;
+  color: var(--kern-text);
+  background: var(--kern-surface);
+  border-top: 1px solid var(--kern-border);
+  font-size: 13px;
+}
+
+.kern-error-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px var(--kern-density-gap);
+  border-bottom: 1px solid var(--kern-border);
+}
+
+.kern-error-panel-list {
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.kern-error-panel-entry {
+  display: flex;
+  width: 100%;
+  gap: var(--kern-density-gap);
+  padding: 4px var(--kern-density-gap);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.kern-error-panel-entry:hover,
+.kern-error-panel-entry:focus-visible {
+  background: var(--kern-accent-soft);
+  outline: none;
+}
+
+.kern-error-panel-where {
+  flex: none;
+  font-family: var(--kern-font-mono);
+  color: var(--kern-text-dim);
+}
+
+.kern-error-panel-empty {
+  margin: 0;
+  padding: 8px var(--kern-density-gap);
+  color: var(--kern-text-dim);
+}
+
+/* The editor and, for a Markdown file, its preview beside it (MarkdownSide.tsx). */
+.kern-doc-body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+
+.kern-doc-body[hidden] {
+  display: none;
+}
+
+.kern-doc-body > .kern-doc-host {
+  min-width: 0;
+}
+
+.kern-md-preview {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  border-left: 1px solid var(--kern-border);
+  background: var(--kern-bg);
+}
+
+.kern-md-preview-frame {
+  width: 100%;
+  height: 100%;
+  border: none;
+}
+
+/* The Markdown views (MarkdownLayout.tsx): the text alone, the preview alone, or both. */
+.kern-doc-body[data-md-view="edit"] > .kern-md-preview,
+.kern-doc-body[data-md-view="preview"] > .kern-doc-host {
+  display: none;
+}
+
+.kern-doc-body[data-md-view="preview"] > .kern-md-preview {
+  border-left: none;
+}
+
+/* The preview's find bar sits above the page. */
+.kern-md-preview {
+  flex-direction: column;
+}
+
+.kern-md-preview-frame {
+  min-height: 0;
+  flex: 1;
+}

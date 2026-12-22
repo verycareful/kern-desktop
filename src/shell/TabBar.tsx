@@ -28,6 +28,7 @@ import { ActionButton } from "./ActionButton";
 import { PanelToggle } from "./PanelToggle";
 import { FILE_KEYS_ATTR } from "../keys/file-keys";
 import { activeTab, tabTitle, useTabs } from "../store/tabs";
+import { MarkdownViewSwitch } from "../editor/MarkdownViewSwitch";
 
 const TAB_MENU: MenuSection[] = [{ actions: actions.filter((a) => a.id.startsWith("tab.")) }];
 
@@ -154,6 +155,7 @@ export function TabBar(props: { allow?: (a: Action) => boolean }) {
         {!editorLayout && has("newTab.here") && <ActionButton id="newTab.here" icon={CopyPlus} />}
       </div>
       <div className="kern-nav-fill" />
+      {active && <MarkdownViewSwitch tabId={active.id} allow={allow} />}
       <div className="kern-nav" role="toolbar" aria-label="Window">
         {folding && has(`panel.${endToggle}.toggle`) && <PanelToggle side={endToggle} />}
         {has("place.settings") && <ActionButton id="place.settings" icon={Settings} />}

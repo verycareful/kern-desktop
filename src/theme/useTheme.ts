@@ -14,6 +14,7 @@ import {
   type WireError,
   type WireTheme,
 } from "../ipc";
+import { codeColourCss } from "./code-colours";
 import { useThemeState } from "./theme-state";
 
 // Applies the system theme: kernkraft-theme
@@ -85,7 +86,7 @@ export function useTheme(prefs?: ThemePrefs): ThemeState {
     };
     const apply = (theme: WireTheme, current: boolean) => {
       if (!alive) return;
-      if (current) writeTokens(theme.css);
+      if (current) writeTokens(theme.css + codeColourCss(theme.tokens));
       setState((s) => ({
         theme: current ? theme : s.theme,
         error: current ? null : s.error,

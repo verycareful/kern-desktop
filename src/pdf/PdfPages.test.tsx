@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { PdfPageInfo, PdfPicture } from "../ipc";
+import type { PdfPageInfo, PdfPicture, Place } from "../ipc";
 
 const ipc = vi.hoisted(() => ({
   pdfPageInfo: vi.fn(),
@@ -12,6 +12,8 @@ const ipc = vi.hoisted(() => ({
   pdfText: vi.fn(),
   clipText: vi.fn(),
   settingsSet: vi.fn(),
+  placeGet: vi.fn(),
+  placePut: vi.fn(),
 }));
 vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
 
@@ -32,6 +34,7 @@ vi.mock("./PageCanvas", async (orig) => {
 const drawn = (pixels: Uint8Array): PdfPicture => ({ width: 0, height: 0, leftOut: [], pixels });
 
 import { useViewSettings } from "../files/view-settings";
+import { useFilePlace } from "../store/file-places";
 import { PAGE_GAP, PAGE_MARGIN, CSS_PX_PER_PT } from "./page-geometry";
 import { PdfPages } from "./PdfPages";
 import { pdfController } from "./pdf-controller";
@@ -815,4 +818,54 @@ test("a_page_entering_the_drawn_band_renders_only_the_pages_that_changed", async
   canvasRenders.length = 0;
   near(1, 2);
   expect([...new Set(canvasRenders)].sort()).toEqual([0, 2]);
+});
+
+/** The pages of a document whose place is read first, as PdfViewer does. */
+function Kept(props: { doc: PdfDoc }) {
+  return useFilePlace("t1", { k: "Utf8", v: "/home/a/a.pdf" }) ? <Pages doc={props.doc} /> : null;
+}
+const keptPages = async (place: Place | null, over: Partial<PdfDoc> = {}) => {
+  ipc.placeGet.mockResolvedValue(place);
+  ipc.placePut.mockResolvedValue(undefined);
+  const view = render(<Kept doc={doc(over)} />);
+  await screen.findByTestId("pdf-pages");
+  return view;
+};
+
+test("a_pdf_opens_at_the_page_the_spot_and_the_zoom_it_was_left_at", async () => {
+  await keptPages({ pdf: { page: 1, down: 0.5, zoom: 2 } });
+  expect(zoomOf()).toBe(2);
+  const row = 800 * CSS_PX_PER_PT * 2;
+  expect(screen.getByTestId("pdf-scroll").scrollTop).toBeCloseTo(
+    PAGE_MARGIN + row + PAGE_GAP + row / 2,
+    3
+  );
+  expect(usePdfView.getState().byTab["t1"]?.page).toBe(1);
+});
+
+test("a_pdf_opens_at_the_page_it_was_left_at_one_page_at_a_time", async () => {
+  useViewSettings.setState({ pdfLayout: "single" });
+  await keptPages({ pdf: { page: 2, down: 0, zoom: null } });
+  expect(screen.getByRole("group", { name: "Page 3" })).toBeInTheDocument();
+  expect(screen.queryByRole("group", { name: "Page 1" })).toBeNull();
+});
+
+test("a_page_the_pdf_no_longer_has_is_its_last", async () => {
+  await keptPages({ pdf: { page: 90, down: 0.5, zoom: null } });
+  expect(usePdfView.getState().byTab["t1"]?.page).toBe(doc().pages - 1);
+});
+
+test("the_page_and_the_zoom_are_kept_and_an_untouched_pdf_keeps_nothing", async () => {
+  const first = await keptPages(null);
+  first.unmount();
+  await act(async () => undefined);
+  expect(ipc.placePut).not.toHaveBeenCalled();
+  const second = await keptPages(null);
+  act(() => pdfController("t1")!.goToPage(1));
+  act(() => pdfController("t1")!.zoomIn());
+  second.unmount();
+  await waitFor(() => expect(ipc.placePut).toHaveBeenCalledTimes(1));
+  const [, put] = ipc.placePut.mock.calls[0]!;
+  expect(put.pdf).toMatchObject({ page: 1, down: 0 });
+  expect(put.pdf.zoom).toBeGreaterThan(0);
 });

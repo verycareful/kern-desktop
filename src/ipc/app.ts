@@ -59,6 +59,8 @@ export interface Settings {
   /** The user's terminal command; null lets kernkraft pick one. */
   terminal: string | null;
   word_wrap: boolean;
+  /** Whether the editor marks syntax errors (store.rs Settings::show_errors). */
+  show_errors: boolean;
   /** Editor zoom factor, 0.25 to 5.0 (store.rs ZOOM_MIN, ZOOM_MAX). */
   editor_zoom: number;
   view_mode: ViewMode;
@@ -197,6 +199,34 @@ export const recentTouch = (path: WirePath, asEditor = false) =>
 export const recentRemove = (path: WirePath) => invoke<Recents>("recent_remove", { path });
 /** Empties the recents; only the Settings window may. */
 export const recentsClear = () => invoke<Recents>("recents_clear");
+/** Where the user was in a document and how it was shown (store.rs Place, places.json). */
+export interface Place {
+  text?: {
+    /** The line at the top of the view, from 1; 12.25 is a quarter of the way through line 12. */
+    top: number;
+    /** The cursor's line, from 1. */
+    line: number;
+    /** The UTF-16 units before the cursor on its line. */
+    column: number;
+  };
+  /** The source line at the top of a Markdown file's preview, counted as `text.top`. */
+  preview_top?: number;
+  markdown_view?: "edit" | "preview" | "split";
+  pdf?: {
+    /** The page in view, from 0. */
+    page: number;
+    /** How far down the page's row the top of the view was, 0 to 1. */
+    down: number;
+    /** The zoom as a factor; null fits the width. */
+    zoom: number | null;
+  };
+}
+
+/** The place kept for the document at `path`, or null. */
+export const placeGet = (path: WirePath) => invoke<Place | null>("place_get", { path });
+/** Keeps the parts `place` has; the others stay as they were. */
+export const placePut = (path: WirePath, place: Place) =>
+  invoke<void>("place_put", { path, place });
 export const prune = () => invoke<PruneReport>("prune");
 export const storeErrorsTake = () => invoke<CorruptReport[]>("store_errors_take");
 /** Adds a line to the error log (error_log.rs): `source` is a short name for where it came from. */
@@ -606,6 +636,38 @@ export const pickSavePdf = (title: string, folder?: WirePath, fileName?: string)
     folder: folder ?? null,
     fileName: fileName ?? null,
   });
+
+/** A compacted copy of an open PDF that waits to be saved; the sizes are in bytes. */
+export interface CompactedCopy {
+  id: number;
+  /** The size of the document's file now; null when it cannot be read, as after it was deleted. */
+  before: number | null;
+  after: number;
+}
+/**
+ * Makes a compacted copy of the open PDF `handle`, whose file is `path`, with its unsaved changes.
+ * `job` is a number pdfCancelJob takes. The copy waits until it is saved or discarded.
+ */
+export const compactStage = (handle: number, path: WirePath, job: number) =>
+  invoke<CompactedCopy>("compact_stage", { handle, path, job });
+/** Writes copy `id` to `out`, never over a file (`Exists`, and the copy still waits). */
+export const compactSave = (id: number, out: WirePath) => invoke<null>("compact_save", { id, out });
+export const compactDiscard = (id: number) => invoke<null>("compact_discard", { id });
+
+/** What a relative link of a document leads to: a file Kern opens, or why it opens none. */
+export type LinkedFile =
+  | { state: "file"; path: WirePath }
+  | { state: "folder" }
+  | { state: "other_type" }
+  | { state: "missing" };
+/** What `link`, a decoded relative path in `document`, leads to from that document's folder. */
+export const linkedFile = (document: WirePath, link: string) =>
+  invoke<LinkedFile>("linked_file", { document, link });
+/** Asks for a heading of the open document `path`, in whichever window shows it. */
+export const headingAsk = (path: WirePath, heading: string) =>
+  invoke<null>("heading_ask", { path, heading });
+/** The heading asked for in `path`, given once; null for none. */
+export const headingTake = (path: WirePath) => invoke<string | null>("heading_take", { path });
 
 export const dragOut = (paths: WirePath[]) => invoke<void>("drag_out", { paths });
 /** Answers kern://drag-over: the backend then shows the pointer what Kern will do at that place. */

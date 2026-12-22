@@ -10,11 +10,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use kern_lib::store::{
-    move_aside, volume_online, FolderMenu, LayoutKind, NewTabDefault, Panel, PanelPlacement,
-    PanelSide, PdfLayout, PdfPanels, SessionTab, SessionWindow, Settings, Store, TabAfterClose,
-    TimeFormat, ViewMode, DEFAULT_INTERFACE_SIZE, INTERFACE_SIZES, LEFT_WIDTH_DEFAULT,
-    LEFT_WIDTH_MAX, LEFT_WIDTH_MIN, MAIN_LAYOUTS, PDF_GRID_ACROSS_DEFAULT, PDF_GRID_ACROSS_MAX,
-    PDF_GRID_ACROSS_MIN, PRUNE_TRIES, RECENTS_CAP, RIGHT_WIDTH_MAX, RIGHT_WIDTH_MIN,
+    move_aside, volume_online, FolderMenu, LayoutKind, MarkdownView, NewTabDefault, Panel,
+    PanelPlacement, PanelSide, PdfLayout, PdfPanels, PdfPlace, Place, SessionTab, SessionWindow,
+    Settings, Store, TabAfterClose, TextPlace, TimeFormat, ViewMode, DEFAULT_INTERFACE_SIZE,
+    INTERFACE_SIZES, LEFT_WIDTH_DEFAULT, LEFT_WIDTH_MAX, LEFT_WIDTH_MIN, MAIN_LAYOUTS,
+    PDF_GRID_ACROSS_DEFAULT, PDF_GRID_ACROSS_MAX, PDF_GRID_ACROSS_MIN, PLACES_CAP, PRUNE_TRIES,
+    RECENTS_CAP, RIGHT_WIDTH_MAX, RIGHT_WIDTH_MIN,
 };
 use kernkraft_tauri::WirePath;
 use serde_json::{json, Map, Value};
@@ -2113,4 +2114,145 @@ fn a_binds_file_that_is_not_a_binds_document_is_moved_aside_and_reported_and_ext
         read_json(&e.config.join("binds.json")),
         json!({"binds": {"a": ["F1"], "b": ["F2"]}, "future": 7})
     );
+}
+
+#[test]
+fn syntax_errors_are_shown_by_default_and_the_switch_is_stored() {
+    let e = env();
+    let s = store(&e);
+    assert!(s.settings_get().unwrap().value.show_errors);
+    let out = s
+        .settings_set(patch(json!({"show_errors": false})))
+        .unwrap();
+    assert!(!out.value.show_errors);
+    assert!(!store(&e).settings_get().unwrap().value.show_errors);
+    for bad in [json!("no"), json!(0), json!(null)] {
+        let err = s
+            .settings_set(patch(json!({"show_errors": bad.clone()})))
+            .unwrap_err();
+        assert_eq!(err.kind, "InvalidArgument", "{bad}");
+    }
+    assert!(!s.settings_get().unwrap().value.show_errors);
+}
+
+fn text_at(top: f64) -> Place {
+    Place {
+        text: Some(TextPlace {
+            top,
+            line: 3,
+            column: 4,
+        }),
+        ..Place::default()
+    }
+}
+
+#[test]
+fn a_place_survives_a_restart_and_a_change_keeps_the_other_parts() {
+    let e = env();
+    let file = wp(&e.files.join("notes.md"));
+    assert_eq!(store(&e).place_get(&file).unwrap().value, None);
+    store(&e).place_put(&file, &text_at(12.25)).unwrap();
+    let view = Place {
+        markdown_view: Some(MarkdownView::Preview),
+        preview_top: Some(7.5),
+        ..Place::default()
+    };
+    store(&e).place_put(&file, &view).unwrap();
+    let kept = store(&e).place_get(&file).unwrap().value.unwrap();
+    assert_eq!(kept.text, text_at(12.25).text);
+    assert_eq!(kept.preview_top, Some(7.5));
+    assert_eq!(kept.markdown_view, Some(MarkdownView::Preview));
+    assert_eq!(kept.pdf, None);
+    assert!(!store(&e).place_put(&file, &view).unwrap().changed);
+}
+
+#[test]
+fn a_place_in_a_file_whose_name_is_not_utf8_is_found_again() {
+    let e = env();
+    let file = wp(&e.files.join(OsString::from_vec(b"a\xff.pdf".to_vec())));
+    let place = Place {
+        pdf: Some(PdfPlace {
+            page: 41,
+            down: 0.5,
+            zoom: Some(1.25),
+        }),
+        ..Place::default()
+    };
+    store(&e).place_put(&file, &place).unwrap();
+    assert_eq!(store(&e).place_get(&file).unwrap().value, Some(place));
+}
+
+#[test]
+fn the_places_left_longest_ago_drop_past_the_cap() {
+    let e = env();
+    let s = store(&e);
+    let file = |i: usize| wp(&e.files.join(format!("f{i}")));
+    for i in 0..PLACES_CAP {
+        s.place_put(&file(i), &text_at(2.0)).unwrap();
+    }
+    // The first file is used again, so the second is the one left longest ago.
+    s.place_put(&file(0), &text_at(3.0)).unwrap();
+    s.place_put(&file(PLACES_CAP), &text_at(2.0)).unwrap();
+    assert_eq!(s.place_get(&file(0)).unwrap().value, Some(text_at(3.0)));
+    assert_eq!(s.place_get(&file(1)).unwrap().value, None);
+    assert!(s.place_get(&file(2)).unwrap().value.is_some());
+}
+
+#[test]
+fn a_place_that_is_no_place_is_refused_and_writes_nothing() {
+    let e = env();
+    let s = store(&e);
+    let file = wp(&e.files.join("a.pdf"));
+    let pdf = |down, zoom| Place {
+        pdf: Some(PdfPlace {
+            page: 0,
+            down,
+            zoom,
+        }),
+        ..Place::default()
+    };
+    for bad in [
+        text_at(0.5),
+        text_at(f64::NAN),
+        pdf(1.5, None),
+        pdf(f64::NAN, None),
+        pdf(0.0, Some(0.0)),
+        pdf(0.0, Some(f64::INFINITY)),
+    ] {
+        assert!(s.place_put(&file, &bad).is_err(), "{bad:?}");
+    }
+    assert!(!e.state.join("places.json").exists());
+}
+
+#[test]
+fn removing_or_clearing_recents_forgets_the_places() {
+    let e = env();
+    let s = store(&e);
+    let (a, b) = (wp(&e.files.join("a")), wp(&e.files.join("b")));
+    for f in [&a, &b] {
+        s.recent_touch(f, false).unwrap();
+        s.place_put(f, &text_at(2.0)).unwrap();
+    }
+    s.recent_remove(&a).unwrap();
+    assert_eq!(s.place_get(&a).unwrap().value, None);
+    assert!(s.place_get(&b).unwrap().value.is_some());
+    s.recents_clear().unwrap();
+    assert_eq!(s.place_get(&b).unwrap().value, None);
+}
+
+#[test]
+fn keys_of_a_newer_kern_in_the_places_are_kept() {
+    let e = env();
+    let file = e.files.join("a.txt");
+    fs::create_dir_all(&e.state).unwrap();
+    let written = json!({
+        "entries": [{"path": wp(&file), "folds": [3], "text": {"top": 2.0, "line": 1, "column": 0}}],
+        "later": 1,
+    });
+    fs::write(e.state.join("places.json"), written.to_string()).unwrap();
+    store(&e).place_put(&wp(&file), &text_at(9.0)).unwrap();
+    let now = read_json(&e.state.join("places.json"));
+    assert_eq!(now["later"], json!(1));
+    assert_eq!(now["entries"][0]["folds"], json!([3]));
+    assert_eq!(now["entries"][0]["text"]["top"], json!(9.0));
 }

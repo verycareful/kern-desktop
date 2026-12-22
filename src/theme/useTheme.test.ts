@@ -60,7 +60,9 @@ describe("useTheme", () => {
     await waitFor(() => expect(result.current.theme?.css).toBe(css));
     rerender();
     expect(styles()).toHaveLength(1);
-    expect(styles()[0]?.textContent).toBe(css);
+    // The theme's tokens, then the code colours worked out for its background.
+    expect(styles()[0]?.textContent?.startsWith(css)).toBe(true);
+    expect(styles()[0]?.textContent).toContain("--kern-code-keyword:");
     expect(ipc.themeGet).toHaveBeenCalledWith(PREFS.follow, PREFS.user);
     expect(result.current.error).toBeNull();
   });
@@ -76,7 +78,7 @@ describe("useTheme", () => {
     act(() => handler?.(theme(next)));
     expect(styles()).toHaveLength(1);
     expect(styles()[0]).toBe(first);
-    expect(styles()[0]?.textContent).toBe(next);
+    expect(styles()[0]?.textContent?.startsWith(next)).toBe(true);
     expect(result.current.theme?.css).toBe(next);
   });
 
@@ -106,7 +108,7 @@ describe("useTheme", () => {
     const problem = { kind: "Portal", message: "once", path: null, details: null };
     await act(async () => reply(theme(":root{--kern-bg:#111111ff;}", { problems: [problem] })));
 
-    expect(styles()[0]?.textContent).toBe(fresh);
+    expect(styles()[0]?.textContent?.startsWith(fresh)).toBe(true);
     expect(result.current.theme?.css).toBe(fresh);
     expect(result.current.problems).toEqual([problem]);
   });

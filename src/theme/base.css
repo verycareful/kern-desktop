@@ -35,11 +35,30 @@
   /* Faces for the wordmark and the EPUB reading body only; theming leaves them. */
   --kern-font-wordmark: "Quicksand", system-ui, sans-serif;
   --kern-font-reading: "Sora", system-ui, sans-serif;
+  /* The editor's code colours (code-colours.ts) until a theme arrives. */
+  --kern-code-keyword: #7a3bb0;
+  --kern-code-string: #2e7d3c;
+  --kern-code-number: #a8540a;
+  --kern-code-type: #0b6e8a;
+  --kern-code-function: #2350b8;
+  --kern-code-property: #9c2f6e;
+  --kern-code-tag: #b02a3a;
+  --kern-code-operator: #5f636b;
+  --kern-code-comment: #6e737c;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --kern-scheme: dark;
+    --kern-code-keyword: #c3a1f5;
+    --kern-code-string: #8bd49a;
+    --kern-code-number: #f0a564;
+    --kern-code-type: #6cc7de;
+    --kern-code-function: #8cb0ff;
+    --kern-code-property: #ee93c4;
+    --kern-code-tag: #f2919a;
+    --kern-code-operator: #a1a1a8;
+    --kern-code-comment: #85858d;
     --kern-bg: #000000ff;
     --kern-surface: #0e0e0fff;
     --kern-sunken: #161617ff;

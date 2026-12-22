@@ -5,6 +5,7 @@ import { confirmClose, isDocumentWindow, isMainWindow, restartAbandon, toWireErr
 import { docController } from "../editor/doc-controller";
 import { errorText } from "../ops/error-text";
 import { useOps } from "../ops/useOps";
+import { flushPlaces } from "../store/file-places";
 import { tabTitle, useTabs } from "../store/tabs";
 import { recordEditorFolder } from "./editor-recent";
 import { flushLayout } from "./use-layout-sync";
@@ -136,6 +137,8 @@ const LAST_TAB_TEXT =
 
 /** Closes tab `id`. The main window never sits without a tab, so closing its last one says what happened. */
 function closeAndSay(id: string): void {
+  // The place is read from the document on screen, so before it goes.
+  void flushPlaces(id);
   useTabs.getState().close(id);
   if (isMainWindow() && useTabs.getState().tabs.length === 0) say(LAST_TAB_TEXT);
 }
@@ -200,9 +203,9 @@ async function closeIfNothingLost(): Promise<boolean> {
     if (outcome === "discard") items.forEach((i) => givenUp.add(i.id));
   }
   closing = true;
-  // The layout of the window, changed last, is written before the window goes, and an editor
-  // window's folder goes to the top of Recent.
-  await flushLayout();
+  // The layout of the window and the places in its documents, changed last, are written before
+  // the window goes, and an editor window's folder goes to the top of Recent.
+  await Promise.all([flushLayout(), flushPlaces()]);
   await recordEditorFolder();
   try {
     await confirmClose();

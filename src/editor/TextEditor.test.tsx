@@ -4,7 +4,14 @@ import { Profiler } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { EditorView } from "@codemirror/view";
 import { beforeEach, expect, test, vi } from "vitest";
-import type { WireError, WirePath, WireText } from "../ipc";
+import {
+  EVENT_DOC_MOVED,
+  type WireCodeError,
+  type WireError,
+  type WirePath,
+  type WireSpan,
+  type WireText,
+} from "../ipc";
 
 const ipc = vi.hoisted(() => ({
   textOpen: vi.fn(),
@@ -23,17 +30,43 @@ const ipc = vi.hoisted(() => ({
   settingsGet: vi.fn(),
   openDefault: vi.fn(),
   userDirs: vi.fn(),
+  mimeOf: vi.fn(),
+  markdownRender: vi.fn(),
+  syntaxCheck: vi.fn(),
+  codeLanguage: vi.fn(),
+  codeOpen: vi.fn(),
+  codeEdit: vi.fn(),
+  codeHighlight: vi.fn(),
+  codeCheck: vi.fn(),
+  codeClose: vi.fn(),
+  headingTake: vi.fn(),
+  placeGet: vi.fn(),
+  placePut: vi.fn(),
 }));
 vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
+
+const lang = vi.hoisted(() => ({ loadMarkdownKeys: vi.fn() }));
+vi.mock("./language", async (orig) => {
+  const real = await orig<typeof import("./language")>();
+  lang.loadMarkdownKeys.mockImplementation(real.loadMarkdownKeys);
+  return { ...real, loadMarkdownKeys: lang.loadMarkdownKeys };
+});
 
 import { useShortcuts } from "../keys/useShortcuts";
 import { useViewSettings } from "../files/view-settings";
 import { useUserDirs } from "../shell/user-dirs-store";
 import { StatusBar } from "../shell/StatusBar";
 import { useOps } from "../ops/useOps";
+import { flushPlaces } from "../store/file-places";
 import { useTabs, type DocTab } from "../store/tabs";
 import { useDocStatus } from "./doc-status";
 import { TextEditor } from "./TextEditor";
+import { fakeCodeDocuments } from "./test-code-documents";
+import { allDiagnostics, LINT_DELAY_MS } from "./diagnostics";
+import { useDocErrors } from "./error-list";
+import { useLinkPrompt } from "../pdf/pdf-link-prompt";
+import { findInMarkdown } from "./preview-find";
+import * as scrollSync from "./scroll-sync";
 
 const p = (v: string): WirePath => ({ k: "Utf8", v });
 const FILE = p("/home/a/notes.txt");
@@ -49,6 +82,59 @@ const opened = (over: Partial<WireText> = {}): WireText => ({
   stamp: S0,
   ...over,
 });
+// Stand-ins for kernkraft's code calls, enough for these tests: the language by extension or by a
+// shell MIME type, `fn` and `let` as keywords and `#` lines as comments, and an unexpected `let`
+// after a line that lacks its semicolon.
+const LANGUAGES: Record<string, { id: string; name: string }> = {
+  rs: { id: "rust", name: "Rust" },
+  md: { id: "markdown", name: "Markdown" },
+  json: { id: "json", name: "JSON" },
+};
+async function fakeLanguage(path: string, mime?: string) {
+  const ext = path.slice(path.lastIndexOf(".") + 1);
+  const known = path.includes(".") ? LANGUAGES[ext] : undefined;
+  if (known) return { ...known, syntax_format: known.id === "json" ? "json" : null };
+  if (mime === "application/x-shellscript")
+    return { id: "shell", name: "Shell", syntax_format: null };
+  return null;
+}
+async function fakeHighlight(language: string, text: string, from: number, to: number) {
+  const spans: WireSpan[] = [];
+  const pattern = language === "markdown" ? /^# .*$|\*[^*\n]+\*/gm : /^#.*$|\b(fn|let)\b/gm;
+  for (const m of text.matchAll(pattern)) {
+    const start = m.index;
+    const end = start + m[0].length;
+    const cls =
+      language === "markdown"
+        ? m[0].startsWith("#")
+          ? "heading"
+          : "emphasis"
+        : m[0].startsWith("#")
+          ? "comment"
+          : "keyword";
+    if (end > from && start < to) spans.push({ start, end, class: cls });
+  }
+  return spans;
+}
+async function fakeCheck(_language: string, text: string) {
+  const errors: WireCodeError[] = [];
+  let at = 0;
+  let open = false;
+  for (const line of text.split("\n")) {
+    const lead = line.length - line.trimStart().length;
+    if (open && line.trimStart().startsWith("let")) {
+      errors.push({ from: at + lead, to: at + lead + 3, kind: "unexpected", symbol: "let" });
+    }
+    open = line.trimStart().startsWith("let") && !line.trimEnd().endsWith(";");
+    // A call left open is a missing `)`, reported at one place, as tree-sitter does.
+    if (line.endsWith("(")) {
+      errors.push({ from: at + line.length, to: at + line.length, kind: "missing", symbol: ")" });
+    }
+    at += line.length + 1;
+  }
+  return errors;
+}
+
 const wireError = (kind: string, message = kind): WireError => ({
   kind,
   message,
@@ -62,9 +148,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   handlers = {};
   useOps.setState({ notice: null });
+  useDocErrors.setState({ byTab: {}, panelOpen: {} });
   useDocStatus.setState({ byTab: {} });
   useUserDirs.getState().reset();
-  useViewSettings.setState({ wordWrap: false, editorZoom: 1 });
+  useViewSettings.setState({ wordWrap: false, editorZoom: 1, showErrors: true });
   useTabs.setState({
     tabs: [{ id: "t1", kind: "doc", path: FILE, dirty: false }],
     activeId: "t1",
@@ -82,6 +169,26 @@ beforeEach(() => {
   ipc.settingsGet.mockResolvedValue({ terminal: "kitty" });
   ipc.openDefault.mockResolvedValue(undefined);
   ipc.userDirs.mockResolvedValue({ home: p("/home/a"), dirs: [] });
+  ipc.mimeOf.mockResolvedValue({ mime: "text/plain", is_text: true });
+  useLinkPrompt.setState({ byTab: {} });
+  ipc.markdownRender.mockResolvedValue({
+    body: "",
+    has_math: false,
+    has_code: false,
+    has_mermaid: false,
+    problems: [],
+  });
+  ipc.syntaxCheck.mockResolvedValue([]);
+  ipc.placeGet.mockResolvedValue(null);
+  ipc.headingTake.mockResolvedValue(null);
+  ipc.placePut.mockResolvedValue(undefined);
+  ipc.codeLanguage.mockImplementation(fakeLanguage);
+  const documents = fakeCodeDocuments({ highlight: fakeHighlight, check: fakeCheck });
+  ipc.codeOpen.mockImplementation(documents.codeOpen);
+  ipc.codeEdit.mockImplementation(documents.codeEdit);
+  ipc.codeHighlight.mockImplementation(documents.codeHighlight);
+  ipc.codeCheck.mockImplementation(documents.codeCheck);
+  ipc.codeClose.mockImplementation(documents.codeClose);
   ipc.on.mockImplementation((name: string, h: (payload: unknown) => void) => {
     handlers[name] = h;
     return Promise.resolve(() => undefined);
@@ -105,13 +212,13 @@ function Window(props: { onRender?: () => void }) {
 }
 
 async function mount(onRender?: () => void) {
-  render(<Window onRender={onRender} />);
+  const { unmount } = render(<Window onRender={onRender} />);
   const host = await screen.findByTestId("editor-host");
   await waitFor(() => expect(host.querySelector(".cm-content")).not.toBeNull());
   await waitFor(() => expect(ipc.watchDir).toHaveBeenCalled());
   const content = host.querySelector<HTMLElement>(".cm-content")!;
   const view = EditorView.findFromDOM(host)!;
-  return { host, content, view };
+  return { host, content, view, unmount };
 }
 
 const key = (el: Element, k: string, mods: Partial<KeyboardEventInit> = {}) =>
@@ -684,4 +791,694 @@ test("the_scroll_position_is_kept_from_before_the_tab_is_hidden", async () => {
   offset = 0;
   rerender(<TextEditor tabId="t1" path={FILE} active />);
   expect(scroller.scrollTop).toBe(340);
+});
+
+/** The editor for the file `path` with `text`, as its tab names it. */
+async function mountFile(path: WirePath, text: string) {
+  useTabs.setState({ tabs: [{ id: "t1", kind: "doc", path, dirty: false }], activeId: "t1" });
+  ipc.textOpen.mockResolvedValue(opened({ path, text }));
+  return mount();
+}
+
+const coloured = (host: HTMLElement) => host.querySelectorAll('[class*="tok-"]');
+
+test("a_rust_file_is_coloured_once_its_language_loads", async () => {
+  const { host } = await mountFile(p("/home/a/main.rs"), "fn main() {\n    let x = 1;\n}\n");
+  await waitFor(() => {
+    const keywords = [...host.querySelectorAll(".tok-keyword")].map((e) => e.textContent);
+    expect(keywords).toContain("fn");
+  });
+  // Known by its name: no MIME type is asked for.
+  expect(ipc.mimeOf).not.toHaveBeenCalled();
+});
+
+test("a_markdown_file_is_coloured_with_its_code_blocks", async () => {
+  const { host } = await mountFile(p("/home/a/notes.md"), "# Title\n\n*one*\n");
+  await waitFor(() => expect(host.querySelector(".tok-heading")).not.toBeNull());
+  const emphasis = [...host.querySelectorAll(".tok-emphasis")].map((e) => e.textContent).join("");
+  expect(emphasis).toContain("one");
+});
+
+test("a_markdown_file_is_coloured_by_one_call_that_its_editing_keys_keep", async () => {
+  const { host } = await mountFile(p("/home/a/notes.md"), "# Title\n\n*one*\n");
+  await waitFor(() => expect(lang.loadMarkdownKeys).toHaveBeenCalled());
+  await waitFor(() => expect(host.querySelector(".tok-heading")).not.toBeNull());
+  await act(() => new Promise((r) => setTimeout(r, 300)));
+  expect(host.querySelector(".tok-heading")).not.toBeNull();
+  expect(ipc.codeHighlight).toHaveBeenCalledTimes(1);
+});
+
+test("a_file_that_cannot_be_coloured_says_so_once", async () => {
+  const failure = wireError("Ipc", "the call was lost");
+  ipc.codeHighlight.mockRejectedValue(failure);
+  const { view } = await mountFile(p("/home/a/main.rs"), "fn main() {}\n");
+  const said = "main.rs could not be coloured: Ipc: the call was lost";
+  await waitFor(() => expect(useOps.getState().notice?.text).toBe(said));
+  useOps.setState({ notice: null });
+  act(() => view.dispatch({ changes: { from: 0, insert: " " } }));
+  await waitFor(() => expect(ipc.codeHighlight).toHaveBeenCalledTimes(2));
+  await act(async () => undefined);
+  expect(useOps.getState().notice).toBeNull();
+});
+
+test("a_file_whose_language_cannot_be_read_says_why", async () => {
+  ipc.codeLanguage.mockRejectedValueOnce(wireError("Ipc", "the call was lost"));
+  await mountFile(p("/home/a/main.rs"), "fn main() {}\n");
+  await waitFor(() =>
+    expect(useOps.getState().notice?.text).toBe(
+      "main.rs is shown without colours: its language could not be read (Ipc: the call was lost)."
+    )
+  );
+});
+
+test("a_file_read_only_in_part_says_so_for_colours_and_for_errors", async () => {
+  ipc.codeHighlight.mockResolvedValue({ spans: [], complete: false });
+  ipc.codeCheck.mockResolvedValue({ errors: [], complete: false });
+  const said: string[] = [];
+  const stop = useOps.subscribe((s) => void (s.notice && said.push(s.notice.text)));
+  await mountFile(p("/home/a/main.rs"), "fn main() {}\n");
+  await waitFor(() =>
+    expect([...new Set(said)].filter((t) => t.startsWith("main.rs")).sort()).toEqual([
+      "main.rs is checked for errors only in part: reading all of it takes too long, so some may not be shown",
+      "main.rs is coloured only in part: reading all of it takes too long",
+    ])
+  );
+  stop();
+});
+
+test("a_plain_text_file_stays_plain", async () => {
+  const { host } = await mountFile(p("/home/a/notes.txt"), "fn main() {}\n# not a heading\n");
+  await waitFor(() => expect(ipc.mimeOf).toHaveBeenCalled());
+  await act(async () => undefined);
+  expect(coloured(host)).toHaveLength(0);
+  expect(lang.loadMarkdownKeys).not.toHaveBeenCalled();
+  expect(ipc.codeHighlight).not.toHaveBeenCalled();
+});
+
+test("a_file_with_no_telling_name_is_coloured_by_its_mime_type", async () => {
+  ipc.mimeOf.mockResolvedValue({ mime: "application/x-shellscript", is_text: true });
+  const { host } = await mountFile(p("/home/a/configure"), "# set up\necho hi\n");
+  await waitFor(() => expect(host.querySelector(".tok-comment")?.textContent).toBe("# set up"));
+});
+
+test("markdowns_editing_keys_failing_to_load_keeps_kernkrafts_colours", async () => {
+  lang.loadMarkdownKeys.mockRejectedValueOnce(new Error("chunk missing"));
+  const { host, view } = await mountFile(p("/home/a/notes.md"), "# Title\n");
+  await waitFor(() => expect(host.querySelector(".tok-heading")?.textContent).toBe("# Title"));
+  await act(async () => undefined);
+  expect(JSON.stringify(useOps.getState().notice)).not.toContain("Markdown");
+  expect(view.state.doc.toString()).toBe("# Title\n");
+});
+
+test("a_syntax_error_is_underlined_once_the_text_rests", async () => {
+  const { host } = await mountFile(
+    p("/home/a/main.rs"),
+    "fn main() {\n    let x = 1\n    let y = 2;\n}\n"
+  );
+  await waitFor(() => expect(host.querySelector(".cm-lintRange-error")?.textContent).toBe("let"), {
+    timeout: 4000,
+  });
+  expect(host.querySelector(".cm-lint-marker-error")).not.toBeNull();
+});
+
+test("a_missing_symbol_underlines_the_character_before_it", async () => {
+  const { host } = await mountFile(p("/home/a/main.rs"), "fn main() {\n    call(\n}\n");
+  await waitFor(() => expect(host.querySelector(".cm-lintRange-error")?.textContent).toBe("("), {
+    timeout: 4000,
+  });
+});
+
+test("a_valid_file_has_no_error_marks", async () => {
+  const { host } = await mountFile(p("/home/a/main.rs"), "fn main() {\n    let x = 1;\n}\n");
+  await waitFor(() => expect(host.querySelector(".tok-keyword")).not.toBeNull());
+  // Past the time the text must rest before the errors are looked for.
+  await act(() => new Promise((r) => setTimeout(r, LINT_DELAY_MS + 250)));
+  expect(host.querySelector(".cm-lintRange-error")).toBeNull();
+});
+
+// Errors on lines 2 and 4 of a Rust file: each `let` after a missing semicolon.
+const TWO_ERRORS = "fn main() {\n    let a = 1\n    let b = 2;\n    let c = 3\n    let d = 4;\n}\n";
+
+async function withErrors() {
+  const mounted = await mountFile(p("/home/a/main.rs"), TWO_ERRORS);
+  await waitFor(() => expect(useDocErrors.getState().byTab.t1).toHaveLength(2), { timeout: 4000 });
+  return mounted;
+}
+
+const lineOfCursor = (view: EditorView) =>
+  view.state.doc.lineAt(view.state.selection.main.head).number;
+
+test("f8_and_shift_f8_go_through_the_errors_and_wrap", async () => {
+  const { view, content } = await withErrors();
+  fireEvent.keyDown(content, { key: "F8" });
+  expect(lineOfCursor(view)).toBe(3);
+  fireEvent.keyDown(content, { key: "F8" });
+  expect(lineOfCursor(view)).toBe(5);
+  // From the last, F8 wraps to the first.
+  fireEvent.keyDown(content, { key: "F8" });
+  expect(lineOfCursor(view)).toBe(3);
+  // And Shift+F8 from the first wraps to the last.
+  fireEvent.keyDown(content, { key: "F8", shiftKey: true });
+  expect(lineOfCursor(view)).toBe(5);
+});
+
+test("ctrl_shift_m_opens_the_error_list_and_enter_goes_to_an_error", async () => {
+  const { view, content } = await withErrors();
+  // With Shift held, the key of the event is the capital letter.
+  key(content, "M", { ctrlKey: true, shiftKey: true });
+  const panel = await screen.findByTestId("error-panel");
+  const entries = within(panel).getAllByRole("button", { name: /Ln/ });
+  expect(entries.map((b) => b.textContent)).toEqual([
+    "Ln 3, Col 5Unexpected let",
+    "Ln 5, Col 5Unexpected let",
+  ]);
+  fireEvent.keyDown(entries[1]!, { key: "Enter" });
+  expect(lineOfCursor(view)).toBe(5);
+  expect(view.hasFocus).toBe(true);
+  // The same key closes it.
+  key(content, "M", { ctrlKey: true, shiftKey: true });
+  expect(screen.queryByTestId("error-panel")).toBeNull();
+});
+
+test("the_error_keys_say_so_when_the_file_has_no_errors", async () => {
+  const { content } = await mountFile(p("/home/a/main.rs"), "fn main() {}\n");
+  await act(() => new Promise((r) => setTimeout(r, LINT_DELAY_MS + 250)));
+  fireEvent.keyDown(content, { key: "F8" });
+  expect(useOps.getState().notice?.text).toBe("No errors in this file");
+  key(content, "M", { ctrlKey: true, shiftKey: true });
+  expect(screen.queryByTestId("error-panel")).toBeNull();
+});
+
+test("the_status_bar_counts_the_errors_and_opens_the_list", async () => {
+  await withErrors();
+  expect(screen.getByTestId("status-errors")).toHaveTextContent("2 errors");
+  fireEvent.click(screen.getByTestId("status-errors"));
+  expect(screen.getByTestId("error-panel")).toBeInTheDocument();
+});
+
+test("a_file_with_no_errors_has_no_count", async () => {
+  await mountFile(p("/home/a/main.rs"), "fn main() {}\n");
+  await act(() => new Promise((r) => setTimeout(r, LINT_DELAY_MS + 250)));
+  expect(screen.queryByTestId("status-errors")).toBeNull();
+});
+
+test("with_the_setting_off_nothing_is_marked_listed_or_counted", async () => {
+  useViewSettings.setState({ showErrors: false });
+  const { host, content } = await mountFile(p("/home/a/main.rs"), TWO_ERRORS);
+  await waitFor(() => expect(host.querySelector(".tok-keyword")).not.toBeNull());
+  await act(() => new Promise((r) => setTimeout(r, LINT_DELAY_MS + 250)));
+  expect(host.querySelector(".cm-lintRange-error")).toBeNull();
+  expect(host.querySelector(".cm-lint-marker-error")).toBeNull();
+  expect(screen.queryByTestId("status-errors")).toBeNull();
+  fireEvent.keyDown(content, { key: "F8" });
+  expect(useOps.getState().notice?.text).toBe("No errors in this file");
+  // Turned on, the text is looked at again.
+  act(() => useViewSettings.setState({ showErrors: true }));
+  await waitFor(() => expect(screen.getByTestId("status-errors")).toHaveTextContent("2 errors"), {
+    timeout: 4000,
+  });
+  // And off again, the marks and the count go at once.
+  act(() => useViewSettings.setState({ showErrors: false }));
+  expect(host.querySelector(".cm-lintRange-error")).toBeNull();
+  expect(screen.queryByTestId("status-errors")).toBeNull();
+});
+
+test("markdown_problems_are_marked_on_their_lines", async () => {
+  ipc.markdownRender.mockResolvedValue({
+    body: "<h1>A</h1>",
+    has_math: false,
+    has_code: false,
+    has_mermaid: false,
+    problems: [{ lines: [3, 3], kind: "image_missing", message: "x.png was not found" }],
+  });
+  const { host } = await mountFile(p("/home/a/notes.md"), "# A\n\n![x](x.png)\n");
+  await waitFor(() => expect(useDocErrors.getState().byTab.t1).toHaveLength(1), { timeout: 4000 });
+  expect(useDocErrors.getState().byTab.t1![0]).toMatchObject({
+    line: 3,
+    message: "x.png was not found",
+  });
+  expect(ipc.markdownRender).toHaveBeenCalledWith(p("/home/a/notes.md"), "# A\n\n![x](x.png)\n");
+  await waitFor(() =>
+    expect(host.querySelector(".cm-lintRange-error")?.textContent).toBe("![x](x.png)")
+  );
+});
+
+/** A message from the preview page of the open Markdown file. */
+function fromPreview(data: unknown) {
+  const frame = screen.getByTitle(/^Preview of /) as HTMLIFrameElement;
+  act(() =>
+    window.dispatchEvent(
+      new MessageEvent("message", { data, source: frame.contentWindow, origin: "null" })
+    )
+  );
+}
+
+test("the_preview_pages_problems_are_marked_on_their_lines", async () => {
+  const { host } = await mountFile(p("/home/a/notes.md"), "# A\n\n$$\\nope$$\n");
+  await waitFor(() => expect(ipc.markdownRender).toHaveBeenCalled());
+  await act(async () => undefined);
+  fromPreview({
+    kernPreview: 1,
+    event: {
+      type: "problems",
+      problems: [{ lines: [3, 3], kind: "math", message: "Undefined control sequence" }],
+      // The page's answer to the one render shown.
+      token: 1,
+    },
+  });
+  await waitFor(() =>
+    expect(useDocErrors.getState().byTab.t1?.map((e) => [e.line, e.message])).toEqual([
+      [3, "Undefined control sequence"],
+    ])
+  );
+  await waitFor(() =>
+    expect(host.querySelector(".cm-lintRange-error")?.textContent).toBe("$$\\nope$$")
+  );
+});
+
+test("a_markdown_file_renamed_to_another_type_keeps_none_of_its_problems", async () => {
+  ipc.markdownRender.mockResolvedValue({
+    body: "<h1>A</h1>",
+    has_math: false,
+    has_code: false,
+    has_mermaid: false,
+    problems: [{ lines: [3, 3], kind: "image_missing", message: "x.png was not found" }],
+  });
+  const { host, view } = await mountFile(
+    p("/home/a/notes.md"),
+    "# A\n\n![x](x.png)\n\n$$\\nope$$\n"
+  );
+  await waitFor(() => expect(useDocErrors.getState().byTab.t1).toHaveLength(1), { timeout: 4000 });
+  fromPreview({
+    kernPreview: 1,
+    event: {
+      type: "problems",
+      problems: [{ lines: [5, 5], kind: "math", message: "Undefined control sequence" }],
+      token: 1,
+    },
+  });
+  await waitFor(() => expect(useDocErrors.getState().byTab.t1).toHaveLength(2));
+  const moved = { from: p("/home/a/notes.md"), to: p("/home/a/notes.txt") };
+  await act(async () => handlers[EVENT_DOC_MOVED]?.(moved));
+  await waitFor(() => expect(screen.queryByTestId("markdown-preview")).toBeNull());
+  // The same editor, with nothing marked, listed or counted.
+  expect(EditorView.findFromDOM(host)).toBe(view);
+  await waitFor(() => expect(useDocErrors.getState().byTab.t1 ?? []).toEqual([]));
+  expect(allDiagnostics(view.state)).toEqual([]);
+  expect(host.querySelector(".cm-lintRange-error")).toBeNull();
+  expect(screen.queryByTestId("status-errors")).toBeNull();
+});
+
+test("turning_show_errors_off_and_on_keeps_a_markdown_files_problems", async () => {
+  ipc.markdownRender.mockResolvedValue({
+    body: "<h1>A</h1>",
+    has_math: false,
+    has_code: false,
+    has_mermaid: false,
+    problems: [{ lines: [3, 3], kind: "image_missing", message: "x.png was not found" }],
+  });
+  const { host } = await mountFile(p("/home/a/notes.md"), "# A\n\n![x](x.png)\n\n$$\\nope$$\n");
+  await waitFor(() => expect(host.querySelector(".cm-lintRange-error")).not.toBeNull());
+  await act(async () => undefined);
+  fromPreview({
+    kernPreview: 1,
+    event: {
+      type: "problems",
+      problems: [{ lines: [5, 5], kind: "math", message: "Undefined control sequence" }],
+      token: 1,
+    },
+  });
+  const messages = () => useDocErrors.getState().byTab.t1?.map((e) => e.message) ?? [];
+  await waitFor(() => expect(messages()).toHaveLength(2));
+  act(() => useViewSettings.setState({ showErrors: false }));
+  expect(messages()).toEqual([]);
+  act(() => useViewSettings.setState({ showErrors: true }));
+  await waitFor(
+    () => expect(messages().sort()).toEqual(["Undefined control sequence", "x.png was not found"]),
+    { timeout: 4000 }
+  );
+});
+
+test("problems_of_a_text_since_changed_are_not_marked_when_errors_are_shown_again", async () => {
+  ipc.markdownRender.mockResolvedValueOnce({
+    body: "<h1>A</h1>",
+    has_math: false,
+    has_code: false,
+    has_mermaid: false,
+    problems: [{ lines: [3, 3], kind: "image_missing", message: "x.png was not found" }],
+  });
+  const { host, view } = await mountFile(p("/home/a/notes.md"), "# A\n\n![x](x.png)\n");
+  await waitFor(() => expect(host.querySelector(".cm-lintRange-error")).not.toBeNull());
+  // The render of the newer text does not come.
+  ipc.markdownRender.mockReturnValue(new Promise(() => undefined));
+  act(() => view.dispatch({ changes: { from: 0, insert: "new\n\n" } }));
+  act(() => useViewSettings.setState({ showErrors: false }));
+  act(() => useViewSettings.setState({ showErrors: true }));
+  await act(async () => undefined);
+  expect(allDiagnostics(view.state)).toEqual([]);
+});
+
+test("find_marks_a_new_render_only_once_the_page_has_drawn_it", async () => {
+  ipc.markdownRender.mockImplementation(async (_path: WirePath, text: string) => ({
+    body: `<p>${text}</p>`,
+    has_math: false,
+    has_code: false,
+    has_mermaid: false,
+    problems: [],
+  }));
+  const { view } = await mountFile(p("/home/a/notes.md"), "kern one\n");
+  const frame = screen.getByTitle(/^Preview of /) as HTMLIFrameElement;
+  const sent: { id: number; method: string }[] = [];
+  vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation((m: unknown) => {
+    sent.push(m as { id: number; method: string });
+  });
+  act(() => frame.dispatchEvent(new Event("load")));
+  act(() => useTabs.getState().setMarkdownView("t1", "preview"));
+  act(() => void findInMarkdown("t1"));
+  const field = within(await screen.findByTestId("preview-find")).getByRole("searchbox");
+  fireEvent.change(field, { target: { value: "kern" } });
+  const count = (method: string) => sent.filter((m) => m.method === method).length;
+  expect(count("find")).toBe(1);
+  act(() => view.dispatch({ changes: { from: 0, insert: "kern " } }));
+  await waitFor(() => expect(count("show")).toBeGreaterThan(1));
+  await act(async () => undefined);
+  expect(count("find")).toBe(1);
+  const show = sent.filter((m) => m.method === "show").pop()!;
+  fromPreview({ kernPreview: 1, id: show.id, result: null });
+  await waitFor(() => expect(count("find")).toBe(2));
+});
+
+test("in_preview_the_error_keys_and_the_list_show_the_text_at_the_error", async () => {
+  ipc.markdownRender.mockResolvedValue({
+    body: "<h1>A</h1>",
+    has_math: false,
+    has_code: false,
+    has_mermaid: false,
+    problems: [
+      { lines: [3, 3], kind: "image_missing", message: "x.png was not found" },
+      { lines: [5, 5], kind: "image_missing", message: "y.png was not found" },
+    ],
+  });
+  const text = "# A\n\n![x](x.png)\n\n![y](y.png)\n";
+  const { view } = await mountFile(p("/home/a/notes.md"), text);
+  await waitFor(() => expect(useDocErrors.getState().byTab.t1).toHaveLength(2), { timeout: 4000 });
+  const shownView = () => screen.getByTestId("doc-body").getAttribute("data-md-view");
+  const preview = () => act(() => useTabs.getState().setMarkdownView("t1", "preview"));
+
+  preview();
+  fireEvent.keyDown(document.body, { key: "F8" });
+  expect([shownView(), lineOfCursor(view), view.hasFocus]).toEqual(["split", 3, true]);
+  preview();
+  fireEvent.keyDown(document.body, { key: "F8", shiftKey: true });
+  expect([shownView(), lineOfCursor(view)]).toEqual(["split", 5]);
+  preview();
+  act(() => useDocErrors.getState().setPanel("t1", true));
+  const panel = screen.getByTestId("error-panel");
+  fireEvent.click(within(panel).getAllByRole("button", { name: /Ln/ })[0]!);
+  expect([shownView(), lineOfCursor(view), view.hasFocus]).toEqual(["split", 3, true]);
+  // In Edit the text is shown already, and the view stays.
+  act(() => useTabs.getState().setMarkdownView("t1", "edit"));
+  fireEvent.keyDown(document.body, { key: "F8" });
+  expect(shownView()).toBe("edit");
+});
+
+const GUIDE_LINES = Array.from({ length: 40 }, (_, i) => (i === 29 ? "## Setup" : `line ${i + 1}`));
+const GUIDE = {
+  body: '<h2 id="setup" data-sourcepos="30:1-30:8">Setup</h2>',
+  has_math: false,
+  has_code: false,
+  has_mermaid: false,
+  problems: [],
+};
+
+/** What the page of the open Markdown file is told to scroll to. */
+function scrollsOfPreview() {
+  const frame = screen.getByTitle(/^Preview of /) as HTMLIFrameElement;
+  const lines: unknown[] = [];
+  vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation((m: unknown) => {
+    const call = m as { method: string; args: unknown[] };
+    if (call.method === "scrollToLine") lines.push(call.args[0]);
+  });
+  act(() => frame.dispatchEvent(new Event("load")));
+  return lines;
+}
+
+test("a_heading_asked_for_before_the_file_opened_is_gone_to_on_both_sides", async () => {
+  ipc.markdownRender.mockResolvedValue(GUIDE);
+  ipc.headingTake.mockResolvedValueOnce("setup");
+  const file = p("/home/a/guide.md");
+  const { view } = await mountFile(file, GUIDE_LINES.join("\n"));
+  expect(ipc.headingTake).toHaveBeenCalledWith(file);
+  await waitFor(() => expect(lineOfCursor(view)).toBe(30));
+  const lines = scrollsOfPreview();
+  expect(lines).toContain(30);
+});
+
+test("a_heading_asked_for_in_an_open_file_is_gone_to_and_a_missing_one_says_so", async () => {
+  ipc.markdownRender.mockResolvedValue(GUIDE);
+  const { view } = await mountFile(p("/home/a/guide.md"), GUIDE_LINES.join("\n"));
+  await waitFor(() => expect(handlers["kern://heading-asked"]).toBeDefined());
+  await act(async () => undefined);
+  const lines = scrollsOfPreview();
+  act(() => useTabs.getState().setMarkdownView("t1", "preview"));
+  ipc.headingTake.mockResolvedValueOnce("setup");
+  await act(async () => handlers["kern://heading-asked"]!(null));
+  await waitFor(() => expect(lines).toEqual([30]));
+  expect(lineOfCursor(view)).toBe(30);
+
+  ipc.headingTake.mockResolvedValueOnce("gone");
+  await act(async () => handlers["kern://heading-asked"]!(null));
+  expect(useOps.getState().notice?.text).toBe("guide.md has no heading #gone");
+  expect(lines).toEqual([30]);
+});
+
+test("a_markdown_tab_in_the_background_shows_its_render_once_it_is_active", async () => {
+  const md = p("/home/a/notes.md");
+  ipc.textOpen.mockResolvedValue(opened({ path: md, text: "# A\n" }));
+  const { rerender } = render(<TextEditor tabId="t1" path={md} active={false} />);
+  await waitFor(() => expect(ipc.markdownRender).toHaveBeenCalled());
+  const frame = (await screen.findByTitle(/^Preview of /)) as HTMLIFrameElement;
+  const methods: string[] = [];
+  vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation((m: unknown) => {
+    methods.push((m as { method: string }).method);
+  });
+  act(() => frame.dispatchEvent(new Event("load")));
+  await act(async () => undefined);
+  expect(methods).not.toContain("show");
+  rerender(<TextEditor tabId="t1" path={md} active />);
+  await waitFor(() => expect(methods).toContain("show"));
+});
+
+test("a_web_link_in_the_preview_asks_before_opening", async () => {
+  await mountFile(p("/home/a/notes.md"), "[a](https://example.org/)\n");
+  fromPreview({ kernPreview: 1, event: { type: "link", href: "https://example.org/" } });
+  expect(await screen.findByText("This document links to an address outside Kern:")).toBeTruthy();
+  expect(screen.getByTestId("link-address").textContent).toBe("https://example.org/");
+});
+
+test("a_markdown_file_shows_the_view_its_tab_chose", async () => {
+  await mountFile(p("/home/a/notes.md"), "# A\n");
+  const body = screen.getByTestId("doc-body");
+  expect(body.getAttribute("data-md-view")).toBe("split");
+  act(() => useTabs.getState().setMarkdownView("t1", "preview"));
+  expect(body.getAttribute("data-md-view")).toBe("preview");
+  act(() => useTabs.getState().setMarkdownView("t1", "edit"));
+  expect(body.getAttribute("data-md-view")).toBe("edit");
+  // Back to the text, the text has the focus.
+  expect(document.activeElement?.closest(".cm-editor")).not.toBeNull();
+});
+
+test("side_by_side_the_preview_follows_the_text_and_the_text_the_preview", async () => {
+  const lines = Array.from({ length: 60 }, (_, i) => `line ${i + 1}`).join("\n");
+  const { host } = await mountFile(p("/home/a/notes.md"), lines + "\n");
+  const frame = screen.getByTitle(/^Preview of /) as HTMLIFrameElement;
+  const sent: { method: string; args: unknown[] }[] = [];
+  vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation((m: unknown) => {
+    sent.push(m as { method: string; args: unknown[] });
+  });
+  act(() => frame.dispatchEvent(new Event("load")));
+  // The text scrolled by the user: the preview is brought to the line at its top.
+  fireEvent.scroll(host.querySelector(".cm-scroller")!);
+  await waitFor(() => expect(sent.some((m) => m.method === "scrollToLine")).toBe(true));
+  // Out of step for a moment, the preview scrolled by the user brings the text along.
+  await act(() => new Promise((r) => setTimeout(r, 300)));
+  const editor = EditorView.findFromDOM(host.querySelector(".cm-editor") as HTMLElement)!;
+  const scrolled = vi.spyOn(editor, "dispatch");
+  fromPreview({ kernPreview: 1, event: { type: "scroll", line: 40 } });
+  expect(scrolled).toHaveBeenCalled();
+  scrolled.mockRestore();
+  // In Edit, nothing follows.
+  act(() => useTabs.getState().setMarkdownView("t1", "edit"));
+  sent.length = 0;
+  fireEvent.scroll(host.querySelector(".cm-scroller")!);
+  await act(() => new Promise((r) => setTimeout(r, 50)));
+  expect(sent.some((m) => m.method === "scrollToLine")).toBe(false);
+});
+
+test("find_goes_to_the_preview_shown_alone_and_to_the_text_in_edit", async () => {
+  const { host } = await mountFile(p("/home/a/notes.md"), "kern one\nkern two\n");
+  const frame = screen.getByTitle(/^Preview of /) as HTMLIFrameElement;
+  const sent: { id: number; method: string; args: unknown[] }[] = [];
+  vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation((m: unknown) => {
+    sent.push(m as { id: number; method: string; args: unknown[] });
+  });
+  act(() => frame.dispatchEvent(new Event("load")));
+  await waitFor(() => expect(ipc.markdownRender).toHaveBeenCalled());
+  await act(async () => undefined);
+  act(() => useTabs.getState().setMarkdownView("t1", "preview"));
+  act(() => void findInMarkdown("t1"));
+  const bar = await screen.findByTestId("preview-find");
+  const field = within(bar).getByRole("searchbox", { name: "Find" });
+  expect(document.activeElement).toBe(field);
+  fireEvent.change(field, { target: { value: "kern" } });
+  const asked = sent.filter((m) => m.method === "find").pop()!;
+  expect(asked.args).toEqual(["kern", { matchCase: false, wholeWord: false }]);
+  fromPreview({ kernPreview: 1, id: asked.id, result: { total: 2 } });
+  await waitFor(() => expect(sent.some((m) => m.method === "findStep")).toBe(true));
+  const step = sent.find((m) => m.method === "findStep")!;
+  fromPreview({ kernPreview: 1, id: step.id, result: { current: 1, total: 2 } });
+  await waitFor(() => expect(screen.getByTestId("preview-find-count").textContent).toBe("1 of 2"));
+  // Escape closes the bar and takes the marks off the page.
+  fireEvent.keyDown(field, { key: "Escape" });
+  expect(screen.queryByTestId("preview-find")).toBeNull();
+  expect(sent.some((m) => m.method === "findClear")).toBe(true);
+
+  // In Edit, Ctrl+F is the text's own find.
+  act(() => useTabs.getState().setMarkdownView("t1", "edit"));
+  act(() => void findInMarkdown("t1"));
+  await waitFor(() => expect(host.querySelector(".cm-search")).not.toBeNull());
+});
+
+test("a_file_that_is_not_markdown_has_no_view_and_no_preview", async () => {
+  await mountFile(p("/home/a/notes.txt"), "plain\n");
+  expect(screen.getByTestId("doc-body").hasAttribute("data-md-view")).toBe(false);
+  expect(screen.queryByTestId("markdown-preview")).toBeNull();
+});
+
+test("a_json_file_shows_kernkrafts_exact_error_in_place_of_the_parsers", async () => {
+  ipc.syntaxCheck.mockResolvedValue([{ from: 8, to: 9, message: "expected value at column 9" }]);
+  await mountFile(p("/home/a/data.json"), '{"a": 1,, "b": 2}\n');
+  await waitFor(
+    () =>
+      expect(useDocErrors.getState().byTab.t1?.map((e) => e.message)).toEqual([
+        "expected value at column 9",
+      ]),
+    { timeout: 4000 }
+  );
+  expect(ipc.syntaxCheck).toHaveBeenCalledWith("json", '{"a": 1,, "b": 2}\n');
+});
+
+test("a_markdown_render_that_fails_is_said", async () => {
+  ipc.markdownRender.mockRejectedValue({
+    kind: "Io",
+    message: "/home/a: no such directory",
+    path: null,
+    details: null,
+  });
+  await mountFile(p("/home/a/notes.md"), "# A\n");
+  await waitFor(() =>
+    expect(useOps.getState().notice?.text).toMatch(/^notes\.md could not be rendered/)
+  );
+});
+
+const LONG = Array.from({ length: 60 }, (_, i) => `line ${i + 1}`).join("\n");
+const MD = p("/home/a/notes.md");
+/** The scroll positions a text is sent to, by the source line at its top. */
+function watchPlacing() {
+  return vi.spyOn(scrollSync, "placeText").mockImplementation((_v, _line, settled) => {
+    settled();
+    return () => undefined;
+  });
+}
+
+test("a_file_opens_with_the_cursor_and_the_scroll_where_they_were_left", async () => {
+  const placed = watchPlacing();
+  ipc.placeGet.mockResolvedValue({ text: { top: 30.5, line: 33, column: 4 } });
+  const { view } = await mountFile(FILE, LONG);
+  expect(view.state.doc.lineAt(view.state.selection.main.head).number).toBe(33);
+  expect(useDocStatus.getState().byTab.t1).toMatchObject({ line: 33, col: 5 });
+  await waitFor(() => expect(placed).toHaveBeenCalledTimes(1));
+  expect(placed.mock.calls[0]![1]).toBe(30.5);
+  placed.mockRestore();
+});
+
+test("a_place_past_the_end_of_a_file_that_got_shorter_is_its_end", async () => {
+  ipc.placeGet.mockResolvedValue({ text: { top: 900, line: 950, column: 80 } });
+  const { view } = await mountFile(FILE, "one\ntwo");
+  expect(view.state.selection.main.head).toBe(7);
+});
+
+test("a_file_opened_in_the_background_is_placed_when_it_is_shown", async () => {
+  const placed = watchPlacing();
+  ipc.placeGet.mockResolvedValue({ text: { top: 30, line: 1, column: 0 } });
+  ipc.textOpen.mockResolvedValue(opened({ text: LONG }));
+  const { rerender } = render(<TextEditor tabId="t1" path={FILE} active={false} />);
+  await waitFor(() => expect(document.querySelector(".cm-content")).not.toBeNull());
+  expect(placed).not.toHaveBeenCalled();
+  rerender(<TextEditor tabId="t1" path={FILE} active />);
+  await waitFor(() => expect(placed).toHaveBeenCalledTimes(1));
+  placed.mockRestore();
+});
+
+test("the_cursor_and_the_view_chosen_are_kept_when_the_file_closes", async () => {
+  const { view, unmount } = await mountFile(MD, LONG);
+  act(() => view.dispatch({ selection: { anchor: view.state.doc.line(9).from + 2 } }));
+  act(() => useTabs.getState().setMarkdownView("t1", "preview"));
+  unmount();
+  await waitFor(() =>
+    expect(ipc.placePut).toHaveBeenCalledWith(MD, {
+      text: { top: 1, line: 9, column: 2 },
+      markdown_view: "preview",
+    })
+  );
+});
+
+test("opening_a_file_and_closing_it_keeps_nothing", async () => {
+  const { unmount } = await mountFile(MD, LONG);
+  await act(() => flushPlaces());
+  unmount();
+  await act(async () => undefined);
+  expect(ipc.placePut).not.toHaveBeenCalled();
+});
+
+test("a_markdown_file_opens_in_the_view_it_was_left_in_unless_its_tab_chose", async () => {
+  ipc.placeGet.mockResolvedValue({ markdown_view: "edit" });
+  const { unmount } = await mountFile(MD, "# A\n");
+  expect(screen.getByTestId("doc-body").getAttribute("data-md-view")).toBe("edit");
+  unmount();
+  useTabs.setState({
+    tabs: [{ id: "t1", kind: "doc", path: MD, dirty: false, markdownView: "preview" }],
+  });
+  await mount();
+  expect(screen.getByTestId("doc-body").getAttribute("data-md-view")).toBe("preview");
+});
+
+test("a_preview_opens_where_it_was_left_and_again_once_its_drawing_is_done", async () => {
+  ipc.placeGet.mockResolvedValue({ markdown_view: "preview", preview_top: 40.5 });
+  // The render waits, so the page is listened to before it is shown anything.
+  let finish!: (r: unknown) => void;
+  ipc.markdownRender.mockReturnValue(new Promise((r) => (finish = r)));
+  const { unmount } = await mountFile(MD, LONG);
+  const frame = screen.getByTitle(/^Preview of /) as HTMLIFrameElement;
+  const sent: { method: string; args: unknown[] }[] = [];
+  vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation((m: unknown) => {
+    sent.push(m as { method: string; args: unknown[] });
+  });
+  act(() => frame.dispatchEvent(new Event("load")));
+  await act(async () =>
+    finish({ body: "", has_math: false, has_code: false, has_mermaid: true, problems: [] })
+  );
+  const order = () => sent.map((m) => m.method).filter((m) => m === "show" || m === "scrollToLine");
+  await waitFor(() => expect(order()).toEqual(["show", "scrollToLine"]));
+  fromPreview({ kernPreview: 1, event: { type: "problems", problems: [], token: 1 } });
+  expect(order()).toEqual(["show", "scrollToLine", "scrollToLine"]);
+  expect(sent.filter((m) => m.method === "scrollToLine").map((m) => m.args)).toEqual([
+    [40.5],
+    [40.5],
+  ]);
+  // Where the page settles is not a move; a scroll of the user's is.
+  fromPreview({ kernPreview: 1, event: { type: "scroll", line: 40.51 } });
+  fromPreview({ kernPreview: 1, event: { type: "scroll", line: 12 } });
+  unmount();
+  await waitFor(() => expect(ipc.placePut.mock.calls).toEqual([[MD, { preview_top: 12 }]]));
 });

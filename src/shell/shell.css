@@ -194,6 +194,21 @@
   border-radius: var(--kern-radius-small);
 }
 
+/* The Markdown views of the active tab, at the right of the tab bar; the one shown is pressed. */
+.kern-markdown-views {
+  margin-right: 8px;
+}
+
+.kern-doc-window-bar .kern-markdown-views {
+  margin-left: auto;
+  padding-bottom: 0;
+}
+
+.kern-markdown-views .kern-icon-button[aria-pressed="true"] {
+  background: var(--kern-accent-soft);
+  color: var(--kern-accent);
+}
+
 .kern-tab-close:hover,
 .kern-icon-button:hover:not(:disabled) {
   background: var(--kern-accent-soft);

@@ -29,11 +29,11 @@ test("the_users_binds_decide_who_holds_a_bind_not_the_defaults", () => {
 test("actions_of_tab_kinds_that_never_meet_do_not_hold_each_others_binds", () => {
   const save = getAction("doc.save");
   const refresh = getAction("folder.refresh");
-  const overrides = { "doc.save": ["F8"], "folder.refresh": ["F8"] };
-  expect(holdersOf("F8", save, overrides)).toEqual([]);
-  expect(holdersOf("F8", refresh, overrides)).toEqual([]);
+  const overrides = { "doc.save": ["F9"], "folder.refresh": ["F9"] };
+  expect(holdersOf("F9", save, overrides)).toEqual([]);
+  expect(holdersOf("F9", refresh, overrides)).toEqual([]);
   // But an action that applies anywhere meets both.
-  expect(ids(holdersOf("F8", getAction("tab.next"), overrides)).sort()).toEqual([
+  expect(ids(holdersOf("F9", getAction("tab.next"), overrides)).sort()).toEqual([
     "doc.save",
     "folder.refresh",
   ]);

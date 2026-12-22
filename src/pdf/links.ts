@@ -24,8 +24,15 @@ export function classifyLink(link: PdfLink): LinkTarget {
   if (typeof link.page === "number" && Number.isInteger(link.page) && link.page >= 0) {
     return { kind: "page", page: link.page };
   }
-  const uri = link.uri;
-  if (uri === undefined || uri === "" || CONTROL.test(uri)) return { kind: "unsupported" };
+  return link.uri === undefined ? { kind: "unsupported" } : classifyAddress(link.uri);
+}
+
+/**
+ * Where an address leads: a web, mail or phone address is handed to the system after the user has
+ * seen it; anything else is not followed. The Markdown preview's links go by this too.
+ */
+export function classifyAddress(uri: string): LinkTarget {
+  if (uri === "" || CONTROL.test(uri)) return { kind: "unsupported" };
   let url: URL;
   try {
     url = new URL(uri);

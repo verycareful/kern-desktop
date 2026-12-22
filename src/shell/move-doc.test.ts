@@ -18,6 +18,7 @@ import { registerDoc, type DocController } from "../editor/doc-controller";
 import type { HandedDoc } from "../editor/handed-doc";
 import { currentContext, getAction, isEnabled } from "../keys/actions";
 import { useOps } from "../ops/useOps";
+import * as places from "../store/file-places";
 import { useTabs } from "../store/tabs";
 import { HAND_WAIT_MS, handTo, moveDocHome, moveTabToWindow } from "./move-doc";
 import { useCloseGuard } from "./useCloseGuard";
@@ -70,6 +71,19 @@ beforeEach(() => {
 afterEach(() => {
   off?.();
   vi.useRealTimers();
+});
+
+test("the_markdown_view_of_the_tab_goes_with_it_to_the_new_window", async () => {
+  useTabs.getState().setMarkdownView("d", "preview");
+  off = registerDoc("d", controller());
+  ipc.detachDoc.mockResolvedValue("doc-1");
+  await moveTabToWindow("d");
+  expect(ipc.detachDoc).toHaveBeenCalledWith(
+    "d",
+    DOC,
+    { ...STATE, markdown_view: "preview" },
+    undefined
+  );
 });
 
 test("move_to_new_window_hands_over_the_text_and_closes_the_tab_without_asking", async () => {
@@ -125,7 +139,7 @@ test("the_tab_closes_only_after_the_move_has_been_acknowledged", async () => {
   let acknowledge!: (label: string) => void;
   ipc.detachDoc.mockImplementation(() => new Promise<string>((r) => (acknowledge = r)));
   const moved = moveTabToWindow("d");
-  await Promise.resolve();
+  await vi.waitFor(() => expect(ipc.detachDoc).toHaveBeenCalled());
   // The backend has not answered: the window may not hold the text yet.
   expect(useTabs.getState().tabs.map((t) => t.id)).toEqual(["f", "d"]);
   acknowledge("doc-1");
@@ -175,6 +189,7 @@ test("a_second_move_while_one_is_under_way_is_refused_and_leaves_the_first_alone
   const first = moveTabToWindow("d");
   expect(isEnabled(getAction("tab.detach"), currentContext("d"))).toBe(false);
   await moveTabToWindow("d");
+  await vi.waitFor(() => expect(ipc.detachDoc).toHaveBeenCalled());
   expect(ipc.detachDoc).toHaveBeenCalledTimes(1);
   expect(useOps.getState().notice?.text).toMatch(
     /n\.md was not moved to a new window: it is being saved or moved/
@@ -365,4 +380,19 @@ test("a_document_no_longer_open_here_is_said_to_the_editor", async () => {
     "editor-2",
     "it is no longer open there"
   );
+});
+
+test("the_place_in_a_document_is_written_before_the_other_window_opens_it", async () => {
+  off = registerDoc("d", controller());
+  const order: string[] = [];
+  const flush = vi.spyOn(places, "flushPlaces").mockImplementation(async (id) => {
+    order.push(`place ${id}`);
+  });
+  ipc.detachDoc.mockImplementation(async () => {
+    order.push("detach");
+    return "doc-1";
+  });
+  await moveTabToWindow("d");
+  expect(order).toEqual(["place d", "detach"]);
+  flush.mockRestore();
 });

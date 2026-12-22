@@ -16,6 +16,7 @@ vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()),
 
 import { registerDoc as register, type DocController } from "../editor/doc-controller";
 import { useOps } from "../ops/useOps";
+import * as places from "../store/file-places";
 import { useTabs } from "../store/tabs";
 import { ClosePrompt } from "./ClosePrompt";
 import * as guard from "./useCloseGuard";
@@ -401,4 +402,29 @@ test("closing_the_last_tab_of_another_window_says_nothing", () => {
   });
   act(() => closeTab("a"));
   expect(useOps.getState().notice).toBeNull();
+});
+
+test("the_places_in_the_documents_are_written_before_the_window_closes", async () => {
+  let written!: () => void;
+  const flush = vi
+    .spyOn(places, "flushPlaces")
+    .mockReturnValue(new Promise<void>((r) => (written = r)));
+  const closed = closeWindow();
+  await vi.waitFor(() => expect(flush).toHaveBeenCalledWith());
+  expect(ipc.confirmClose).not.toHaveBeenCalled();
+  written();
+  await closed;
+  expect(ipc.confirmClose).toHaveBeenCalledTimes(1);
+  flush.mockRestore();
+});
+
+test("the_place_in_a_document_is_read_before_its_tab_closes", () => {
+  const open: boolean[] = [];
+  const flush = vi.spyOn(places, "flushPlaces").mockImplementation(async (id) => {
+    open.push(useTabs.getState().tabs.some((t) => t.id === id));
+  });
+  act(() => closeTab("a"));
+  expect(open).toEqual([true]);
+  expect(useTabs.getState().tabs.some((t) => t.id === "a")).toBe(false);
+  flush.mockRestore();
 });

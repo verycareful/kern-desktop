@@ -39,6 +39,9 @@ import { showSettings } from "../settings/show-settings";
 import { documentsController } from "../files/documents-controller";
 import { useOps } from "../ops/useOps";
 import { docController } from "../editor/doc-controller";
+import { errorController, errorsOf, NO_ERRORS, useDocErrors } from "../editor/error-list";
+import { isMarkdownTab, markdownViewOf } from "../editor/markdown-view";
+import { findInMarkdown, previewFindOpen, stepPreviewFind } from "../editor/preview-find";
 import {
   ALLOWED_SIDES,
   PANEL_ORDER as PANEL_IDS,
@@ -81,6 +84,16 @@ import { withModifiers } from "./binds";
 export type ActionContextKind =
   "folder" | "doc" | "trash" | "documents" | "volume" | "entry" | "tree" | "hit";
 
+/** A kind of document that has actions of its own. */
+export type DocKind = "pdf" | "markdown";
+
+/** The kind of document `tab` shows, when it is one with actions of its own. */
+export function docKindOf(tab: Tab | null | undefined): DocKind | undefined {
+  if (tab?.kind !== "doc") return undefined;
+  if (tab.format === "pdf") return "pdf";
+  return isMarkdownTab(tab) ? "markdown" : undefined;
+}
+
 export type ActionContext = {
   tabs: TabsState;
   active: Tab | null;
@@ -117,6 +130,13 @@ export type Action = {
   when: ActionContextKind | "any";
   /** Other tab kinds it applies to as well (the Library has a view, hidden items and a name filter of its own). */
   alsoWhen?: readonly ActionContextKind[];
+  /**
+   * For a document action that is for one kind of document only: the action is left out of the
+   * menus of other documents, and two actions for different kinds may share a key, since they
+   * never apply to the same document (the PDF layouts and the Markdown views share Ctrl+Alt+1 to
+   * 3).
+   */
+  docKind?: DocKind;
   /**
    * False keeps the action out of the main menu: a button of the top bar and its shortcut reach
    * it, so the menu holds what has no button.
@@ -1698,6 +1718,122 @@ const docActions: Action[] = [
   },
 ];
 
+/** The error controller of the target tab: a text document's, not a PDF's. */
+function errorsAt(c: ActionContext) {
+  return c.target?.kind === "doc" ? errorController(c.target.id) : undefined;
+}
+
+const errorCount = (c: ActionContext) =>
+  c.target?.kind === "doc" && errorsAt(c) ? errorsOf(c.target.id).length : 0;
+
+const panelOpen = (c: ActionContext) =>
+  c.target?.kind === "doc" && Boolean(useDocErrors.getState().panelOpen[c.target.id]);
+
+// The syntax errors of a text document (editor/diagnostics.ts). Ctrl+Shift+M and F8 are the keys
+// other editors give the error list and the next error; @codemirror/lint's own keymap, which binds
+// the same keys, is left out, so these stay Kern's and can be rebound.
+const errorActions: Action[] = [
+  {
+    id: "editor.errors.panel",
+    label: "Show errors",
+    menuLabel: () => (panelOpen(currentContext()) ? "Hide errors" : "Show errors"),
+    area: "View",
+    keys: ["Ctrl+Shift+M"],
+    when: "doc",
+    inEditable: true,
+    // An open list can always be closed, also once its last error is fixed.
+    enabled: (c) => errorCount(c) > 0 || panelOpen(c),
+    refusal: (c) => (errorsAt(c) ? NO_ERRORS : null),
+    run: (c) => {
+      if (c.target?.kind !== "doc") return;
+      useDocErrors.getState().setPanel(c.target.id, !panelOpen(c));
+    },
+  },
+  {
+    id: "editor.errors.next",
+    label: "Next error",
+    area: "View",
+    keys: ["F8"],
+    when: "doc",
+    inEditable: true,
+    enabled: (c) => errorCount(c) > 0,
+    refusal: (c) => (errorsAt(c) ? NO_ERRORS : null),
+    run: (c) => errorsAt(c)?.next(),
+  },
+  {
+    id: "editor.errors.previous",
+    label: "Previous error",
+    area: "View",
+    keys: ["Shift+F8"],
+    when: "doc",
+    inEditable: true,
+    enabled: (c) => errorCount(c) > 0,
+    refusal: (c) => (errorsAt(c) ? NO_ERRORS : null),
+    run: (c) => errorsAt(c)?.previous(),
+  },
+];
+
+// The views of a Markdown file (editor/markdown-view.ts). Ctrl+Alt+1 to 3 are the first three PDF
+// layouts' keys too: each is a view of the document in front, and the two never apply at once.
+const markdownViewActions: Action[] = (
+  [
+    ["edit", "Edit", "Ctrl+Alt+1"],
+    ["preview", "Preview", "Ctrl+Alt+2"],
+    ["split", "Side by side", "Ctrl+Alt+3"],
+  ] as const
+).map(([view, label, key]): Action => ({
+  id: `editor.markdown.${view}`,
+  label,
+  area: "View",
+  keys: [key],
+  when: "doc",
+  docKind: "markdown",
+  inEditable: true,
+  checked: () => {
+    const tab = currentContext().target;
+    return isMarkdownTab(tab) && markdownViewOf(tab) === view;
+  },
+  enabled: (c) => isMarkdownTab(c.target),
+  run: (c) => {
+    if (c.target?.kind === "doc") useTabs.getState().setMarkdownView(c.target.id, view);
+  },
+}));
+
+// Find in a Markdown tab: Ctrl+F opens it on the side in use (editor/preview-find.ts); F3 and
+// Shift+F3 move through the preview's matches. In the text, CodeMirror's own find answers these
+// keys, as for any text file: none of them is claimed from a field that has the focus.
+const markdownFindActions: Action[] = [
+  {
+    id: "editor.markdown.find",
+    label: "Find",
+    area: "Edit",
+    keys: ["Ctrl+F"],
+    when: "doc",
+    docKind: "markdown",
+    enabled: (c) => isMarkdownTab(c.target),
+    run: (c) => {
+      if (c.target) findInMarkdown(c.target.id);
+    },
+  },
+  ...(
+    [
+      ["editor.markdown.findNext", "Find next", "F3", 1],
+      ["editor.markdown.findPrevious", "Find previous", "Shift+F3", -1],
+    ] as const
+  ).map(([id, label, key, step]): Action => ({
+    id,
+    label,
+    area: "Edit",
+    keys: [key],
+    when: "doc",
+    docKind: "markdown",
+    enabled: (c) => isMarkdownTab(c.target) && previewFindOpen(c.target!.id),
+    run: (c) => {
+      if (c.target) void stepPreviewFind(c.target.id, step);
+    },
+  })),
+];
+
 function pdfOf(c: ActionContext) {
   return c.target?.kind === "doc" && c.target.format === "pdf"
     ? pdfController(c.target.id)
@@ -1750,6 +1886,7 @@ const pdfActions: Action[] = [
     area: "View",
     keys: [key],
     when: "doc",
+    docKind: "pdf",
     inEditable: true,
     checked: () => useViewSettings.getState().pdfLayout === layout,
     enabled: (c) => pdfOf(c) !== undefined,
@@ -1910,6 +2047,7 @@ const pdfActions: Action[] = [
     area: "Edit",
     keys: ["Ctrl+F"],
     when: "doc",
+    docKind: "pdf",
     enabled: (c) => pdfOf(c)?.canFind() ?? false,
     run: (c) => pdfOf(c)?.openFind(),
   },
@@ -1919,6 +2057,7 @@ const pdfActions: Action[] = [
     area: "Edit",
     keys: ["F3"],
     when: "doc",
+    docKind: "pdf",
     enabled: (c) => pdfOf(c)?.canFind() ?? false,
     run: (c) => pdfOf(c)?.findStep(1),
   },
@@ -1928,6 +2067,7 @@ const pdfActions: Action[] = [
     area: "Edit",
     keys: ["Shift+F3"],
     when: "doc",
+    docKind: "pdf",
     enabled: (c) => pdfOf(c)?.canFind() ?? false,
     run: (c) => pdfOf(c)?.findStep(-1),
   },
@@ -2007,6 +2147,9 @@ const pdfActions: Action[] = [
 
 actions.push(
   ...docActions,
+  ...errorActions,
+  ...markdownViewActions,
+  ...markdownFindActions,
   ...pdfActions,
   ...trashActions,
   ...placeActions,
@@ -2053,7 +2196,8 @@ export function menuSections(tab: Tab | null): { title: string; actions: Action[
       x.when !== "entry" &&
       x.when !== "tree" &&
       x.when !== "hit" &&
-      appliesTo(x, tab)
+      appliesTo(x, tab) &&
+      (!x.docKind || x.docKind === docKindOf(tab))
   )) {
     const s = sections.find((x) => x.title === a.area);
     if (s) s.actions.push(a);
@@ -2067,12 +2211,21 @@ export function overlaps(a: Action["when"], b: Action["when"]): boolean {
   return a === b || a === "any" || b === "any";
 }
 
+/**
+ * Whether `a` and `b` can apply to the same tab: their contexts collide and they are not for two
+ * different kinds of document.
+ */
+export function actionsOverlap(a: Action, b: Action): boolean {
+  if (a.docKind && b.docKind && a.docKind !== b.docKind) return false;
+  return overlaps(a.when, b.when);
+}
+
 /** Every pair of actions that share a key in overlapping contexts, as "key: idA, idB". */
 export function findDuplicateBindings(list: Action[] = actions): string[] {
   const out: string[] = [];
   list.forEach((a, i) => {
     for (const b of list.slice(i + 1)) {
-      if (!overlaps(a.when, b.when)) continue;
+      if (!actionsOverlap(a, b)) continue;
       for (const k of a.keys) {
         if (b.keys.includes(k)) out.push(`${k}: ${a.id}, ${b.id}`);
       }

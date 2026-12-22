@@ -17,6 +17,7 @@ import { docController, type DocController } from "../editor/doc-controller";
 import { parseHanded, type HandedDoc } from "../editor/handed-doc";
 import { errorText } from "../ops/error-text";
 import { useOps } from "../ops/useOps";
+import { flushPlaces } from "../store/file-places";
 import { tabTitle, useTabs } from "../store/tabs";
 
 // A document moving between windows: "Move to new window"
@@ -27,7 +28,7 @@ import { tabTitle, useTabs } from "../store/tabs";
 // goes along (handed-doc.ts), unsaved text included. While it moves the editor
 // takes no edits, since an edit made after the state was taken would be lost
 // when the source closes. If the move fails the document stays where it was
-// and can be edited again.
+// and can be edited again. The place in it is written first, so the other window opens it there.
 
 const say = (text: string) => useOps.getState().notify(text);
 
@@ -37,13 +38,20 @@ const say = (text: string) => useOps.getState().notify(text);
  * file. The state is read back as the other window will read it, so a move whose text would not
  * arrive whole is refused here, while the document is still open where it is.
  */
-function stateToHand(doc: DocController | undefined): { state: HandedDoc | null } | string {
+function stateToHand(
+  doc: DocController | undefined,
+  tabId: string
+): { state: HandedDoc | null } | string {
   if (!doc) return { state: null };
   const why = doc.whyNotMovable?.();
   if (why) return why;
   if (doc.busy()) return "it is being saved or moved; try again when that has finished";
-  const state = doc.snapshot();
-  if (state === null) return { state: null };
+  const snapshot = doc.snapshot();
+  if (snapshot === null) return { state: null };
+  // The Markdown view the tab chose goes along with its text.
+  const tab = useTabs.getState().tabs.find((t) => t.id === tabId);
+  const view = tab?.kind === "doc" ? tab.markdownView : undefined;
+  const state: HandedDoc = view ? { ...snapshot, markdown_view: view } : snapshot;
   const arrives = parseHanded(JSON.parse(JSON.stringify(state)));
   if (!arrives || arrives.text !== state.text || arrives.saved !== state.saved) {
     return "its text could not be prepared for the other window";
@@ -62,13 +70,14 @@ export async function moveTabToWindow(id: string): Promise<void> {
   const tab = useTabs.getState().tabs.find((t) => t.id === id);
   if (tab?.kind !== "doc") return;
   const doc = docController(id);
-  const ready = stateToHand(doc);
+  const ready = stateToHand(doc, id);
   if (typeof ready === "string") {
     say(`${tabTitle(tab)} was not moved to a new window: ${ready}.`);
     return;
   }
   const { state } = ready;
   doc?.setMoving(true);
+  await flushPlaces(id);
   try {
     await detachDoc(id, tab.path, state, tab.format);
   } catch (e) {
@@ -98,10 +107,11 @@ export async function moveDocHome(): Promise<string | null> {
   const label = currentWindowLabel();
   if (!label) return "This is not a document window.";
   const doc = docController(label);
-  const ready = stateToHand(doc);
+  const ready = stateToHand(doc, label);
   if (typeof ready === "string") return `The document was not moved: ${ready}.`;
   const { state } = ready;
   doc?.setMoving(true);
+  await flushPlaces(label);
   try {
     await moveDocToMain(label, state, formatOf(label));
     return null;
@@ -170,13 +180,14 @@ export async function handTo(path: WirePath, to: string): Promise<void> {
   }
 
   const doc = docController(id);
-  const ready = stateToHand(doc);
+  const ready = stateToHand(doc, id);
   if (typeof ready === "string") {
     await refuse(ready);
     return;
   }
   const { state } = ready;
   doc?.setMoving(true);
+  await flushPlaces(id);
   try {
     await handDoc(own ? null : id, path, state, to, formatOf(id));
   } catch (e) {

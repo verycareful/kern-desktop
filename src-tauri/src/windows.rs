@@ -820,7 +820,7 @@ where
 /// Which document the editor opens `path` as, decided by kernkraft's MIME
 /// database: a PDF, text, or none (`Kind::Other`). A PDF is told apart
 /// before text, so a type that is both is a PDF.
-async fn file_kind<R: Runtime>(
+pub(crate) async fn file_kind<R: Runtime>(
     app: &AppHandle<R>,
     path: &Path,
 ) -> Result<(Kind, String), WireError> {
@@ -2565,6 +2565,7 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
             crate::zoom::forget(app, window.label());
             crate::error_log::forget_webview(window.label());
             crate::session::window_gone(app, window.label());
+            crate::compact::window_gone(app, Some(window.label()));
             if let Some(st) = app.try_state::<WindowState>() {
                 // Its own document and its tabs; other windows' tabs stay.
                 st.open.remove_window(window.label());
@@ -2620,7 +2621,10 @@ pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: tauri::RunEvent) {
                 show_errors(app, &[e], "");
             }
         }
-        tauri::RunEvent::Exit => crate::clipboard::store_on_exit(),
+        tauri::RunEvent::Exit => {
+            crate::clipboard::store_on_exit();
+            crate::compact::window_gone(app, None);
+        }
         _ => {}
     }
 }

@@ -2,6 +2,8 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { displayPath } from "../ipc";
 import { encodingText, endingText, useDocStatus } from "../editor/doc-status";
+import { useDocErrors } from "../editor/error-list";
+import { useViewSettings } from "../files/view-settings";
 import { useFolderStatus } from "../files/folder-status";
 import { formatSize } from "../files/format";
 import { usePdfView } from "../pdf/pdf-view";
@@ -15,7 +17,8 @@ const plural = (n: number, one: string, many: string) =>
 // Along the bottom, the whole window wide. Item count and
 // selection size come from the folder view of the tab (folder-status.ts);
 // a document shows its cursor position, encoding and line ending (editor/
-// doc-status.ts) and a dot while it has unsaved changes. The last file operation that ended
+// doc-status.ts), its count of syntax errors (editor/error-list.ts), which opens the error list,
+// and a dot while it has unsaved changes. The last file operation that ended
 // with nothing to report leaves a short message here (ops/useOps.ts).
 export function StatusBar() {
   const tab = useTabs((s) => activeTab(s));
@@ -23,6 +26,10 @@ export function StatusBar() {
     tab?.kind === "folder" || tab?.kind === "trash" ? s.byTab[tab.id] : undefined
   );
   const docStatus = useDocStatus((s) => (tab?.kind === "doc" ? s.byTab[tab.id] : undefined));
+  const showErrors = useViewSettings((s) => s.showErrors);
+  const errorCount = useDocErrors((s) =>
+    tab?.kind === "doc" ? (s.byTab[tab.id]?.length ?? 0) : 0
+  );
   const pdfView = usePdfView((s) =>
     tab?.kind === "doc" && tab.format === "pdf" ? s.byTab[tab.id] : undefined
   );
@@ -53,6 +60,20 @@ export function StatusBar() {
           <span data-testid="status-position">{`Ln ${docStatus.line}, Col ${docStatus.col}`}</span>
           <span data-testid="status-encoding">{encodingText(docStatus.bom)}</span>
           <span data-testid="status-ending">{endingText(docStatus.ending)}</span>
+          {showErrors && errorCount > 0 && (
+            <button
+              type="button"
+              className="kern-status-button"
+              title="Show errors"
+              data-testid="status-errors"
+              onClick={() => {
+                const errors = useDocErrors.getState();
+                errors.setPanel(tab.id, !errors.panelOpen[tab.id]);
+              }}
+            >
+              {plural(errorCount, "error", "errors")}
+            </button>
+          )}
         </span>
       )}
       {tab?.kind === "doc" && pdfView && pdfView.pages > 0 && (

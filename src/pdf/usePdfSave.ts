@@ -10,14 +10,17 @@ import {
   type MutableRefObject,
 } from "react";
 import {
+  compactDiscard,
+  compactSave,
+  compactStage,
   docClosed,
   docOpenElsewhere,
   entryOf,
   pathKey,
-  pdfCompact,
   recentTouch,
   textCheck,
   toWireError,
+  type CompactedCopy,
   type Location,
   type PdfExpect,
   type PdfHandle,
@@ -33,6 +36,7 @@ import { baseName } from "../ops/labels";
 import { useOps } from "../ops/useOps";
 import { useTabs } from "../store/tabs";
 import { copyBeside } from "./pdf-copy";
+import { startJob, type FileJob } from "./page-files";
 import { needsCompactedCopy, readOnlySaveText, runSave, type SaveResult } from "./pdf-save";
 import type { DocRegistrationHandle } from "./useDocRegistration";
 import type { ExternalChangeState } from "./useExternalChange";
@@ -53,7 +57,7 @@ export type PdfPrompt =
   | "recreate"
   /** Save As asks for a path. */
   | "saveAs"
-  /** A compacted copy asks for a path. */
+  /** A compacted copy is being made, and then asks for a path. */
   | "compact"
   /** The first edit of this session: keep a copy of the file as it is, or not. */
   | "copyFirst"
@@ -105,8 +109,11 @@ export interface PdfSave {
   overwrite(): Promise<void>;
   askSaveAs(): void;
   saveAs(target: WirePath, replace: WireEntry | null): Promise<SaveAsResult>;
+  /** Makes a compacted copy of the document as it is, then asks where to save it. */
   askCompactedCopy(): void;
-  /** Writes the document (or, when it did not open, the file) as a new compacted file. */
+  /** The copy that waits for a path; null while it is being made. */
+  compacted: CompactedCopy | null;
+  /** Writes the copy that waits as a new file. */
   saveCompactedCopy(out: WirePath): Promise<SaveAsResult>;
   /** Saves for a close; true when nothing is lost by closing now. */
   saveForClose(): Promise<boolean>;
@@ -307,7 +314,64 @@ export function usePdfSave(core: SaveCore): PdfSave {
   const askSaveAs = useCallback(() => {
     if (c.current.latest.current.ready) setPrompt("saveAs");
   }, [setPrompt]);
-  const askCompactedCopy = useCallback(() => setPrompt("compact"), [setPrompt]);
+
+  // The copy asked for last: the job making it, then the copy itself until it is saved or dropped.
+  const making = useRef<FileJob<CompactedCopy | null> | null>(null);
+  const waiting = useRef<CompactedCopy | null>(null);
+  const [compacted, setCompacted] = useState<CompactedCopy | null>(null);
+  const setWaiting = useCallback((copy: CompactedCopy | null) => {
+    waiting.current = copy;
+    setCompacted(copy);
+  }, []);
+  const dropCompacted = useCallback(() => {
+    void making.current?.cancel();
+    making.current = null;
+    const copy = waiting.current;
+    waiting.current = null;
+    // One that could not be dropped goes with its window.
+    if (copy) compactDiscard(copy.id).catch(() => undefined);
+  }, []);
+  useEffect(() => dropCompacted, [dropCompacted]);
+
+  const askCompactedCopy = useCallback(() => {
+    if (promptRef.current === "compact") return;
+    setPrompt("compact");
+    setWaiting(null);
+    // After every change asked before it, so the copy holds them.
+    const job: FileJob<CompactedCopy | null> = startJob(
+      (n) =>
+        c.current.enqueue(async () => {
+          const k = c.current;
+          const h = k.handle.current;
+          if (making.current !== job) return null;
+          if (h === null || !k.latest.current.ready) {
+            throw toWireError("there is no open document to copy");
+          }
+          return compactStage(h, k.latestPath.current, n);
+        }),
+      () => undefined
+    );
+    making.current = job;
+    job.result.then(
+      (copy) => {
+        if (!copy) return;
+        if (making.current !== job) {
+          // Cancelled too late to stop it.
+          compactDiscard(copy.id).catch(() => undefined);
+          return;
+        }
+        making.current = null;
+        setWaiting(copy);
+      },
+      (e: unknown) => {
+        if (making.current !== job) return;
+        making.current = null;
+        setPrompt(null);
+        const name = baseName(c.current.latestPath.current);
+        setProblem(`No compacted copy of ${name} was made: ${errorText(toWireError(e))}`);
+      }
+    );
+  }, [setPrompt, setWaiting]);
 
   const saveAs = useCallback(
     async (target: WirePath, replace: WireEntry | null): Promise<SaveAsResult> => {
@@ -433,22 +497,20 @@ export function usePdfSave(core: SaveCore): PdfSave {
         message:
           "A file with that name is already there. Kern never writes a compacted copy over a file; choose another name.",
       };
-      const h = k.handle.current;
-      if (h === null || !k.latest.current.ready) {
-        return { status: "failed", message: "There is no open document to copy." };
-      }
+      const copy = waiting.current;
+      if (!copy) return { status: "failed", message: "There is no compacted copy to save." };
       try {
-        // After every change asked before it, so the copy holds them.
-        await k.enqueue(() => pdfCompact(h, out));
+        await compactSave(copy.id, out);
       } catch (e) {
         const err = toWireError(e);
         return err.kind === "Exists" ? exists : { status: "failed", message: errorText(err) };
       }
+      setWaiting(null);
       setPrompt(null);
       say(`Saved a compacted copy as ${baseName(out)}`);
       return { status: "saved" };
     },
-    [setPrompt]
+    [setPrompt, setWaiting]
   );
 
   const reload = useCallback(async (): Promise<void> => {
@@ -470,8 +532,9 @@ export function usePdfSave(core: SaveCore): PdfSave {
       void answer.current("cancel");
       return;
     }
+    if (promptRef.current === "compact") dropCompacted();
     setPrompt(null);
-  }, [setPrompt]);
+  }, [dropCompacted, setPrompt]);
 
   // ---- the copy before the first edit ----
   const asking = useRef<Promise<boolean> | null>(null);
@@ -550,6 +613,7 @@ export function usePdfSave(core: SaveCore): PdfSave {
       askSaveAs,
       saveAs,
       askCompactedCopy,
+      compacted,
       saveCompactedCopy,
       saveForClose,
       reload,
@@ -569,6 +633,7 @@ export function usePdfSave(core: SaveCore): PdfSave {
       askSaveAs,
       saveAs,
       askCompactedCopy,
+      compacted,
       saveCompactedCopy,
       saveForClose,
       reload,

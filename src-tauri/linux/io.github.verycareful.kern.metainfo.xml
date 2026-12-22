@@ -17,7 +17,8 @@
     <ul>
       <li>Copy, move, rename, trash and restore, with progress, cancel and undo</li>
       <li>Places, volumes, pinned folders and recent files in the sidebar</li>
-      <li>A text editor for every text format the system knows</li>
+      <li>A text editor for every text format the system knows, with colouring and syntax errors for its language</li>
+      <li>Markdown with a preview beside the text: tables, maths, diagrams and coloured code, kept scrolled in step</li>
       <li>PDFs: find, select and copy text, annotate, rotate, reorder and remove pages, merge and split, and edit or add text</li>
       <li>Follows the system theme: colours, accent and fonts</li>
       <li>Works entirely offline: Kern never uses the network</li>

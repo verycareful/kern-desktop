@@ -19,7 +19,10 @@ const ipc = vi.hoisted(() => ({
   pdfApply: vi.fn(),
   pdfUndo: vi.fn(),
   pdfSave: vi.fn(),
-  pdfCompact: vi.fn(),
+  compactStage: vi.fn(),
+  compactSave: vi.fn(),
+  compactDiscard: vi.fn(),
+  pdfCancelJob: vi.fn(),
   docOpened: vi.fn(),
   docClosed: vi.fn(),
   docOpenElsewhere: vi.fn(),
@@ -40,13 +43,14 @@ import { useOps } from "../ops/useOps";
 import { useTabs } from "../store/tabs";
 import type { PdfOpInput } from "./edit-state";
 import { thumbCache } from "./thumb-cache";
-import { usePdfDoc } from "./usePdfDoc";
+import { usePdfDoc, type PdfDoc } from "./usePdfDoc";
 
 const p = (v: string): WirePath => ({ k: "Utf8", v });
 const FILE = p("/home/a/book.pdf");
 const COPY = p("/home/a/book (2).pdf");
 const OTHER = p("/home/a/novel.pdf");
 const HANDLE = 11;
+const COMPACTED = { id: 5, before: 2000, after: 1000 };
 const ROTATE: PdfOpInput = { op: "rotate", pages: [1], degrees: 90 };
 const wireError = (kind: string, message = kind): WireError => ({
   kind,
@@ -108,7 +112,10 @@ beforeEach(() => {
   ipc.pdfClose.mockResolvedValue(undefined);
   ipc.pdfApply.mockResolvedValue(answer());
   ipc.pdfSave.mockResolvedValue("s2:saved");
-  ipc.pdfCompact.mockResolvedValue(undefined);
+  ipc.compactStage.mockResolvedValue(COMPACTED);
+  ipc.compactSave.mockResolvedValue(null);
+  ipc.compactDiscard.mockResolvedValue(null);
+  ipc.pdfCancelJob.mockResolvedValue(undefined);
   ipc.docOpened.mockResolvedValue(undefined);
   ipc.docClosed.mockResolvedValue(undefined);
   ipc.docOpenElsewhere.mockResolvedValue({ state: "free" });
@@ -467,31 +474,44 @@ test("save_as_to_the_open_file_itself_is_refused", async () => {
 
 // ---- a compacted copy ----
 
+/** Asks for a compacted copy and waits until it is made. */
+async function compacted(result: { current: PdfDoc }) {
+  act(() => result.current.askCompactedCopy());
+  expect(result.current).toMatchObject({ prompt: "compact", compacted: null });
+  await waitFor(() => expect(result.current.compacted).toEqual(COMPACTED));
+}
+
 test("a_compacted_copy_never_targets_the_open_file", async () => {
   const { result } = await ready();
+  await compacted(result);
   let outcome;
   await act(async () => {
     outcome = await result.current.saveCompactedCopy(FILE);
   });
   expect(outcome).toMatchObject({ status: "failed", message: expect.stringMatching(/open file/) });
-  expect(ipc.pdfCompact).not.toHaveBeenCalled();
+  expect(ipc.compactSave).not.toHaveBeenCalled();
 });
 
-test("a_compacted_copy_of_an_open_document_holds_the_changes_made_before_it", async () => {
+test("a_compacted_copy_is_made_first_with_the_changes_and_then_saved", async () => {
   const { result } = await edited();
+  await compacted(result);
+  expect(ipc.compactStage).toHaveBeenCalledWith(HANDLE, FILE, expect.any(Number));
+  expect(ipc.compactSave).not.toHaveBeenCalled();
   let outcome;
   await act(async () => {
     outcome = await result.current.saveCompactedCopy(OTHER);
   });
   expect(outcome).toEqual({ status: "saved" });
-  expect(ipc.pdfCompact).toHaveBeenCalledWith(HANDLE, OTHER);
+  expect(ipc.compactSave).toHaveBeenCalledWith(COMPACTED.id, OTHER);
   // The document is still the one that was opened: nothing was saved to its file.
-  expect(result.current).toMatchObject({ modified: true, stamp: "s1:opened" });
+  expect(result.current).toMatchObject({ modified: true, stamp: "s1:opened", prompt: null });
+  expect(ipc.compactDiscard).not.toHaveBeenCalled();
 });
 
-test("a_compacted_copy_over_a_file_is_refused_with_words", async () => {
+test("a_compacted_copy_over_a_file_is_refused_with_words_and_still_waits", async () => {
   const { result } = await ready();
-  ipc.pdfCompact.mockRejectedValue(wireError("Exists"));
+  await compacted(result);
+  ipc.compactSave.mockRejectedValueOnce(wireError("Exists"));
   let outcome;
   await act(async () => {
     outcome = await result.current.saveCompactedCopy(OTHER);
@@ -500,30 +520,44 @@ test("a_compacted_copy_over_a_file_is_refused_with_words", async () => {
     status: "failed",
     message: expect.stringMatching(/never writes/),
   });
+  expect(result.current).toMatchObject({ prompt: "compact", compacted: COMPACTED });
 });
 
-test("a_compacted_copy_is_refused_when_no_document_is_open", async () => {
-  ipc.pdfOpen.mockRejectedValue(wireError("BadHeader"));
-  const { result } = mount();
-  await waitFor(() => expect(result.current.phase).toBe("failed"));
-  let outcome;
-  await act(async () => {
-    outcome = await result.current.saveCompactedCopy(OTHER);
-  });
-  expect(outcome).toMatchObject({ status: "failed", message: expect.stringMatching(/no open/) });
-  expect(ipc.pdfCompact).not.toHaveBeenCalled();
+test("a_compacted_copy_that_cannot_be_made_says_why", async () => {
+  ipc.compactStage.mockRejectedValue(wireError("Io", "no space left"));
+  const { result } = await ready();
+  act(() => result.current.askCompactedCopy());
+  await waitFor(() => expect(result.current.problem).toContain("no space left"));
+  expect(result.current.prompt).toBeNull();
 });
 
-test("a_compacted_copy_of_a_document_open_for_reading_only_is_written_from_its_handle", async () => {
+test("a_compacted_copy_not_wanted_after_all_is_dropped", async () => {
+  const { result } = await ready();
+  await compacted(result);
+  act(() => result.current.cancelPrompt());
+  expect(result.current.prompt).toBeNull();
+  expect(ipc.compactDiscard).toHaveBeenCalledWith(COMPACTED.id);
+});
+
+test("cancelling_while_a_compacted_copy_is_made_stops_it_and_drops_a_late_one", async () => {
+  let made: (copy: typeof COMPACTED) => void = () => {};
+  ipc.compactStage.mockReturnValue(new Promise((resolve) => (made = resolve)));
+  const { result } = await ready();
+  act(() => result.current.askCompactedCopy());
+  await waitFor(() => expect(ipc.compactStage).toHaveBeenCalled());
+  act(() => result.current.cancelPrompt());
+  expect(ipc.pdfCancelJob).toHaveBeenCalledWith(ipc.compactStage.mock.calls[0]![2]);
+  await act(async () => made(COMPACTED));
+  expect(ipc.compactDiscard).toHaveBeenCalledWith(COMPACTED.id);
+  expect(result.current).toMatchObject({ prompt: null, compacted: null });
+});
+
+test("a_compacted_copy_of_a_document_open_for_reading_only_is_made_from_its_handle", async () => {
   ipc.pdfOpen.mockResolvedValue(opened({ editable: false, not_editable: "RebuiltNotEditable" }));
   const { result } = mount();
   await waitFor(() => expect(result.current.phase).toBe("ready"));
-  let outcome;
-  await act(async () => {
-    outcome = await result.current.saveCompactedCopy(OTHER);
-  });
-  expect(outcome).toEqual({ status: "saved" });
-  expect(ipc.pdfCompact).toHaveBeenCalledWith(HANDLE, OTHER);
+  await compacted(result);
+  expect(ipc.compactStage).toHaveBeenCalledWith(HANDLE, FILE, expect.any(Number));
 });
 
 test("save_as_of_a_document_open_for_reading_only_points_to_a_compacted_copy", async () => {

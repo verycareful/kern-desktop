@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 
-//! Persistent settings, binds, pins and recents.
+//! Persistent settings, binds, pins, recents and places in files.
 //!
-//! Nine JSON files: `settings.json` and `binds.json` (the keys and mouse buttons bound to
+//! Ten JSON files: `settings.json` and `binds.json` (the keys and mouse buttons bound to
 //! actions) under `$XDG_CONFIG_HOME/kern/`, and
-//! `pins.json`, `recents.json`, `layout.json` (how the main window is laid
+//! `pins.json`, `recents.json`, `places.json` (where the user was in each
+//! document, and how it was shown), `layout.json` (how the main window is laid
 //! out: its column widths and tree root), `session.json` (the windows open
 //! and their tabs), `closed-session.json` (the windows of the last run,
 //! set aside at launch), `last-run.json` (the newest version of Kern whose
@@ -60,6 +61,10 @@ use serde_json::{Map, Value};
 
 /// Most recents kept: two screens of the panel; older entries drop.
 pub const RECENTS_CAP: usize = 50;
+
+/// Most files whose place is kept: ten times the recents, in a file of some
+/// 100 kB that is written whole each time; those left longest ago drop.
+pub const PLACES_CAP: usize = 500;
 
 /// Smallest and largest editor zoom factor: 25% to 500%, the range Chromium
 /// documents for page zoom, which the editor's zoom keys mirror.
@@ -285,6 +290,9 @@ pub struct Settings {
     /// The user's terminal command; `None` lets kernkraft pick one.
     pub terminal: Option<String>,
     pub word_wrap: bool,
+    /// Whether the text editor marks syntax errors (underline, gutter marker, the error list and
+    /// the count in the status bar).
+    pub show_errors: bool,
     /// Editor zoom factor, [`ZOOM_MIN`] to [`ZOOM_MAX`]; 1.0 is the theme's
     /// size.
     pub editor_zoom: f32,
@@ -353,6 +361,7 @@ impl Default for Settings {
             scan_downloads: true,
             terminal: None,
             word_wrap: false,
+            show_errors: true,
             editor_zoom: 1.0,
             view_mode: ViewMode::default(),
             show_hidden: false,
@@ -453,6 +462,118 @@ pub struct RecentEntry {
 #[serde(default)]
 pub struct Recents {
     pub entries: Vec<RecentEntry>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// Where the user was in a file's text.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TextPlace {
+    /// The line at the top of the view, counted from 1, with how far into it
+    /// the top is: 12.25 is a quarter of the way through line 12.
+    pub top: f64,
+    /// The cursor's line, counted from 1.
+    pub line: u32,
+    /// The UTF-16 units before the cursor on its line.
+    pub column: u32,
+}
+
+/// Where the user was in a PDF.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PdfPlace {
+    /// The page in view, counted from 0.
+    pub page: u32,
+    /// How far down the page's row the top of the view was, 0 to 1.
+    pub down: f64,
+    /// The zoom, [`ZOOM_MIN`] to [`ZOOM_MAX`]; `None` fits the width.
+    pub zoom: Option<f64>,
+}
+
+/// How a Markdown file is shown: its text, its preview, or both.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MarkdownView {
+    Edit,
+    Preview,
+    Split,
+}
+
+/// What is kept of the user's place in a file; also a change to it, in which
+/// a part that is absent stays as it was.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Place {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<TextPlace>,
+    /// The source line at the top of a Markdown file's preview, as
+    /// [`TextPlace::top`] counts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preview_top: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub markdown_view: Option<MarkdownView>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pdf: Option<PdfPlace>,
+}
+
+impl Place {
+    /// Takes over the parts `change` has.
+    fn merge(&mut self, change: &Place) {
+        self.text = change.text.or(self.text);
+        self.preview_top = change.preview_top.or(self.preview_top);
+        self.markdown_view = change.markdown_view.or(self.markdown_view);
+        self.pdf = change.pdf.or(self.pdf);
+    }
+}
+
+/// Lines counted from 1, fractions within their range, a zoom Kern has.
+fn check_place(place: &Place) -> Result<(), WireError> {
+    let line = |name: &str, top: f64| {
+        if top.is_finite() && top >= 1.0 {
+            Ok(())
+        } else {
+            Err(invalid("place", format!("{name} {top} is not a line")))
+        }
+    };
+    if let Some(text) = &place.text {
+        line("top", text.top)?;
+        line("line", f64::from(text.line))?;
+    }
+    if let Some(top) = place.preview_top {
+        line("preview_top", top)?;
+    }
+    if let Some(pdf) = &place.pdf {
+        if !(0.0..=1.0).contains(&pdf.down) {
+            return Err(invalid(
+                "place",
+                format!("down {} is outside 0 to 1", pdf.down),
+            ));
+        }
+        let zooms = f64::from(ZOOM_MIN)..=f64::from(ZOOM_MAX);
+        if pdf.zoom.is_some_and(|z| !zooms.contains(&z)) {
+            return Err(invalid(
+                "place",
+                format!("the zoom is outside {ZOOM_MIN} to {ZOOM_MAX}"),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// One file of `places.json`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PlaceEntry {
+    pub path: WirePath,
+    #[serde(flatten)]
+    pub place: Place,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// `places.json`, the file left last first.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Places {
+    pub entries: Vec<PlaceEntry>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -760,6 +881,7 @@ macro_rules! stored_by_serde {
 }
 stored_by_serde!(Pins);
 stored_by_serde!(Recents);
+stored_by_serde!(Places);
 stored_by_serde!(Binds);
 stored_by_serde!(LastRun);
 stored_by_serde!(PreviousDefaults);
@@ -977,6 +1099,14 @@ impl Stored for Settings {
             &mut obj,
             "word_wrap",
             &mut s.word_wrap,
+            &mut keep,
+            &mut problems,
+            any_value,
+        );
+        take(
+            &mut obj,
+            "show_errors",
+            &mut s.show_errors,
             &mut keep,
             &mut problems,
             any_value,
@@ -1491,6 +1621,7 @@ pub struct Store {
     settings: JsonFile<Settings>,
     pins: JsonFile<Pins>,
     recents: JsonFile<Recents>,
+    places: JsonFile<Places>,
     binds: JsonFile<Binds>,
     layout: JsonFile<WindowLayout>,
     session: JsonFile<Session>,
@@ -1507,6 +1638,7 @@ impl Store {
             settings: JsonFile::new(config_dir.join("settings.json")),
             pins: JsonFile::new(state_dir.join("pins.json")),
             recents: JsonFile::new(state_dir.join("recents.json")),
+            places: JsonFile::new(state_dir.join("places.json")),
             binds: JsonFile::new(config_dir.join("binds.json")),
             layout: JsonFile::new(state_dir.join("layout.json")),
             session: JsonFile::new(state_dir.join("session.json")),
@@ -1905,22 +2037,83 @@ impl Store {
         })
     }
 
-    /// Takes `path` off the recents. A path that is not there changes nothing.
+    /// Takes `path` off the recents, and forgets the place in it. A path that is not there
+    /// changes nothing.
     pub fn recent_remove(&self, path: &WirePath) -> Result<Loaded<Recents>, WireError> {
         let key = path.to_path_buf()?;
-        self.recents.update(|recents| {
+        let places = self.places.update(|places| {
+            let before = places.entries.len();
+            places.entries.retain(|e| !same_path(&e.path, &key));
+            Ok(places.entries.len() != before)
+        })?;
+        let mut loaded = self.recents.update(|recents| {
             let before = recents.entries.len();
             recents.entries.retain(|e| !same_path(&e.path, &key));
             Ok(recents.entries.len() != before)
-        })
+        })?;
+        loaded.corrupt.extend(places.corrupt);
+        Ok(loaded)
     }
 
-    /// Empties the recents. No recents changes nothing.
+    /// Empties the recents and forgets every place, which also names the files opened. No
+    /// recents and no places changes nothing.
     pub fn recents_clear(&self) -> Result<Loaded<Recents>, WireError> {
-        self.recents.update(|recents| {
+        let places = self.places.update(|places| {
+            let changed = !places.entries.is_empty();
+            places.entries.clear();
+            Ok(changed)
+        })?;
+        let mut loaded = self.recents.update(|recents| {
             let changed = !recents.entries.is_empty();
             recents.entries.clear();
             Ok(changed)
+        })?;
+        loaded.corrupt.extend(places.corrupt);
+        Ok(loaded)
+    }
+
+    /// The place kept for `path`, or `None`.
+    pub fn place_get(&self, path: &WirePath) -> Result<Loaded<Option<Place>>, WireError> {
+        let key = path.to_path_buf()?;
+        let places = self.places.get()?;
+        Ok(Loaded {
+            value: places
+                .value
+                .entries
+                .iter()
+                .find(|e| same_path(&e.path, &key))
+                .map(|e| e.place),
+            corrupt: places.corrupt,
+            changed: false,
+        })
+    }
+
+    /// Keeps the parts `change` has as the place in `path`, whose entry moves to the top;
+    /// entries beyond [`PLACES_CAP`] drop. A change that is not a place writes nothing.
+    pub fn place_put(&self, path: &WirePath, change: &Place) -> Result<Loaded<()>, WireError> {
+        let key = path.to_path_buf()?;
+        check_place(change)?;
+        let done = self.places.update(|places| {
+            let at = places.entries.iter().position(|e| same_path(&e.path, &key));
+            let mut entry = match at {
+                Some(i) => places.entries.remove(i),
+                None => PlaceEntry {
+                    path: WirePath::from(key.as_path()),
+                    place: Place::default(),
+                    extra: Map::new(),
+                },
+            };
+            let before = entry.place;
+            entry.place.merge(change);
+            let changed = at != Some(0) || entry.place != before;
+            places.entries.insert(0, entry);
+            places.entries.truncate(PLACES_CAP);
+            Ok(changed)
+        })?;
+        Ok(Loaded {
+            value: (),
+            corrupt: done.corrupt,
+            changed: done.changed,
         })
     }
 

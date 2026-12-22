@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { expect, test, vi } from "vitest";
 import type { WirePath } from "../ipc";
 import { PdfChangedBanner } from "./PdfChangedBanner";
-import { compactedName } from "./compacted-name";
+import { compactedName, compactedSizes } from "./compacted-copy";
 import { PdfPrompts } from "./PdfPrompts";
 import { testDoc } from "./test-doc";
 
@@ -68,16 +68,43 @@ test("save_as_asks_for_a_path_and_hands_it_to_the_document", async () => {
 
 test("a_compacted_copy_starts_from_a_new_name_and_says_what_it_is", async () => {
   const saveCompactedCopy = vi.fn(async () => ({ status: "saved" as const }));
-  render(<PdfPrompts path={FILE} doc={testDoc({ prompt: "compact", saveCompactedCopy })} />);
+  const compacted = { id: 1, before: 13_002_342, after: 8_493_466 };
+  render(
+    <PdfPrompts path={FILE} doc={testDoc({ prompt: "compact", compacted, saveCompactedCopy })} />
+  );
   const dialog = screen.getByTestId("save-as-dialog");
   expect(within(dialog).getByRole("heading")).toHaveTextContent("Save a compacted copy");
   expect(dialog).toHaveTextContent("a new file");
+  expect(dialog).toHaveTextContent(
+    "The compacted copy is 8.1 MB. The file on the disk is 12.4 MB."
+  );
   const field = screen.getByLabelText("Path of the new file");
   expect(field).toHaveValue("/home/a/book_compacted.pdf");
   fireEvent.keyDown(field, { key: "Enter" });
   await waitFor(() =>
     expect(saveCompactedCopy).toHaveBeenCalledWith({ k: "Utf8", v: "/home/a/book_compacted.pdf" })
   );
+});
+
+test("a_compacted_copy_that_is_no_smaller_says_so", () => {
+  const text = "The compacted copy is no smaller: it is 2 KB, and the file on the disk is 2 KB.";
+  expect(compactedSizes({ id: 1, before: 2048, after: 2048 })).toContain(text);
+  expect(compactedSizes({ id: 1, before: 2048, after: 2047 })).not.toContain("no smaller");
+});
+
+test("a_compacted_copy_of_a_file_that_is_gone_gives_its_own_size_alone", () => {
+  expect(compactedSizes({ id: 1, before: null, after: 2048 })).toBe(
+    "The compacted copy is 2 KB. The file on the disk could not be read, so there is no size to compare it with."
+  );
+});
+
+test("while_a_compacted_copy_is_made_it_can_be_cancelled", () => {
+  const cancelPrompt = vi.fn();
+  render(<PdfPrompts path={FILE} doc={testDoc({ prompt: "compact", cancelPrompt })} />);
+  const dialog = screen.getByTestId("compact-making");
+  expect(dialog).toHaveTextContent("Making a compacted copy of book.pdf…");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  expect(cancelPrompt).toHaveBeenCalledTimes(1);
 });
 
 test("the_copy_question_puts_cancel_first_and_each_choice_is_passed_on", () => {

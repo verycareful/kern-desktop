@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { displayPath, parent, pathKey, type DocFormat, type WirePath } from "../ipc";
 import type { HandedDoc } from "../editor/handed-doc";
+import type { MarkdownView } from "../editor/markdown-view";
 import { useViewSettings } from "../files/view-settings";
 
 // Tabs sit above the panels, a file opens as a document tab, and a file already open is
@@ -24,6 +25,8 @@ export type DocTab = {
   format?: DocFormat;
   /** The document as another window handed it over, which the editor starts from. */
   handed?: HandedDoc;
+  /** How a Markdown file is shown; absent means the default view (markdown-view.ts). */
+  markdownView?: MarkdownView;
   /** Registered with the backend as open in this tab before the tab opened (an adopted document). */
   registered?: boolean;
   /**
@@ -116,6 +119,8 @@ export interface TabsState {
   setDirty(id: string, dirty: boolean): void;
   /** Document tab `id` now shows the file at `path` (after Save As); the title follows. */
   retargetDoc(id: string, path: WirePath): void;
+  /** Document tab `id` shows its Markdown file in `view`. */
+  setMarkdownView(id: string, view: MarkdownView): void;
   /**
    * Close a tab. When it was in front, the tab used before it comes forward, or with the
    * tab_after_close setting at "neighbour" (or no such tab) its right neighbour, else its left.
@@ -309,6 +314,7 @@ export const useTabs = create<TabsState>()((set, get) => ({
       dirty: false,
       ...(format ? { format } : {}),
       ...(handed ? { handed } : {}),
+      ...(handed?.markdown_view ? { markdownView: handed.markdown_view } : {}),
       ...(registered ? { registered } : {}),
       ...(awaitingAck ? { awaitingAck } : {}),
     };
@@ -320,6 +326,13 @@ export const useTabs = create<TabsState>()((set, get) => ({
       const t = s.tabs.find((x) => x.id === id);
       if (!t || t.kind !== "doc" || t.dirty === dirty) return {};
       return { tabs: s.tabs.map((x) => (x.id === id ? { ...t, dirty } : x)) };
+    });
+  },
+  setMarkdownView(id, view) {
+    set((s) => {
+      const t = s.tabs.find((x) => x.id === id);
+      if (!t || t.kind !== "doc" || t.markdownView === view) return {};
+      return { tabs: s.tabs.map((x) => (x.id === id ? { ...t, markdownView: view } : x)) };
     });
   },
   retargetDoc(id, path) {

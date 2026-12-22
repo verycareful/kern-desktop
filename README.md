@@ -95,6 +95,28 @@ Kern Desktop is in alpha.
   A file with mixed line endings, a file that is not UTF-8 and a very large
   file open read-only. A file you open from outside Kern gets a window of its
   own, and its Home button moves it into the main window.
+- **Colouring and syntax errors.** kernkraft names each file's language and
+  colours it, about 150 languages including Markdown and the code in its
+  fenced blocks. Syntax errors are underlined in about 20 common languages
+  (Rust, Python, JavaScript, TypeScript, C, C++, C#, Go, Java, Kotlin, Swift,
+  Ruby, PHP, Bash, HTML, CSS, SQL, Lua) with what is missing or unexpected,
+  and JSON, TOML, YAML and XML get the exact error and its cause. The status
+  bar counts the errors; Ctrl+Shift+M lists them, F8 and Shift+F8 go to the
+  next and previous, and Settings > Editor can hide them.
+- **Markdown.** A Markdown file shows its text and a preview side by side,
+  kept scrolled in step, or either alone: Edit (Ctrl+Alt+1), Preview
+  (Ctrl+Alt+2), Side by side (Ctrl+Alt+3), kept for each file. The preview has
+  tables, task lists, footnotes, alerts, front matter, maths, Mermaid
+  diagrams, emoji, local images and coloured code, renders after a pause in
+  typing, and has its own find (Ctrl+F). Raw HTML in a document never runs,
+  and the preview loads nothing from the network. A link to another text file
+  or PDF on your disk opens it in Kern, at the heading the link names; a web,
+  mail or phone link asks before it opens. A formula or diagram that cannot be
+  drawn is in the error list on its line.
+- **Your place in a file.** A text file opens again at the line and cursor
+  you left it at, a Markdown preview where it was scrolled to, and a PDF at
+  its page, spot and zoom. Kern keeps this for the last 500 files on your own
+  disk; Clear recents in Settings forgets it.
 - **PDF viewer.** A PDF opens in a tab like a text file, and one opened from
   outside Kern gets a window of its own. An encrypted file asks for its
   password. Four layouts: continuous scroll (Ctrl+Alt+1), single page
@@ -120,7 +142,8 @@ Kern Desktop is in alpha.
   every change. The first change asks whether to keep a copy of the file
   first. Ctrl+S saves in place and asks before writing over a file another
   program changed; Save As writes a new file, and a file that cannot be
-  edited as it is offers a compacted copy.
+  edited as it is offers a compacted copy. That copy can be made of any PDF,
+  and its size is shown beside the file's before you choose where it goes.
 - **Limits of PDF text editing.** New and edited text is set in the font,
   size and colour of the block it replaces or of the nearest text, with no
   shaping: ligatures, kerning, combining marks and the joining of Arabic

@@ -35,3 +35,11 @@ test("every_wrong_field_is_refused", () => {
     expect(parseHanded(bad)).toBeNull();
   }
 });
+
+test("the_markdown_view_goes_along_and_a_wrong_one_is_dropped_not_the_document", () => {
+  expect(parseHanded({ ...GOOD, markdown_view: "preview" })).toEqual({
+    ...GOOD,
+    markdown_view: "preview",
+  });
+  expect(parseHanded({ ...GOOD, markdown_view: "wide" })).toEqual(GOOD);
+});

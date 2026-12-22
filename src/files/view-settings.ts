@@ -59,6 +59,8 @@ interface ViewSettingsState {
   /** The editor: wrap long lines, and the text zoom factor (0.25 to 5.0). */
   wordWrap: boolean;
   editorZoom: number;
+  /** The editor marks syntax errors: underlines, the error list and the count. */
+  showErrors: boolean;
   /** The folder a new tab opens; null is Home. */
   newTabFolder: WirePath | null;
   /** Which of the two new tabs Ctrl+T opens. */
@@ -93,6 +95,7 @@ export const useViewSettings = create<ViewSettingsState>()(() => ({
   scanRoots: [],
   wordWrap: false,
   editorZoom: 1,
+  showErrors: true,
   newTabFolder: null,
   newTabDefault: "folder",
   tabAfterClose: "recent",
@@ -121,6 +124,8 @@ function apply(s: Settings): void {
     scanRoots: s.scan_roots,
     wordWrap: s.word_wrap,
     editorZoom: s.editor_zoom,
+    // Only an explicit off hides the marks: the backend's default is on.
+    showErrors: s.show_errors !== false,
     newTabFolder: s.new_tab_folder,
     newTabDefault: s.new_tab_default,
     tabAfterClose: s.tab_after_close,

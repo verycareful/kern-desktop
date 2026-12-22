@@ -3,6 +3,7 @@
 
 pub mod cli;
 pub mod clipboard;
+pub mod compact;
 pub mod default_apps;
 pub mod dnd;
 pub mod drop_rule;
@@ -13,6 +14,7 @@ pub mod guard;
 pub mod handled;
 pub mod identity;
 pub mod instance;
+pub mod linked_file;
 pub mod open;
 pub mod pick;
 pub mod prelaunch;
@@ -98,6 +100,8 @@ pub fn run() {
             // First, so nothing this run moves or writes changes whether Kern has run before.
             whats_new::record_first_launch(app.handle());
             app.manage(windows::WindowState::default());
+            app.manage(compact::CompactState::from_env());
+            app.manage(linked_file::HeadingState::default());
             session::manage(app.handle());
             if let Err(e) = windows::announce_releases(app.handle()) {
                 eprintln!("kern: {e:?}");
@@ -150,6 +154,8 @@ pub fn run() {
             store_cmds::pins_clear,
             store_cmds::recents_get,
             store_cmds::recent_touch,
+            store_cmds::place_get,
+            store_cmds::place_put,
             store_cmds::recent_remove,
             store_cmds::recents_clear,
             store_cmds::binds_get,
@@ -205,6 +211,12 @@ pub fn run() {
             pick::pick_pdfs,
             pick::pick_folder,
             pick::pick_save_pdf,
+            compact::compact_stage,
+            compact::compact_save,
+            compact::compact_discard,
+            linked_file::linked_file,
+            linked_file::heading_ask,
+            linked_file::heading_take,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Kern")

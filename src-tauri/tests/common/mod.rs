@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use kern_lib::instance::Launches;
 use kern_lib::store::Store;
 use kern_lib::store_cmds::StoreState;
-use kern_lib::windows::WindowState;
+use kern_lib::windows::{WindowState, EVENT_OPEN};
 use kernkraft_tauri::WirePath;
 use serde_json::{json, Value};
 use tauri::ipc::{CallbackFn, InvokeBody};
@@ -23,7 +23,7 @@ use tauri::test::{
 use tauri::utils::acl::ExecutionContext;
 use tauri::utils::config::WindowConfig;
 use tauri::webview::InvokeRequest;
-use tauri::{App, AppHandle, Manager, RunEvent, WebviewWindowBuilder};
+use tauri::{App, AppHandle, EventId, Listener, Manager, RunEvent, WebviewWindowBuilder};
 
 /// How long a test waits to be sure something does not happen.
 pub const QUIET: Duration = Duration::from_millis(300);
@@ -381,6 +381,30 @@ impl Ctx {
             .as_array()
             .unwrap()
             .clone()
+    }
+
+    /// What window `label` is sent up to and with the first `event`, each as `open_pending_take`
+    /// gives it. The take makes the window ready, so what is sent after it comes as an event and
+    /// not through the queue.
+    pub fn take_until(&self, label: &str, event: &'static str) -> Vec<Value> {
+        let (tx, rx) = mpsc::channel();
+        let mut heard: Vec<EventId> = Vec::new();
+        for name in [EVENT_OPEN, event] {
+            let tx = tx.clone();
+            heard.push(self.handle.listen_any(name, move |e| {
+                let payload: Value = serde_json::from_str(e.payload()).unwrap();
+                let _ = tx.send(json!({ "event": name, "payload": payload }));
+            }));
+        }
+        let mut sent = self.take(label);
+        while !sent.iter().any(|s| s["event"] == event) {
+            let next = rx.recv_timeout(WAIT_BOUND);
+            sent.push(next.unwrap_or_else(|e| panic!("{event} never came to {label}: {e}")));
+        }
+        for id in heard {
+            self.handle.unlisten(id);
+        }
+        sent
     }
 
     pub fn exists(&self, label: &str) -> bool {

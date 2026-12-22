@@ -38,6 +38,7 @@ fn env(label: &str) -> Env {
         .plugin(tauri_plugin_dialog::init())
         .plugin(kernkraft_tauri::init())
         .plugin(zoom::plugin())
+        .manage(kern_lib::linked_file::HeadingState::default())
         .manage(StoreState::new(Store::new(config, state)))
         // Focus through Tauri only: the mock runtime has no GTK window.
         .manage(WindowState::new(kern_lib::windows::ADOPT_TIMEOUT))
@@ -86,6 +87,12 @@ fn env(label: &str) -> Env {
             kern_lib::pick::pick_pdfs,
             kern_lib::pick::pick_folder,
             kern_lib::pick::pick_save_pdf,
+            kern_lib::compact::compact_stage,
+            kern_lib::compact::compact_save,
+            kern_lib::compact::compact_discard,
+            kern_lib::linked_file::linked_file,
+            kern_lib::linked_file::heading_ask,
+            kern_lib::linked_file::heading_take,
         ])
         .build(tauri::generate_context!())
         .unwrap();
@@ -948,6 +955,78 @@ fn the_windows_that_show_a_pdf_may_open_an_address_through_kernkraft() {
     }
 }
 
+/// Every window that shows text renders its Markdown and checks its syntax through kernkraft; the
+/// settings window does neither.
+#[test]
+fn the_windows_that_show_text_may_render_markdown_and_check_syntax() {
+    for window in ["doc-1", "editor-1", "main"] {
+        let e = env(window);
+        let found = invoke(
+            &e,
+            &kernkraft("syntax_check"),
+            json!({"format": "json", "text": "[1,]"}),
+        )
+        .unwrap();
+        assert_eq!(found.as_array().map(Vec::len), Some(1), "{window}: {found}");
+        let err = invoke(
+            &e,
+            &kernkraft("markdown_render"),
+            json!({"path": {"k": "Utf8", "v": "/does-not-exist/a.md"}, "source": "# A"}),
+        )
+        .unwrap_err();
+        assert_eq!(err["kind"], "Io", "{window}: {err}");
+    }
+    let settings = env("settings");
+    for cmd in ["syntax_check", "markdown_render"] {
+        let err = invoke(&settings, &kernkraft(cmd), json!({})).unwrap_err();
+        assert!(
+            err.as_str().is_some_and(|s| s.contains("not allowed")),
+            "{cmd}: {err}"
+        );
+    }
+}
+
+/// Every window that shows text opens it in kernkraft for its colours and syntax errors, passes on
+/// its edits and closes it; the settings window may do none of it.
+#[test]
+fn the_windows_that_show_text_may_keep_a_code_document_open() {
+    for window in ["doc-1", "editor-1", "main"] {
+        let e = env(window);
+        let call = |cmd: &str, args| invoke(&e, &kernkraft(cmd), args).unwrap();
+        let open = call(
+            "code_open",
+            json!({"language": "rust", "text": "fn a() {}"}),
+        );
+        let handle = &open["handle"];
+        let changes = json!([{"from": 0, "to": 2, "text": "let"}]);
+        let edit = json!({"handle": handle, "revision": 0, "changes": changes});
+        assert_eq!(call("code_edit", edit), json!(1), "{window}");
+        let range = json!({"handle": handle, "revision": 1, "from": 0, "to": 3});
+        assert_eq!(
+            call("code_highlight", range)["spans"][0]["class"],
+            "keyword",
+            "{window}"
+        );
+        let errors = call("code_check", json!({"handle": handle, "revision": 1}));
+        assert_ne!(errors["errors"], json!([]), "{window}");
+        call("code_close", json!({"handle": handle}));
+    }
+    let settings = env("settings");
+    for cmd in [
+        "code_open",
+        "code_edit",
+        "code_highlight",
+        "code_check",
+        "code_close",
+    ] {
+        let err = invoke(&settings, &kernkraft(cmd), json!({})).unwrap_err();
+        assert!(
+            err.as_str().is_some_and(|s| s.contains("not allowed")),
+            "{cmd}: {err}"
+        );
+    }
+}
+
 #[test]
 fn a_document_window_may_write_the_settings_for_its_panels_and_the_value_is_kept() {
     let e = env("doc-1");
@@ -1038,13 +1117,15 @@ fn only_the_main_window_stores_its_layout_and_every_window_that_has_one_may_read
 /// What the Settings window's page has no use for, refused to it by its capability: anything
 /// that lists, opens, changes or launches files, and every window and store command beside the
 /// settings' own.
-const NOT_FOR_SETTINGS: [&str; 10] = [
+const NOT_FOR_SETTINGS: [&str; 12] = [
     "open_paths",
     "doc_opened",
     "open_editor",
     "layout_set",
     "pin",
     "recent_touch",
+    "place_get",
+    "place_put",
     "clip_set",
     "drag_out",
     "drop_start_op",
@@ -1172,9 +1253,9 @@ fn every_window_reads_the_binds_and_only_the_settings_window_changes_them() {
 
 /// The kernkraft PDF commands a window that shows a PDF sends: opening and closing it, a page's
 /// size, picture, text, search hits, links and annotations, an edit with its undo and redo, the
-/// save and the compacted copy of the open document, the jobs, and the font list read once at
+/// save, the jobs, and the font list read once at
 /// start. Merge, extract and split are in PDF_FILE_COMMANDS.
-const PDF_VIEW_COMMANDS: [&str; 17] = [
+const PDF_VIEW_COMMANDS: [&str; 16] = [
     "pdf_open",
     "pdf_close",
     "pdf_page_info",
@@ -1188,7 +1269,6 @@ const PDF_VIEW_COMMANDS: [&str; 17] = [
     "pdf_undo",
     "pdf_redo",
     "pdf_save",
-    "pdf_compact",
     "pdf_cancel_job",
     "pdf_job_progress",
     "pdf_set_system_fonts",
@@ -1258,16 +1338,53 @@ fn merge_extract_and_split_are_allowed_in_doc_and_editor_windows() {
     }
 }
 
-/// A compacted copy is made from the open document (`pdf_compact`); a file that is not open has
-/// no document to copy from, so no window that shows a PDF asks for one by its path.
+/// A Markdown file's links are followed from every window that shows one, and from no other.
 #[test]
-fn doc_and_editor_windows_are_refused_a_compacted_copy_of_a_file_by_its_path() {
+fn the_windows_that_show_text_may_follow_a_link_to_a_file() {
+    for (label, allowed) in [
+        ("main", true),
+        ("doc-1", true),
+        ("editor-1", true),
+        ("settings", false),
+    ] {
+        let e = env(label);
+        for cmd in ["linked_file", "heading_ask", "heading_take"] {
+            let err = invoke(&e, cmd, json!({})).unwrap_err();
+            let refused = err.as_str().is_some_and(|s| s.contains("not allowed"));
+            assert_eq!(refused, !allowed, "{label} {cmd}: {err}");
+        }
+    }
+}
+
+/// Kern's own commands for a compacted copy (compact.rs).
+const COMPACT_COMMANDS: [&str; 3] = ["compact_stage", "compact_save", "compact_discard"];
+
+/// A compacted copy is made from the open document through Kern's own commands, which make it in
+/// a private folder first. No window that shows a PDF has kernkraft write one straight to a path.
+#[test]
+fn a_compacted_copy_is_made_through_kerns_own_commands() {
     for label in ["doc-1", "editor-1"] {
-        let err = invoke(&env(label), &kernkraft("pdf_compact_file"), json!({})).unwrap_err();
-        assert!(
-            err.as_str().unwrap().contains("not allowed"),
-            "{label}: {err}"
-        );
+        let e = env(label);
+        for cmd in ["pdf_compact", "pdf_compact_file"] {
+            let err = invoke(&e, &kernkraft(cmd), json!({})).unwrap_err();
+            assert!(
+                err.as_str().unwrap().contains("not allowed"),
+                "{label} {cmd}: {err}"
+            );
+        }
+    }
+    for (label, allowed) in [
+        ("main", true),
+        ("doc-1", true),
+        ("editor-1", true),
+        ("settings", false),
+    ] {
+        let e = env(label);
+        for cmd in COMPACT_COMMANDS {
+            let err = invoke(&e, cmd, json!({})).unwrap_err();
+            let refused = err.as_str().is_some_and(|s| s.contains("not allowed"));
+            assert_eq!(refused, !allowed, "{label} {cmd}: {err}");
+        }
     }
 }
 

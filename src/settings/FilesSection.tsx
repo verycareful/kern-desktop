@@ -356,10 +356,10 @@ export function FilesSection(props: { settings: Settings }) {
         />
         <ClearList
           id="clear_recents"
-          note="Empties the list of recently opened folders and files in every window. The items themselves are not touched."
+          note="Empties the list of recently opened folders and files in every window, and forgets where you were in each file. The items themselves are not touched."
           button="Clear recents"
           title="Clear all recents?"
-          text="The list of recent folders and files is emptied in every window. The folders and files stay where they are; opening them again fills the list."
+          text="The list of recent folders and files is emptied in every window, and files open at their start again. The folders and files stay where they are; opening them again fills the list."
           done="The recents are cleared."
           failed="The recents could not be cleared"
           clear={recentsClear}

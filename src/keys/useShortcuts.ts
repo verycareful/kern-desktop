@@ -106,7 +106,7 @@ export function useShortcuts(allow?: (a: Action) => boolean): void {
       if (keys.includes("Ctrl+C") && pageTextSelected()) return;
       const ctx = currentContext(undefined, e.shiftKey);
       const editable = isEditable(e.target);
-      const hit = actions.find(
+      const hits = actions.filter(
         (a) =>
           (!allow || allow(a)) &&
           bindsOf(a).some((k) => keys.includes(k)) &&
@@ -114,6 +114,9 @@ export function useShortcuts(allow?: (a: Action) => boolean): void {
           (!editable || a.inEditable) &&
           inScope(a.scope, e.target)
       );
+      // Actions for different kinds of document may share a key (actions.ts docKind): the one
+      // for the document in front runs, and the first says why when none can.
+      const hit = hits.find((a) => isEnabled(a, ctx)) ?? hits[0];
       if (!hit) return;
       e.preventDefault();
       run(hit, ctx);

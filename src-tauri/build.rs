@@ -17,6 +17,8 @@ const COMMANDS: &[&str] = &[
     "pins_clear",
     "recents_get",
     "recent_touch",
+    "place_get",
+    "place_put",
     "recent_remove",
     "recents_clear",
     "binds_get",
@@ -72,6 +74,12 @@ const COMMANDS: &[&str] = &[
     "pick_pdfs",
     "pick_folder",
     "pick_save_pdf",
+    "compact_stage",
+    "compact_save",
+    "compact_discard",
+    "linked_file",
+    "heading_ask",
+    "heading_take",
 ];
 
 fn main() {

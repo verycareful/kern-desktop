@@ -45,7 +45,7 @@ vi.mock("../ipc", async (orig) => ({
   docOpened: () => Promise.resolve(),
   docClosed: () => Promise.resolve(),
 }));
-import { actions, appliesTo } from "../keys/actions";
+import { actions, appliesTo, docKindOf } from "../keys/actions";
 import { usePanelsStore } from "../store/panels";
 import { useLayout } from "../store/layout";
 import { useTabs } from "../store/tabs";
@@ -362,7 +362,8 @@ test("every_action_appears_in_a_menu", () => {
         a.when !== "entry" &&
         a.when !== "tree" &&
         a.when !== "hit" &&
-        appliesTo(a, active)
+        appliesTo(a, active) &&
+        (!a.docKind || a.docKind === docKindOf(active))
     );
     expect(entries(menu)).toHaveLength(applicable.length);
     for (const a of applicable) {
@@ -381,6 +382,8 @@ test("every_action_appears_in_a_menu", () => {
   for (const a of everyTreeAction()) seen.add(a.id);
   // The hit actions are in the menu of a hit of a search or of the Library.
   for (const a of everyHitAction()) seen.add(a.id);
+  // The actions for PDFs only are in a PDF tab's menu (actions.test.ts checks it).
+  for (const a of actions) if (a.docKind === "pdf") seen.add(a.id);
   // The rest are buttons of the top bar (actions.test.ts checks each has a key or is About).
   for (const a of actions) if (a.menu === false) seen.add(a.id);
   expect([...seen].sort()).toEqual(actions.map((a) => a.id).sort());

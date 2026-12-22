@@ -270,6 +270,170 @@ export const textCheck = (path: WirePath, stamp: WireStamp) =>
 export const sameFile = (path: WirePath, stamp: WireStamp) =>
   invoke<boolean>(cmd("same_file"), { path, stamp });
 
+// ---- Markdown and syntax checks (kernkraft-markdown, kernkraft-syntax) ----
+
+/** The kinds of problem the Markdown renderer reports; "other" for one this build does not name. */
+export type MarkdownProblemKind =
+  | "image_missing"
+  | "image_too_large"
+  | "image_type"
+  | "image_remote"
+  | "link_missing_file"
+  | "link_missing_heading"
+  | "front_matter"
+  | "other";
+
+/** Something in a Markdown document the preview cannot show as written. */
+export interface WireProblem {
+  /** The first and last source lines, 1-based and inclusive. */
+  lines: [number, number];
+  kind: MarkdownProblemKind;
+  /** A short description in English. */
+  message: string;
+}
+
+/** A Markdown document rendered for the preview page. */
+export interface WireRendered {
+  /** The HTML body, with `data-sourcepos` on every block. */
+  body: string;
+  /** The page needs KaTeX, its code colouring, Mermaid. */
+  has_math: boolean;
+  has_code: boolean;
+  has_mermaid: boolean;
+  /** In source order. */
+  problems: WireProblem[];
+}
+
+/**
+ * Renders `source`, the text of the Markdown file at `path`; its relative images and links are
+ * resolved in the folder `path` is in, which must exist (the file itself need not).
+ */
+export const markdownRender = (path: WirePath, source: string) =>
+  invoke<WireRendered>(cmd("markdown_render"), { path, source });
+
+/** The formats kernkraft checks exactly. */
+export type SyntaxFormat = "json" | "toml" | "yaml" | "xml";
+
+/** A syntax error as a range of the checked text, in UTF-16 code units, as the editor counts. */
+export interface WireDiagnostic {
+  from: number;
+  to: number;
+  message: string;
+}
+
+/** The first syntax error of `text` read as `format`; none for valid text. */
+export const syntaxCheck = (format: SyntaxFormat, text: string) =>
+  invoke<WireDiagnostic[]>(cmd("syntax_check"), { format, text });
+
+// ---- code files ----
+
+/** The language of a code file, as kernkraft names it. */
+export interface WireCodeLanguage {
+  /** The stable id the other code calls take (`rust`, `cpp`). */
+  id: string;
+  /** The name people know it by (`Rust`, `C++`). */
+  name: string;
+  /** The format `syntaxCheck` takes for this file, or null when `codeCheck` is the check. */
+  syntax_format: SyntaxFormat | null;
+}
+
+/** One of kernkraft's colour classes; the editor styles each as `tok-<class>`. */
+export type CodeClass =
+  | "keyword"
+  | "string"
+  | "comment"
+  | "number"
+  | "constant"
+  | "function"
+  | "type"
+  | "variable"
+  | "property"
+  | "attribute"
+  | "tag"
+  | "operator"
+  | "punctuation"
+  | "escape"
+  | "regex"
+  | "heading"
+  | "link"
+  | "emphasis"
+  | "strong"
+  | "invalid";
+
+/** A coloured span: UTF-16 code units `start..end` are `class`. */
+export interface WireSpan {
+  start: number;
+  end: number;
+  class: CodeClass;
+}
+
+/** A syntax error in UTF-16 code units; empty where a symbol is missing. The editor words it. */
+export interface WireCodeError {
+  from: number;
+  to: number;
+  kind: "missing" | "unexpected";
+  /** The missing symbol's name, or the start of the unexpected text. */
+  symbol: string;
+}
+
+/** The language of the file named `path` (only its name is read), else by `mime`; null for none. */
+export const codeLanguage = (path: string, mime?: string) =>
+  invoke<WireCodeLanguage | null>(cmd("code_language"), { path, mime: mime ?? null });
+
+/** A code file's text open in kernkraft, and the revision of the text it holds. */
+export interface WireCodeDocument {
+  handle: number;
+  revision: number;
+}
+
+/**
+ * The colours of a range. When `complete` is false kernkraft ran out of time and part of the range
+ * was not read; asking again may get to its end.
+ */
+export interface WireHighlights {
+  spans: WireSpan[];
+  complete: boolean;
+}
+
+/** The syntax errors of a text; when `complete` is false there may be more. */
+export interface WireChecked {
+  errors: WireCodeError[];
+  complete: boolean;
+}
+
+/** UTF-16 code units `from..to` of the text replaced by `text`. */
+export interface WireCodeChange {
+  from: number;
+  to: number;
+  text: string;
+}
+
+// Each call on an open document names the revision it is about. One the document is not at is
+// refused as WrongRevision, a change that does not fit the text as BadChange, and a handle that is
+// not open as UnknownHandle; the text is then opened again. An edit is waited for before anything
+// is asked about the revision it gives. A document closes with its window.
+
+/** Opens `text`, a file in the language `language` (a WireCodeLanguage's `id`). */
+export const codeOpen = (language: string, text: string) =>
+  invoke<WireCodeDocument>(cmd("code_open"), { language, text });
+
+/**
+ * Makes `changes` to the text of `revision` and gives the new revision. They are in order, do not
+ * overlap, and all count in the text before any of them.
+ */
+export const codeEdit = (handle: number, revision: number, changes: WireCodeChange[]) =>
+  invoke<number>(cmd("code_edit"), { handle, revision, changes });
+
+/** The coloured spans of the open text that touch UTF-16 code units `from..to`, cut to them. */
+export const codeHighlight = (handle: number, revision: number, from: number, to: number) =>
+  invoke<WireHighlights>(cmd("code_highlight"), { handle, revision, from, to });
+
+/** The syntax errors of the open text, in order; none for a language without a grammar. */
+export const codeCheck = (handle: number, revision: number) =>
+  invoke<WireChecked>(cmd("code_check"), { handle, revision });
+
+export const codeClose = (handle: number) => invoke<null>(cmd("code_close"), { handle });
+
 // ---- thumbnails ----
 
 export type ThumbSize = "normal" | "large";

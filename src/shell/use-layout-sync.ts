@@ -14,6 +14,7 @@ import {
 } from "../ipc";
 import { errorText } from "../ops/error-text";
 import { useOps } from "../ops/useOps";
+import { boundedRead } from "../store/bounded-read";
 import { LEFT_WIDTH_DEFAULT, RIGHT_WIDTH_DEFAULT, useLayout } from "../store/layout";
 import { switchLayout } from "./layout-switch";
 
@@ -35,26 +36,6 @@ export const WRITE_DELAY_MS = 300;
  * disk and short enough that the window is not mistaken for crashed.
  */
 export const LAYOUT_READ_BOUND_MS = 5000;
-
-/** `read`, or a Timeout error if it has not answered within [`LAYOUT_READ_BOUND_MS`]. */
-function boundedRead<T>(read: Promise<T>): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(
-      () =>
-        reject({
-          kind: "Timeout",
-          message: `the read did not answer within ${LAYOUT_READ_BOUND_MS / 1000} seconds`,
-          path: null,
-          details: null,
-        }),
-      LAYOUT_READ_BOUND_MS
-    );
-    read.then(
-      (v) => (clearTimeout(timer), resolve(v)),
-      (e: unknown) => (clearTimeout(timer), reject(e))
-    );
-  });
-}
 
 const say = (text: string) => useOps.getState().notify(text);
 
@@ -113,8 +94,8 @@ export function useLayoutSync(persist: boolean): void {
     (async () => {
       // Both reads run at once, so a stuck folder holds the window for one bound, not two.
       const [setting, layout] = await Promise.allSettled([
-        boundedRead(settingsGet()),
-        boundedRead(layoutGet()),
+        boundedRead(settingsGet(), LAYOUT_READ_BOUND_MS),
+        boundedRead(layoutGet(), LAYOUT_READ_BOUND_MS),
       ]);
       let fallback: LayoutKind = "file_manager";
       if (setting.status === "fulfilled") {

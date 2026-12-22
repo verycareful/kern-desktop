@@ -19,7 +19,7 @@ import { errorText } from "../ops/error-text";
 import { RepeatFlash } from "../ops/repeat-flash";
 import { useRaisedText } from "../ops/raised-text";
 import { ClearList } from "./ClearList";
-import { areasOf, holdersOf, matchesQuery, WHERE } from "./keys-model";
+import { areasOf, holdersOf, matchesQuery, whereOf } from "./keys-model";
 import { SettingsQuery } from "./settings-query";
 import { searching } from "./settings-search";
 import { Group, Row } from "./settings-ui";
@@ -240,7 +240,7 @@ function ActionRow(props: {
     >
       <div className="kern-settings-label">
         <b>{a.label}</b>
-        <span>{WHERE[a.when]}</span>
+        <span>{whereOf(a)}</span>
       </div>
       <div className="kern-bind-controls">
         {binds.length === 0 ? (

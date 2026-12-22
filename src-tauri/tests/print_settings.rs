@@ -78,6 +78,7 @@ fn the_defaults_in_the_walk_s_forms() {
         ("scan_documents", "true"),
         ("scan_downloads", "true"),
         ("scan_roots", "[]"),
+        ("show_errors", "true"),
         ("show_hidden", "false"),
         ("single_click_centre", "false"),
         ("single_click_editor", "false"),

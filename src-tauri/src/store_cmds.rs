@@ -25,7 +25,7 @@ use serde_json::{Map, Value};
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
 
 use crate::store::{
-    Binds, BindsPatch, CorruptReport, Loaded, Pins, PruneReport, Recents, Settings, Store,
+    Binds, BindsPatch, CorruptReport, Loaded, Pins, Place, PruneReport, Recents, Settings, Store,
     WindowLayout,
 };
 
@@ -311,6 +311,32 @@ pub async fn recents_clear<R: Runtime>(app: AppHandle<R>) -> Result<Recents, Wir
     let store = app.state::<StoreState>().store()?;
     let loaded = blocking(move || store.recents_clear()).await?;
     Ok(finish(&app, loaded, EVENT_RECENTS_CHANGED))
+}
+
+/// Where the user was in the document at `path` when it was last open, or none.
+#[tauri::command]
+pub async fn place_get<R: Runtime>(
+    app: AppHandle<R>,
+    path: WirePath,
+) -> Result<Option<Place>, WireError> {
+    let store = app.state::<StoreState>().store()?;
+    let loaded = blocking(move || store.place_get(&path)).await?;
+    announce_corrupt(&app, &loaded.corrupt);
+    Ok(loaded.value)
+}
+
+/// Keeps where the user is in the document at `path`; a part `place` does not have stays as it
+/// was. No window shows places, so no event says one changed.
+#[tauri::command]
+pub async fn place_put<R: Runtime>(
+    app: AppHandle<R>,
+    path: WirePath,
+    place: Place,
+) -> Result<(), WireError> {
+    let store = app.state::<StoreState>().store()?;
+    let loaded = blocking(move || store.place_put(&path, &place)).await?;
+    announce_corrupt(&app, &loaded.corrupt);
+    Ok(())
 }
 
 /// The keys and mouse buttons bound to actions, for every window's shortcuts and menus.

@@ -159,9 +159,12 @@ test("every_action_is_in_a_menu_or_on_a_button_with_a_key", () => {
   // About Kern, which the logo and Settings open.
   useTabs.getState().openFolder(p("/a"), false);
   useTabs.getState().openDoc(p("/a/n.md"));
+  useTabs.getState().openDoc(p("/a/b.pdf"), "pdf");
   useTabs.getState().openTrash();
   useTabs.getState().openDocuments();
   const tabs = useTabs.getState().tabs;
+  // A document action for one kind of document is in the menu of that kind (n.md is Markdown).
+  const pdfTab = tabs.find((t) => t.kind === "doc" && t.format === "pdf") ?? null;
   const tabOf = (kind: string) => tabs.find((t) => t.kind === kind) ?? null;
   const missing: string[] = [];
   for (const a of actions) {
@@ -174,9 +177,9 @@ test("every_action_is_in_a_menu_or_on_a_button_with_a_key", () => {
             ? everyTreeAction().includes(a)
             : a.when === "hit"
               ? everyHitAction().includes(a)
-              : menuSections(a.when === "any" ? null : tabOf(a.when)).some((s) =>
-                  s.actions.includes(a)
-                );
+              : menuSections(
+                  a.when === "any" ? null : a.docKind === "pdf" ? pdfTab : tabOf(a.when)
+                ).some((s) => s.actions.includes(a));
     const button = a.menu === false && (a.keys.length > 0 || a.id === "place.about");
     if (!inMenu && !button) missing.push(a.id);
   }
@@ -562,5 +565,28 @@ test("the_tree_sort_menu_lists_the_four_fields_and_the_two_orders_and_is_among_t
     expect(every, a.id).toContain(a);
     expect(a.when).toBe("tree");
     expect(isEnabled(a, currentContext()), a.id).toBe(true);
+  }
+});
+
+test("the_error_actions_are_in_the_view_menu_of_a_document_with_their_keys", () => {
+  const found = ["editor.errors.panel", "editor.errors.next", "editor.errors.previous"].map(
+    (id) => {
+      const a = getAction(id);
+      return [a.label, a.area, a.when, a.keys, a.inEditable];
+    }
+  );
+  expect(found).toEqual([
+    ["Show errors", "View", "doc", ["Ctrl+Shift+M"], true],
+    ["Next error", "View", "doc", ["F8"], true],
+    ["Previous error", "View", "doc", ["Shift+F8"], true],
+  ]);
+});
+
+test("the_error_actions_are_off_without_a_text_editor_and_say_nothing", () => {
+  useTabs.getState().openDoc(p("/a/n.rs"));
+  const c = currentContext();
+  for (const id of ["editor.errors.panel", "editor.errors.next", "editor.errors.previous"]) {
+    expect(isEnabled(getAction(id), c), id).toBe(false);
+    expect(getAction(id).refusal?.(c) ?? null, id).toBeNull();
   }
 });
