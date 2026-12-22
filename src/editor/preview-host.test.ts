@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { PreviewHost, type PreviewEvent } from "./preview-host";
+import { isAppKey, PREVIEW_URL, PreviewHost, type PreviewEvent } from "./preview-host";
 
 let frame: HTMLIFrameElement;
 let sent: unknown[];
@@ -12,12 +12,17 @@ beforeEach(() => {
   frame = document.createElement("iframe");
   document.body.append(frame);
   sent = [];
+  events = [];
+  host = new PreviewHost(frame, (e) => events.push(e));
+  recordSent();
+});
+
+/** Records what the frame is sent. A host gives the frame its address, and with it a new window. */
+function recordSent() {
   vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation((m: unknown) => {
     sent.push(m);
   });
-  events = [];
-  host = new PreviewHost(frame, (e) => events.push(e));
-});
+}
 
 afterEach(() => {
   host.dispose();
@@ -30,6 +35,55 @@ function fromPage(data: unknown, source: Window | null = frame.contentWindow, or
 }
 
 const loaded = () => frame.dispatchEvent(new Event("load"));
+
+test("the_page_starts_to_load_only_once_its_load_is_listened_for", () => {
+  const other = document.createElement("iframe");
+  const addressAtListen: (string | null)[] = [];
+  const listen = other.addEventListener.bind(other);
+  vi.spyOn(other, "addEventListener").mockImplementation((type: string, on: unknown) => {
+    if (type === "load") addressAtListen.push(other.getAttribute("src"));
+    listen(type, on as EventListener);
+  });
+  const late = new PreviewHost(other, () => undefined);
+  expect(addressAtListen).toEqual([null]);
+  expect(other.getAttribute("src")).toBe(PREVIEW_URL);
+  late.dispose();
+});
+
+const pressed = (key: unknown, over: object = {}) =>
+  ({
+    type: "key",
+    key,
+    code: "KeyF",
+    ctrlKey: false,
+    altKey: false,
+    shiftKey: false,
+    metaKey: false,
+    ...over,
+  }) as Extract<PreviewEvent, { type: "key" }>;
+
+test.each([
+  ["f", { ctrlKey: true }],
+  ["F8", {}],
+  ["F12", { shiftKey: true }],
+  ["ArrowLeft", { altKey: true }],
+  ["c", { ctrlKey: true, shiftKey: true }],
+])("%s_with_%o_can_be_a_key_of_the_app", (key, held) => {
+  expect(isAppKey(pressed(key, held))).toBe(true);
+});
+
+test.each([
+  ["f", {}],
+  ["Delete", { shiftKey: true }],
+  ["F13", {}],
+  ["c", { ctrlKey: true }],
+  ["Insert", { metaKey: true }],
+  ["f", { ctrlKey: "yes" }],
+  [{ key: "f" }, { ctrlKey: true }],
+  ["f", { ctrlKey: true, code: 70 }],
+])("%s_with_%o_is_not_a_key_of_the_app", (key, held) => {
+  expect(isAppKey(pressed(key, held))).toBe(false);
+});
 
 test("calls_wait_for_the_page_to_load_and_are_answered_by_id", async () => {
   const shown = host.call("show", { body: "<p>a</p>" });
@@ -107,6 +161,7 @@ test("the_caller_is_told_when_the_page_loads_again_and_not_on_the_first_load", (
     () => undefined,
     () => reloads.push(sent.length)
   );
+  recordSent();
   loaded();
   expect(reloads).toEqual([]);
   void host.call("topLine").catch(() => undefined);

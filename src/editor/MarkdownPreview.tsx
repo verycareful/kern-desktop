@@ -5,8 +5,8 @@ import type { WireRendered } from "../ipc";
 import {
   IMAGE_MISSING,
   PREVIEW_SANDBOX,
-  PREVIEW_URL,
   PreviewHost,
+  isAppKey,
   type PreviewEvent,
   type PreviewMethod,
 } from "./preview-host";
@@ -60,6 +60,8 @@ export function MarkdownPreview(props: {
   onScrollLine?: (line: number) => void;
   /** The page's problems with the render they were found in. */
   onProblems?: (problems: PageProblem[], rendered: WireRendered) => void;
+  /** The page has finished drawing its newest render, with its colours and diagrams. */
+  onDrawn?: () => void;
   /** Shown above the page (the find bar). */
   bar?: ReactNode;
   ref?: Ref<MarkdownPreviewHandle>;
@@ -89,16 +91,21 @@ export function MarkdownPreview(props: {
     const quiet = (p: Promise<unknown>) => void p.catch(() => undefined);
     const show = (h: PreviewHost, r: WireRendered) => {
       tokens.current += 1;
-      shown.current = { rendered: r, token: tokens.current };
+      const token = tokens.current;
+      shown.current = { rendered: r, token };
       // A page that is gone or reloaded is shown the render again.
       quiet(
-        h.call("show", {
-          body: r.body,
-          hasMath: r.has_math,
-          hasCode: r.has_code,
-          hasMermaid: r.has_mermaid,
-          token: tokens.current,
-        })
+        h
+          .call("show", {
+            body: r.body,
+            hasMath: r.has_math,
+            hasCode: r.has_code,
+            hasMermaid: r.has_mermaid,
+            token,
+          })
+          .then(() => {
+            if (shown.current?.token === token) handlers.current.onDrawn?.();
+          })
       );
     };
     const greet = (h: PreviewHost) => {
@@ -109,9 +116,10 @@ export function MarkdownPreview(props: {
     // A key the page passed on acts as if pressed on the frame here: it reaches the app's keys
     // (useShortcuts listens on the window), and nothing in this page takes it as typing.
     const pressOnFrame = (e: Extract<PreviewEvent, { type: "key" }>) => {
+      if (!isAppKey(e)) return;
       const init: KeyboardEventInit = {
-        key: String(e.key),
-        code: String(e.code ?? ""),
+        key: e.key,
+        code: e.code,
         ctrlKey: e.ctrlKey === true,
         altKey: e.altKey === true,
         shiftKey: e.shiftKey === true,
@@ -200,7 +208,6 @@ export function MarkdownPreview(props: {
         className="kern-md-preview-frame"
         title={`Preview of ${name}`}
         sandbox={PREVIEW_SANDBOX}
-        src={PREVIEW_URL}
       />
     </div>
   );

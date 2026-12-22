@@ -67,6 +67,38 @@ describe("useRendered", () => {
     expect(ipc.markdownRender.mock.calls.map((c) => c[1])).toEqual(["a", "abcd"]);
   });
 
+  test("a_first_render_that_fails_does_not_take_the_pause_away", async () => {
+    ipc.markdownRender.mockRejectedValue({
+      kind: "Io",
+      message: "gone",
+      path: null,
+      details: null,
+    });
+    const { result, rerender } = renderHook(({ d }) => useRendered(PATH, d), {
+      initialProps: { d: doc("a") },
+    });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(result.current.error?.message).toBe("gone");
+    for (const s of ["ab", "abc", "abcd"]) {
+      rerender({ d: doc(s) });
+      await act(() => vi.advanceTimersByTimeAsync(RENDER_PAUSE_MS / 3));
+    }
+    expect(ipc.markdownRender).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(RENDER_PAUSE_MS));
+    expect(ipc.markdownRender.mock.calls.map((c) => c[1])).toEqual(["a", "abcd"]);
+  });
+
+  test("a_render_comes_with_the_text_it_was_made_from", async () => {
+    ipc.markdownRender.mockImplementation(async (_p, s: string) => rendered(s));
+    const first = doc("a");
+    const { result, rerender } = renderHook(({ d }) => useRendered(PATH, d), {
+      initialProps: { d: first },
+    });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    rerender({ d: doc("ab") });
+    expect(result.current).toMatchObject({ rendered: { body: "a" }, source: first });
+  });
+
   test("stale_render_is_dropped", async () => {
     const first = later<WireRendered>();
     const second = later<WireRendered>();

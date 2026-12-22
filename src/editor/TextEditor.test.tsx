@@ -54,7 +54,7 @@ import { useTabs, type DocTab } from "../store/tabs";
 import { useDocStatus } from "./doc-status";
 import { TextEditor } from "./TextEditor";
 import { fakeCodeDocuments } from "./test-code-documents";
-import { LINT_DELAY_MS } from "./diagnostics";
+import { allDiagnostics, LINT_DELAY_MS } from "./diagnostics";
 import { useDocErrors } from "./error-list";
 import { useLinkPrompt } from "../pdf/pdf-link-prompt";
 import { findInMarkdown } from "./preview-find";
@@ -1050,6 +1050,55 @@ test("turning_show_errors_off_and_on_keeps_a_markdown_files_problems", async () 
     () => expect(messages().sort()).toEqual(["Undefined control sequence", "x.png was not found"]),
     { timeout: 4000 }
   );
+});
+
+test("problems_of_a_text_since_changed_are_not_marked_when_errors_are_shown_again", async () => {
+  ipc.markdownRender.mockResolvedValueOnce({
+    body: "<h1>A</h1>",
+    has_math: false,
+    has_code: false,
+    has_mermaid: false,
+    problems: [{ lines: [3, 3], kind: "image_missing", message: "x.png was not found" }],
+  });
+  const { host, view } = await mountFile(p("/home/a/notes.md"), "# A\n\n![x](x.png)\n");
+  await waitFor(() => expect(host.querySelector(".cm-lintRange-error")).not.toBeNull());
+  // The render of the newer text does not come.
+  ipc.markdownRender.mockReturnValue(new Promise(() => undefined));
+  act(() => view.dispatch({ changes: { from: 0, insert: "new\n\n" } }));
+  act(() => useViewSettings.setState({ showErrors: false }));
+  act(() => useViewSettings.setState({ showErrors: true }));
+  await act(async () => undefined);
+  expect(allDiagnostics(view.state)).toEqual([]);
+});
+
+test("find_marks_a_new_render_only_once_the_page_has_drawn_it", async () => {
+  ipc.markdownRender.mockImplementation(async (_path: WirePath, text: string) => ({
+    body: `<p>${text}</p>`,
+    has_math: false,
+    has_code: false,
+    has_mermaid: false,
+    problems: [],
+  }));
+  const { view } = await mountFile(p("/home/a/notes.md"), "kern one\n");
+  const frame = screen.getByTitle(/^Preview of /) as HTMLIFrameElement;
+  const sent: { id: number; method: string }[] = [];
+  vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation((m: unknown) => {
+    sent.push(m as { id: number; method: string });
+  });
+  act(() => frame.dispatchEvent(new Event("load")));
+  act(() => useTabs.getState().setMarkdownView("t1", "preview"));
+  act(() => void findInMarkdown("t1"));
+  const field = within(await screen.findByTestId("preview-find")).getByRole("searchbox");
+  fireEvent.change(field, { target: { value: "kern" } });
+  const count = (method: string) => sent.filter((m) => m.method === method).length;
+  expect(count("find")).toBe(1);
+  act(() => view.dispatch({ changes: { from: 0, insert: "kern " } }));
+  await waitFor(() => expect(count("show")).toBeGreaterThan(1));
+  await act(async () => undefined);
+  expect(count("find")).toBe(1);
+  const show = sent.filter((m) => m.method === "show").pop()!;
+  fromPreview({ kernPreview: 1, id: show.id, result: null });
+  await waitFor(() => expect(count("find")).toBe(2));
 });
 
 test("a_markdown_tab_in_the_background_shows_its_render_once_it_is_active", async () => {

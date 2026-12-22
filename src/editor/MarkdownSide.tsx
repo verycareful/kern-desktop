@@ -2,7 +2,6 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { useEffect, useRef, type RefObject } from "react";
 import type { EditorView } from "@codemirror/view";
-import type { Text } from "@codemirror/state";
 import type { WirePath, WireRendered } from "../ipc";
 import { errorText } from "../ops/error-text";
 import { useOps } from "../ops/useOps";
@@ -65,30 +64,28 @@ export function MarkdownSide(props: {
   const syncScroll = mdView === "split";
   const sync = useRef<ScrollSync | null>(null);
   const doc = useEditorDoc(view);
-  const { rendered, error } = useRendered(path, doc);
+  const { rendered, source, error } = useRendered(path, doc);
   const theme = usePreviewTheme();
   const linkUrl = useLinkPrompt((s) => s.byTab[tabId]);
   const closeLink = useLinkPrompt((s) => s.close);
-  // The text each render was made from: a render only arrives for the text as it is.
-  const renderedFrom = useRef(new WeakMap<WireRendered, Text>());
 
+  // Problems of a render the text has moved on from would land on the wrong lines; the next
+  // render brings them again.
   useEffect(() => {
     if (!view.dom.isConnected) return;
-    if (rendered) renderedFrom.current.set(rendered, view.state.doc);
+    if (showErrors && (!source || source !== view.state.doc)) return;
     const list =
-      showErrors && rendered ? problemDiagnostics(view.state.doc, rendered.problems) : null;
+      showErrors && rendered && source ? problemDiagnostics(source, rendered.problems) : null;
     view.dispatch({ effects: setExternalDiagnostics.of({ source: "markdown", list }) });
-  }, [rendered, showErrors, view]);
+  }, [rendered, source, showErrors, view]);
 
   // The page's last problems, to mark again when the setting is turned back on.
   const lastPage = useRef<{ problems: PageProblem[]; from: WireRendered } | null>(null);
   const markPage = () => {
     const last = lastPage.current;
-    // Problems of a render the text has moved on from would land on the wrong lines; the next
-    // render brings them again.
     if (!last || !showErrors || !view.dom.isConnected) return;
-    if (renderedFrom.current.get(last.from) !== view.state.doc) return;
-    const list = problemDiagnostics(view.state.doc, last.problems, "preview");
+    if (last.from !== rendered || !source || source !== view.state.doc) return;
+    const list = problemDiagnostics(source, last.problems, "preview");
     view.dispatch({ effects: setExternalDiagnostics.of({ source: "preview", list }) });
   };
 
@@ -190,13 +187,15 @@ export function MarkdownSide(props: {
     };
   }, [tabId, view, preview]);
 
-  // The preview's find bar goes with the preview; a new render is searched again.
+  // The preview's find bar goes with the preview.
   useEffect(() => {
     if (mdView === "edit") closePreviewFind(tabId);
   }, [mdView, tabId]);
-  useEffect(() => {
-    if (rendered && previewFindOpen(tabId)) void searchPreview(tabId);
-  }, [rendered, tabId]);
+  // A new render is searched once the page has drawn all of it: colours and diagrams replace the
+  // text a match was marked in.
+  const searchAgain = () => {
+    if (previewFindOpen(tabId)) void searchPreview(tabId);
+  };
 
   const why = error ? errorText(error) : null;
   useEffect(() => {
@@ -216,6 +215,7 @@ export function MarkdownSide(props: {
         onScrollLine={onPreviewScroll}
         bar={<PreviewFindBar tabId={tabId} onClose={() => preview.current?.focus()} />}
         onProblems={onProblems}
+        onDrawn={searchAgain}
       />
       {linkUrl !== undefined && (
         <LinkPrompt url={linkUrl} holder="This document" onClose={() => closeLink(tabId)} />

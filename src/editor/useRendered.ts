@@ -14,7 +14,7 @@ import type { EditorDiagnostic } from "./diagnostics";
 
 // A Markdown document rendered by kernkraft (markdown_render) for the
 // preview, again once the text has rested for RENDER_PAUSE_MS. The first
-// render runs at once. An answer for text that has changed since it was asked
+// render is tried at once. An answer for text that has changed since it was asked
 // for is dropped, so a slow render never replaces a newer one. A render that
 // fails keeps the last good one on show and says why.
 
@@ -23,14 +23,16 @@ export const RENDER_PAUSE_MS = 300;
 
 export interface RenderState {
   rendered: WireRendered | null;
+  /** The text `rendered` was made from. */
+  source: Text | null;
   /** Why the last render failed; null once one succeeds. */
   error: WireError | null;
 }
 
 /** The render of `doc`, the text of the Markdown file at `path`; nothing while either is null. */
 export function useRendered(path: WirePath | null, doc: Text | null): RenderState {
-  const [state, setState] = useState<RenderState>({ rendered: null, error: null });
-  const shown = useRef(false);
+  const [state, setState] = useState<RenderState>({ rendered: null, source: null, error: null });
+  const tried = useRef(false);
   const key = path ? pathKey(path) : null;
 
   useEffect(() => {
@@ -39,19 +41,19 @@ export function useRendered(path: WirePath | null, doc: Text | null): RenderStat
     let current = true;
     const timer = setTimeout(
       () => {
+        tried.current = true;
         markdownRender(path, doc.toString()).then(
           (rendered) => {
             if (!current) return;
-            shown.current = true;
-            setState({ rendered, error: null });
+            setState({ rendered, source: doc, error: null });
           },
           (e: unknown) => {
             if (!current) return;
-            setState((s) => ({ rendered: s.rendered, error: toWireError(e) }));
+            setState((s) => ({ ...s, error: toWireError(e) }));
           }
         );
       },
-      shown.current ? RENDER_PAUSE_MS : 0
+      tried.current ? RENDER_PAUSE_MS : 0
     );
     return () => {
       clearTimeout(timer);

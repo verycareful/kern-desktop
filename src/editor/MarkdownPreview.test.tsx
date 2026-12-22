@@ -191,6 +191,37 @@ test("a_key_the_page_passes_on_is_pressed_on_the_frame_for_the_apps_keys", () =>
   expect(heard[0]!.target).toBe(frame);
 });
 
+test("a_key_that_cannot_be_the_apps_is_not_pressed", () => {
+  const { fromPage, load } = mount();
+  load();
+  const heard = vi.fn();
+  window.addEventListener("keydown", heard);
+  fromPage({ kernPreview: 1, event: { type: "key", key: "Delete", code: "Delete" } });
+  window.removeEventListener("keydown", heard);
+  expect(heard).not.toHaveBeenCalled();
+});
+
+test("the_owner_is_told_when_the_newest_render_is_drawn_and_not_of_an_older_one", async () => {
+  const onDrawn = vi.fn();
+  const { view, sent, fromPage, load } = mount({ rendered: rendered("<p>a</p>"), onDrawn });
+  load();
+  view.rerender(
+    <MarkdownPreview
+      rendered={rendered("<p>b</p>")}
+      name="notes.md"
+      theme={LIGHT}
+      onDrawn={onDrawn}
+    />
+  );
+  const [older, newest] = sent.filter((c) => c.method === "show");
+  fromPage({ kernPreview: 1, id: older!.id, result: null });
+  await act(async () => undefined);
+  expect(onDrawn).not.toHaveBeenCalled();
+  fromPage({ kernPreview: 1, id: newest!.id, result: null });
+  await act(async () => undefined);
+  expect(onDrawn).toHaveBeenCalledTimes(1);
+});
+
 test("the_handle_says_whether_the_page_has_the_focus", () => {
   const { ref, frame } = mount();
   expect(ref.current!.hasFocus()).toBe(false);

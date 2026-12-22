@@ -52,6 +52,24 @@ export type PreviewMethod =
   | "scrollToLine"
   | "topLine";
 
+/** Keys that act on the page's own text with Ctrl or Meta alone: copy, cut, paste, select all. */
+const PAGE_KEYS = new Set(["a", "c", "v", "x", "insert"]);
+
+/**
+ * Whether `e`, a key the page says was pressed there, can be one of the app's: F1 to F12, or any
+ * with Ctrl, Alt or Meta that is not the page's own. The page passes on no others; this holds
+ * should a document's script ever send one in its place.
+ */
+export function isAppKey(e: Extract<PreviewEvent, { type: "key" }>): boolean {
+  if (typeof e.key !== "string" || typeof e.code !== "string") return false;
+  if (/^F([1-9]|1[0-2])$/.test(e.key)) return true;
+  const [ctrl, alt, shift, meta] = [e.ctrlKey, e.altKey, e.shiftKey, e.metaKey].map(
+    (held) => held === true
+  );
+  if (!ctrl && !alt && !meta) return false;
+  return alt || shift || !PAGE_KEYS.has(e.key.toLowerCase());
+}
+
 type Pending = { resolve(value: unknown): void; reject(error: Error): void };
 
 /** Calls into the page in `frame`, and hands its events to `onEvent`. */
@@ -66,7 +84,8 @@ export class PreviewHost {
   private disposed = false;
 
   /**
-   * `onReload` is told when the page loads again after its first load (the frame reloaded): the
+   * Loads the page in `frame`, which must not have an address yet: a page that loaded before
+   * this listens would be waited for in vain. `onReload` is told when the page loads again after its first load (the frame reloaded): the
    * new page knows nothing it was told, so the caller tells it again.
    */
   constructor(
@@ -79,6 +98,7 @@ export class PreviewHost {
     this.onReload = onReload;
     window.addEventListener("message", this.onMessage);
     frame.addEventListener("load", this.onLoad);
+    frame.src = PREVIEW_URL;
   }
 
   /** Calls `method` in the page; calls made before the page has loaded wait for it. */
