@@ -86,6 +86,9 @@ fn env(label: &str) -> Env {
             kern_lib::pick::pick_pdfs,
             kern_lib::pick::pick_folder,
             kern_lib::pick::pick_save_pdf,
+            kern_lib::compact::compact_stage,
+            kern_lib::compact::compact_save,
+            kern_lib::compact::compact_discard,
         ])
         .build(tauri::generate_context!())
         .unwrap();
@@ -1246,9 +1249,9 @@ fn every_window_reads_the_binds_and_only_the_settings_window_changes_them() {
 
 /// The kernkraft PDF commands a window that shows a PDF sends: opening and closing it, a page's
 /// size, picture, text, search hits, links and annotations, an edit with its undo and redo, the
-/// save and the compacted copy of the open document, the jobs, and the font list read once at
+/// save, the jobs, and the font list read once at
 /// start. Merge, extract and split are in PDF_FILE_COMMANDS.
-const PDF_VIEW_COMMANDS: [&str; 17] = [
+const PDF_VIEW_COMMANDS: [&str; 16] = [
     "pdf_open",
     "pdf_close",
     "pdf_page_info",
@@ -1262,7 +1265,6 @@ const PDF_VIEW_COMMANDS: [&str; 17] = [
     "pdf_undo",
     "pdf_redo",
     "pdf_save",
-    "pdf_compact",
     "pdf_cancel_job",
     "pdf_job_progress",
     "pdf_set_system_fonts",
@@ -1332,16 +1334,35 @@ fn merge_extract_and_split_are_allowed_in_doc_and_editor_windows() {
     }
 }
 
-/// A compacted copy is made from the open document (`pdf_compact`); a file that is not open has
-/// no document to copy from, so no window that shows a PDF asks for one by its path.
+/// Kern's own commands for a compacted copy (compact.rs).
+const COMPACT_COMMANDS: [&str; 3] = ["compact_stage", "compact_save", "compact_discard"];
+
+/// A compacted copy is made from the open document through Kern's own commands, which make it in
+/// a private folder first. No window that shows a PDF has kernkraft write one straight to a path.
 #[test]
-fn doc_and_editor_windows_are_refused_a_compacted_copy_of_a_file_by_its_path() {
+fn a_compacted_copy_is_made_through_kerns_own_commands() {
     for label in ["doc-1", "editor-1"] {
-        let err = invoke(&env(label), &kernkraft("pdf_compact_file"), json!({})).unwrap_err();
-        assert!(
-            err.as_str().unwrap().contains("not allowed"),
-            "{label}: {err}"
-        );
+        let e = env(label);
+        for cmd in ["pdf_compact", "pdf_compact_file"] {
+            let err = invoke(&e, &kernkraft(cmd), json!({})).unwrap_err();
+            assert!(
+                err.as_str().unwrap().contains("not allowed"),
+                "{label} {cmd}: {err}"
+            );
+        }
+    }
+    for (label, allowed) in [
+        ("main", true),
+        ("doc-1", true),
+        ("editor-1", true),
+        ("settings", false),
+    ] {
+        let e = env(label);
+        for cmd in COMPACT_COMMANDS {
+            let err = invoke(&e, cmd, json!({})).unwrap_err();
+            let refused = err.as_str().is_some_and(|s| s.contains("not allowed"));
+            assert_eq!(refused, !allowed, "{label} {cmd}: {err}");
+        }
     }
 }
 

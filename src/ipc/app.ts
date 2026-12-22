@@ -637,6 +637,23 @@ export const pickSavePdf = (title: string, folder?: WirePath, fileName?: string)
     fileName: fileName ?? null,
   });
 
+/** A compacted copy of an open PDF that waits to be saved; the sizes are in bytes. */
+export interface CompactedCopy {
+  id: number;
+  /** The size of the document's file now. */
+  before: number;
+  after: number;
+}
+/**
+ * Makes a compacted copy of the open PDF `handle`, whose file is `path`, with its unsaved changes.
+ * `job` is a number pdfCancelJob takes. The copy waits until it is saved or discarded.
+ */
+export const compactStage = (handle: number, path: WirePath, job: number) =>
+  invoke<CompactedCopy>("compact_stage", { handle, path, job });
+/** Writes copy `id` to `out`, never over a file (`Exists`, and the copy still waits). */
+export const compactSave = (id: number, out: WirePath) => invoke<null>("compact_save", { id, out });
+export const compactDiscard = (id: number) => invoke<null>("compact_discard", { id });
+
 export const dragOut = (paths: WirePath[]) => invoke<void>("drag_out", { paths });
 /** Answers kern://drag-over: the backend then shows the pointer what Kern will do at that place. */
 export const dndTarget = (drag: number, target: DragTarget) =>

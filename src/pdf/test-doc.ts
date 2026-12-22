@@ -47,6 +47,7 @@ export function testDoc(over: Partial<PdfDoc> = {}): PdfDoc {
     askSaveAs: () => undefined,
     saveAs: async () => ({ status: "saved" }),
     askCompactedCopy: () => undefined,
+    compacted: null,
     saveCompactedCopy: async () => ({ status: "saved" }),
     saveForClose: async () => true,
     reload: async () => undefined,

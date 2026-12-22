@@ -9,7 +9,8 @@ const ipc = vi.hoisted(() => ({
   pdfPageInfo: vi.fn(),
   pdfClose: vi.fn(),
   pdfApply: vi.fn(),
-  pdfCompact: vi.fn(),
+  compactStage: vi.fn(),
+  compactSave: vi.fn(),
   docOpened: vi.fn(),
   docClosed: vi.fn(),
   on: vi.fn(),
@@ -81,7 +82,8 @@ beforeEach(() => {
   ipc.entryOf.mockRejectedValue(wireError("NotFound"));
   ipc.watchDir.mockResolvedValue(undefined);
   ipc.unwatchDir.mockResolvedValue(undefined);
-  ipc.pdfCompact.mockResolvedValue(undefined);
+  ipc.compactStage.mockResolvedValue({ id: 5, before: 2000, after: 1000 });
+  ipc.compactSave.mockResolvedValue(null);
   disk = "same";
   handlers = {};
 });
@@ -229,7 +231,7 @@ test.each([
     expect(field).toHaveValue("/home/a/book_compacted.pdf");
     fireEvent.keyDown(field, { key: "Enter" });
     await waitFor(() =>
-      expect(ipc.pdfCompact).toHaveBeenCalledWith(11, p("/home/a/book_compacted.pdf"))
+      expect(ipc.compactSave).toHaveBeenCalledWith(5, p("/home/a/book_compacted.pdf"))
     );
     await waitFor(() => expect(screen.queryByTestId("save-as-dialog")).toBeNull());
   }

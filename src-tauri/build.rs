@@ -74,6 +74,9 @@ const COMMANDS: &[&str] = &[
     "pick_pdfs",
     "pick_folder",
     "pick_save_pdf",
+    "compact_stage",
+    "compact_save",
+    "compact_discard",
 ];
 
 fn main() {

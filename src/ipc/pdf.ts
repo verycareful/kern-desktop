@@ -388,10 +388,6 @@ export const pdfSave = (
   job?: JobId
 ) => invoke<WireStamp>(cmd("pdf_save"), { handle, path, expect, modified, job });
 
-/** Writes a compacted copy to `out` (never over a file); answers its path. */
-export const pdfCompact = (handle: PdfHandle, out: WirePath, job?: JobId) =>
-  invoke<WirePath>(cmd("pdf_compact"), { handle, out, job });
-
 // ---- drawing ----
 
 /** The size of the picture `pdfRender` makes: ask first, a picture is up to 1 GiB. */

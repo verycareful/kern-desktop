@@ -5,7 +5,7 @@ import { displayPath, type WirePath } from "../ipc";
 import { ExternalModificationPrompt, RecreatePrompt, SaveAsDialog } from "../editor/DocPrompts";
 import { Modal } from "../ops/Modal";
 import { baseName } from "../ops/labels";
-import { compactedName } from "./compacted-name";
+import { compactedName, compactedSizes } from "./compacted-copy";
 import { CopyFirstPrompt } from "./CopyFirstPrompt";
 import type { PdfDoc } from "./usePdfDoc";
 
@@ -33,6 +33,42 @@ function ReloadPrompt(props: { path: WirePath; onReload(): void; onCancel(): voi
           Discard my changes and reload
         </button>
         <button ref={cancel} type="button" className="kern-button" onClick={props.onCancel}>
+          Cancel
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+function CompactPrompt({ path, doc }: { path: WirePath; doc: PdfDoc }) {
+  const cancel = useRef<HTMLButtonElement>(null);
+  const title = "Save a compacted copy";
+  if (doc.compacted) {
+    return (
+      <SaveAsDialog
+        path={path}
+        title={title}
+        suggestion={compactedName(displayPath(path))}
+        lossyNote={`${compactedSizes(doc.compacted)} It is a new file that holds the PDF as it is now without the history of earlier saves, and the file shown here is left alone.`}
+        save={(target) => doc.saveCompactedCopy(target)}
+        onCancel={doc.cancelPrompt}
+      />
+    );
+  }
+  return (
+    <Modal
+      role="dialog"
+      label={title}
+      initialFocus={cancel}
+      onEscape={doc.cancelPrompt}
+      testId="compact-making"
+    >
+      <h2 className="kern-modal-title">{title}</h2>
+      <p className="kern-modal-text" role="status">
+        Making a compacted copy of {baseName(path)}…
+      </p>
+      <div className="kern-modal-actions">
+        <button ref={cancel} type="button" className="kern-button" onClick={doc.cancelPrompt}>
           Cancel
         </button>
       </div>
@@ -69,16 +105,7 @@ export function PdfPrompts(props: { path: WirePath; doc: PdfDoc }) {
         <SaveAsDialog path={path} lossyNote={null} save={doc.saveAs} onCancel={doc.cancelPrompt} />
       );
     case "compact":
-      return (
-        <SaveAsDialog
-          path={path}
-          title="Save a compacted copy"
-          suggestion={compactedName(displayPath(path))}
-          lossyNote="A compacted copy is a new file. It holds the PDF as it is now without the history of earlier saves, and the file shown here is left alone."
-          save={(target) => doc.saveCompactedCopy(target)}
-          onCancel={doc.cancelPrompt}
-        />
-      );
+      return <CompactPrompt path={path} doc={doc} />;
     case "copyFirst":
       return (
         <CopyFirstPrompt
