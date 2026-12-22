@@ -146,6 +146,22 @@ export function MarkdownPreview(props: {
     host.current?.call("setTheme", theme).catch(() => undefined);
   }, [theme]);
 
+  // A frame shown again (its tab chosen, or Edit left for Preview) is made to draw once: WebKitGTK
+  // may leave a frame that comes back from display: none unpainted until the next input event.
+  // Not seen in the driver suite, where it draws either way; this asks for one more paint.
+  const wasShown = useRef(shownOnScreen);
+  useEffect(() => {
+    const was = wasShown.current;
+    wasShown.current = shownOnScreen;
+    const el = frame.current;
+    if (was || !shownOnScreen || !el) return;
+    el.style.transform = "translateZ(0)";
+    const id = requestAnimationFrame(() => {
+      el.style.transform = "";
+    });
+    return () => cancelAnimationFrame(id);
+  }, [shownOnScreen]);
+
   useEffect(() => {
     if (!rendered || !shownOnScreen || told.current.rendered === rendered) return;
     told.current.rendered = rendered;

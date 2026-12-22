@@ -197,3 +197,15 @@ test("the_handle_says_whether_the_page_has_the_focus", () => {
   frame.focus();
   expect(ref.current!.hasFocus()).toBe(document.activeElement === frame);
 });
+
+test("a_frame_shown_again_is_made_to_paint_once", async () => {
+  const { view, frame } = mount({ shown: true });
+  expect(frame.style.transform).toBe("");
+  view.rerender(<MarkdownPreview rendered={null} shown={false} name="notes.md" theme={LIGHT} />);
+  expect(frame.style.transform).toBe("");
+  view.rerender(<MarkdownPreview rendered={null} shown name="notes.md" theme={LIGHT} />);
+  // A tab chosen again, or Edit left for Preview: one change of style asks for a paint.
+  expect(frame.style.transform).not.toBe("");
+  await act(() => new Promise((r) => requestAnimationFrame(() => r(undefined))));
+  expect(frame.style.transform).toBe("");
+});
