@@ -127,8 +127,8 @@
   margin: 0;
 }
 
-/* Colouring by kernkraft (code-colours.ts): each class as `tok-<class>`. Some selectors also name
-   the classes of the lezer highlighter the editor used before; they match nothing now. The
+/* Colouring by kernkraft (code-colours.ts): each class as `tok-<class>`. Function, variable,
+   property, operator and punctuation keep the text colour, as most themes leave them. The
    colours come from the theme's tokens, so they follow the system theme and its accent; the six
    document-format hues (files.css) are not used here. */
 .kern-doc-host .tok-keyword,
@@ -137,35 +137,20 @@
 }
 
 .kern-doc-host .tok-string,
-.kern-doc-host .tok-string2,
-.kern-doc-host .tok-inserted,
 .kern-doc-host .tok-escape,
 .kern-doc-host .tok-regex {
   color: color-mix(in srgb, var(--kern-accent) 55%, var(--kern-text));
 }
 
 .kern-doc-host .tok-number,
-.kern-doc-host .tok-bool,
-.kern-doc-host .tok-atom,
-.kern-doc-host .tok-literal,
-.kern-doc-host .tok-typeName,
-.kern-doc-host .tok-className,
-.kern-doc-host .tok-namespace,
-.kern-doc-host .tok-macroName,
-.kern-doc-host .tok-labelName,
 .kern-doc-host .tok-constant,
 .kern-doc-host .tok-type,
 .kern-doc-host .tok-attribute {
   color: var(--kern-accent-secondary);
 }
 
-.kern-doc-host .tok-comment,
-.kern-doc-host .tok-meta,
-.kern-doc-host .tok-deleted {
-  color: var(--kern-text-dim);
-}
-
 .kern-doc-host .tok-comment {
+  color: var(--kern-text-dim);
   font-style: italic;
 }
 
@@ -178,15 +163,20 @@
   font-style: italic;
 }
 
-.kern-doc-host .tok-link,
-.kern-doc-host .tok-url {
+.kern-doc-host .tok-link {
   color: var(--kern-link);
   text-decoration: underline;
 }
 
+/* Text kernkraft's colour rules mark as not valid: the wavy line of an error, in the red of the
+   error marks below. */
+.kern-doc-host .tok-invalid {
+  text-decoration: underline wavy #d11;
+}
+
 /* Syntax errors (diagnostics.ts). The underline and the gutter marker keep @codemirror/lint's own
    red, the colour an error has in every editor; the hover card follows the theme. The source of an
-   error (parser, kernkraft) is Kern's own bookkeeping and is not shown. */
+   error (kernkraft) is Kern's own bookkeeping and is not shown. */
 .kern-doc-host .cm-tooltip {
   color: var(--kern-text);
   background: var(--kern-surface);
