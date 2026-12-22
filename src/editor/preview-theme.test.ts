@@ -20,8 +20,10 @@ test("the_preview_takes_the_apps_tokens_and_its_link_colour_as_accent", () => {
     sunken: "#161617ff",
     border: "#333333ff",
     accent: "#ff0000ff",
+    "font-ui": '"Noto Sans", system-ui',
+    "font-mono": "Fira Code",
   });
-  expect(previewTheme(el)).toEqual({
+  expect(previewTheme(el, 1.5)).toEqual({
     dark: true,
     background: "#000000ff",
     text: "#eeeeeeff",
@@ -29,7 +31,17 @@ test("the_preview_takes_the_apps_tokens_and_its_link_colour_as_accent", () => {
     accent: "#88aaffff",
     surface: "#161617ff",
     border: "#333333ff",
+    textFont: '"Noto Sans", system-ui',
+    codeFont: "Fira Code",
+    fontSize: 24,
   });
+  el.remove();
+});
+
+test("a_zoom_that_is_not_a_positive_number_is_the_unzoomed_size", () => {
+  const el = root({ scheme: "light" });
+  expect(previewTheme(el, Number.NaN).fontSize).toBe(16);
+  expect(previewTheme(el, 0).fontSize).toBe(16);
   el.remove();
 });
 

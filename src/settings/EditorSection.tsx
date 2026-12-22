@@ -39,7 +39,7 @@ export function EditorSection(props: { settings: Settings }) {
           onChange={(show_errors) => edit({ show_errors })}
         />
       </Row>
-      <Row id="text_size" note="Editor text only">
+      <Row id="text_size" note="Editor text and the Markdown preview">
         <div className="kern-settings-stepper">
           <button
             type="button"

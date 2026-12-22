@@ -18,6 +18,9 @@ const LIGHT: PreviewTheme = {
   accent: "#3f5b8bff",
   surface: "#f1f2f4ff",
   border: "#ddddddff",
+  textFont: '"Outfit", system-ui, sans-serif',
+  codeFont: '"IBM Plex Mono", monospace',
+  fontSize: 16,
 };
 const DARK: PreviewTheme = { ...LIGHT, dark: true, background: "#000000ff" };
 
