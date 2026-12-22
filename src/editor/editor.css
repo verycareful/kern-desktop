@@ -127,31 +127,47 @@
   margin: 0;
 }
 
-/* Colouring by kernkraft (code-colours.ts): each class as `tok-<class>`. Function, variable,
-   property, operator and punctuation keep the text colour, as most themes leave them. The
-   colours come from the theme's tokens, so they follow the system theme and its accent; the six
-   document-format hues (files.css) are not used here. */
-.kern-doc-host .tok-keyword,
+/* Colouring by kernkraft (code-colours.ts): each class as `tok-<class>`, in the code colours of
+   theme/code-colours.ts, the same as Kern Android's. Variables and punctuation keep the text
+   colour, as most editors leave them. */
+.kern-doc-host .tok-keyword {
+  color: var(--kern-code-keyword);
+}
+
 .kern-doc-host .tok-tag {
-  color: var(--kern-accent);
+  color: var(--kern-code-tag);
 }
 
 .kern-doc-host .tok-string,
-.kern-doc-host .tok-escape,
 .kern-doc-host .tok-regex {
-  color: color-mix(in srgb, var(--kern-accent) 55%, var(--kern-text));
+  color: var(--kern-code-string);
 }
 
+.kern-doc-host .tok-escape,
 .kern-doc-host .tok-number,
-.kern-doc-host .tok-constant,
-.kern-doc-host .tok-type,
+.kern-doc-host .tok-constant {
+  color: var(--kern-code-number);
+}
+
+.kern-doc-host .tok-type {
+  color: var(--kern-code-type);
+}
+
+.kern-doc-host .tok-function {
+  color: var(--kern-code-function);
+}
+
+.kern-doc-host .tok-property,
 .kern-doc-host .tok-attribute {
-  color: var(--kern-accent-secondary);
+  color: var(--kern-code-property);
+}
+
+.kern-doc-host .tok-operator {
+  color: var(--kern-code-operator);
 }
 
 .kern-doc-host .tok-comment {
-  color: var(--kern-text-dim);
-  font-style: italic;
+  color: var(--kern-code-comment);
 }
 
 .kern-doc-host .tok-heading,
