@@ -979,6 +979,47 @@ fn the_windows_that_show_text_may_render_markdown_and_check_syntax() {
     }
 }
 
+/// Every window that shows text opens it in kernkraft for its colours and syntax errors, passes on
+/// its edits and closes it; the settings window may do none of it.
+#[test]
+fn the_windows_that_show_text_may_keep_a_code_document_open() {
+    for window in ["doc-1", "editor-1", "main"] {
+        let e = env(window);
+        let call = |cmd: &str, args| invoke(&e, &kernkraft(cmd), args).unwrap();
+        let open = call(
+            "code_open",
+            json!({"language": "rust", "text": "fn a() {}"}),
+        );
+        let handle = &open["handle"];
+        let changes = json!([{"from": 0, "to": 2, "text": "let"}]);
+        let edit = json!({"handle": handle, "revision": 0, "changes": changes});
+        assert_eq!(call("code_edit", edit), json!(1), "{window}");
+        let range = json!({"handle": handle, "revision": 1, "from": 0, "to": 3});
+        assert_eq!(
+            call("code_highlight", range)[0]["class"],
+            "keyword",
+            "{window}"
+        );
+        let errors = call("code_check", json!({"handle": handle, "revision": 1}));
+        assert_ne!(errors, json!([]), "{window}");
+        call("code_close", json!({"handle": handle}));
+    }
+    let settings = env("settings");
+    for cmd in [
+        "code_open",
+        "code_edit",
+        "code_highlight",
+        "code_check",
+        "code_close",
+    ] {
+        let err = invoke(&settings, &kernkraft(cmd), json!({})).unwrap_err();
+        assert!(
+            err.as_str().is_some_and(|s| s.contains("not allowed")),
+            "{cmd}: {err}"
+        );
+    }
+}
+
 #[test]
 fn a_document_window_may_write_the_settings_for_its_panels_and_the_value_is_kept() {
     let e = env("doc-1");

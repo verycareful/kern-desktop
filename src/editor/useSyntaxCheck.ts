@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { useEffect, useRef } from "react";
+import type { Text } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import {
   codeCheck,
@@ -10,6 +11,7 @@ import {
   type WireCodeLanguage,
 } from "../ipc";
 import { MAX_CODE_UNITS } from "./code-colours";
+import { codeSession } from "./code-session";
 import { setExternalDiagnostics } from "./diagnostics";
 import { useEditorDoc } from "./useEditorDoc";
 
@@ -46,16 +48,21 @@ export function widen(text: string, from: number, to: number): { from: number; t
   return { from: text.length - 1, to: text.length };
 }
 
-/** The errors of `text` as kernkraft reads it: as `format`, else as the code `language`. */
+/**
+ * The errors of `doc`, the text of `view`, as kernkraft reads it: as `format`, else as the code
+ * `language` it is open in (code-session.ts). Null when the editor has moved on from `doc`.
+ */
 async function exactErrors(
+  view: EditorView,
   format: SyntaxFormat | null,
   language: string | null,
-  text: string
-): Promise<{ from: number; to: number; message: string }[]> {
-  if (format) return syntaxCheck(format, text);
-  if (!language) return [];
-  if (text.length > MAX_CODE_UNITS) return [];
-  const found = await codeCheck(language, text);
+  doc: Text
+): Promise<{ from: number; to: number; message: string }[] | null> {
+  if (format) return syntaxCheck(format, doc.toString());
+  if (!language || doc.length > MAX_CODE_UNITS) return [];
+  const found = await view.plugin(codeSession(language))?.ask(doc, codeCheck);
+  if (!found) return null;
+  const text = doc.toString();
   return found.map((e) => ({ ...widen(text, e.from, e.to), message: codeErrorMessage(e) }));
 }
 
@@ -88,17 +95,18 @@ export function useSyntaxCheck(view: EditorView | null, language: WireCodeLangua
       return;
     }
     const timer = setTimeout(() => {
-      const text = doc.toString();
-      exactErrors(format, code, text).then(
-        (found) =>
+      exactErrors(view, format, code, doc).then(
+        (found) => {
+          if (!found) return;
           settle(
             found.map((d) => ({
-              from: Math.min(d.from, text.length),
-              to: Math.min(Math.max(d.to, d.from), text.length),
+              from: Math.min(d.from, doc.length),
+              to: Math.min(Math.max(d.to, d.from), doc.length),
               message: d.message,
               source: "kernkraft" as const,
             }))
-          ),
+          );
+        },
         () => settle(null)
       );
     }, CHECK_PAUSE_MS);

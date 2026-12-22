@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import type { Extension, Range } from "@codemirror/state";
+import { Facet, type Extension, type Range } from "@codemirror/state";
 import {
   Decoration,
   ViewPlugin,
@@ -8,15 +8,17 @@ import {
   type EditorView,
   type ViewUpdate,
 } from "@codemirror/view";
-import { codeHighlight, type WireSpan } from "../ipc";
+import { codeHighlight, toWireError, type WireError, type WireSpan } from "../ipc";
+import { codeSession, type CodeSession } from "./code-session";
 
-// Colours for a code file, from kernkraft (code_highlight). The editor asks for the text on screen
-// and a margin around it, and keeps what each answer coloured: scrolling within that stretch asks
+// Colours for a code file, from kernkraft (code_highlight, asked through code-session.ts). The
+// editor asks for the text on screen and a margin around it, and keeps what each answer coloured: scrolling within that stretch asks
 // nothing, and scrolling past it asks at once for the new part while the colours already shown
 // stay. After an edit it asks again once the text has rested for COLOUR_PAUSE_MS; until then the
 // old colours move with the text. At most one call is in flight: an ask while one runs waits for
 // it and then asks once for where the view is by then. An answer for text that has changed since
-// it was asked for is dropped, and a call that fails keeps the colours already shown. A text
+// it was asked for is dropped, and a call that fails keeps the colours already shown and is told to
+// `colourOutcome`. A text
 // longer than kernkraft colours (MAX_CODE_UNITS) is left plain and never sent. Each class is
 // styled as `tok-<class>` in editor.css.
 
@@ -92,27 +94,24 @@ export function mergeColours(
   });
 }
 
-type Highlight = typeof codeHighlight;
+/** Told how each colour call ended: with why it failed, or null when it worked. */
+export const colourOutcome = Facet.define<(failure: WireError | null) => void>();
 
-/** One colouring extension per language and highlighter, so a reconfigure keeps the same plugin. */
-const made = new Map<Highlight, Map<string, Extension>>();
+/** One extension per language, so a reconfigure keeps the same plugins. */
+const made = new Map<string, Extension>();
 
 /** The colouring of a file in kernkraft's language `language`. */
-export function codeColours(language: string, highlight: Highlight = codeHighlight): Extension {
-  let byLanguage = made.get(highlight);
-  if (!byLanguage) {
-    byLanguage = new Map();
-    made.set(highlight, byLanguage);
-  }
-  let found = byLanguage.get(language);
+export function codeColours(language: string): Extension {
+  let found = made.get(language);
   if (!found) {
-    found = colourPlugin(language, highlight);
-    byLanguage.set(language, found);
+    const session = codeSession(language);
+    found = [session, colourPlugin((view) => view.plugin(session))];
+    made.set(language, found);
   }
   return found;
 }
 
-function colourPlugin(language: string, highlight: Highlight): Extension {
+function colourPlugin(sessionOf: (view: EditorView) => CodeSession | null): Extension {
   return ViewPlugin.fromClass(
     class {
       decorations: DecorationSet = Decoration.none;
@@ -183,9 +182,15 @@ function colourPlugin(language: string, highlight: Highlight): Extension {
         const edited = this.edited;
         this.edited = false;
         this.running = true;
+        const tell = (failure: WireError | null) =>
+          this.view.state.facet(colourOutcome).forEach((told) => told(failure));
         try {
-          const spans = await highlight(language, doc.toString(), lo, hi);
-          if (this.gone || this.view.state.doc !== doc) return;
+          const spans = await sessionOf(this.view)?.ask(doc, (handle, revision) =>
+            codeHighlight(handle, revision, lo, hi)
+          );
+          if (this.gone) return;
+          if (spans) tell(null);
+          if (!spans || this.view.state.doc !== doc) return;
           this.decorations = mergeColours(this.decorations, lo, hi, spans, doc.length);
           const was = edited ? null : this.covered;
           this.covered =
@@ -193,8 +198,10 @@ function colourPlugin(language: string, highlight: Highlight): Extension {
               ? { from: Math.min(was.from, lo), to: Math.max(was.to, hi) }
               : { from: lo, to: hi };
           this.view.dispatch({});
-        } catch {
-          // The colours already shown stand.
+        } catch (e) {
+          // The colours already shown stand, and what was not coloured is asked for again.
+          this.edited ||= edited;
+          if (!this.gone) tell(toWireError(e));
         } finally {
           this.running = false;
           if (!this.gone && (this.again || this.view.state.doc !== doc)) {

@@ -53,13 +53,26 @@ const common = (text: string, showErrors: boolean) => ({
   "plugin:kernkraft-tauri|volumes_list": { mounted: [], unmounted: [], problems: [] },
   "plugin:kernkraft-tauri|volumes_problems_take": [],
   "plugin:kernkraft-tauri|code_language": { id: "rust", name: "Rust", syntax_format: null },
+  // The open text is kept on the window, as each mock is a function of its own there.
+  "plugin:kernkraft-tauri|code_open": (args: Record<string, unknown>) => {
+    (window as unknown as { codeText: string }).codeText = String(args.text);
+    return { handle: 1, revision: 0 };
+  },
+  "plugin:kernkraft-tauri|code_edit": (args: Record<string, unknown>) => {
+    const page = window as unknown as { codeText: string };
+    const changes = args.changes as { from: number; to: number; text: string }[];
+    for (const c of [...changes].reverse()) {
+      page.codeText = page.codeText.slice(0, c.from) + c.text + page.codeText.slice(c.to);
+    }
+    return Number(args.revision) + 1;
+  },
   "plugin:kernkraft-tauri|code_highlight": [],
   // An unexpected `let` after a line that lacks its semicolon, as kernkraft reports one.
-  "plugin:kernkraft-tauri|code_check": (args: Record<string, unknown>) => {
+  "plugin:kernkraft-tauri|code_check": () => {
     const errors: { from: number; to: number; kind: string; symbol: string }[] = [];
     let at = 0;
     let open = false;
-    for (const line of String(args.text).split("\n")) {
+    for (const line of (window as unknown as { codeText: string }).codeText.split("\n")) {
       const lead = line.length - line.trimStart().length;
       if (open && line.trimStart().startsWith("let")) {
         errors.push({ from: at + lead, to: at + lead + 3, kind: "unexpected", symbol: "let" });

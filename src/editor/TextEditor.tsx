@@ -41,7 +41,7 @@ import { ReadOnlyBanner } from "./ReadOnlyBanner";
 import { MOVED_ONTO_OPEN } from "./read-only-text";
 import { useTextDoc } from "./useTextDoc";
 import { loadMarkdownKeys } from "./language";
-import { codeColours } from "./code-colours";
+import { codeColours, colourOutcome } from "./code-colours";
 import { diagnosticsSource, externalDiagnostics } from "./diagnostics";
 import { nextDiagnostic, previousDiagnostic, setDiagnosticsEffect } from "@codemirror/lint";
 import { errorEntries, registerErrors, useDocErrors, type ErrorEntry } from "./error-list";
@@ -162,6 +162,8 @@ export function TextEditor(props: {
   // Where the text settled, until the user scrolls away from it.
   const placedPx = useRef<number | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
+  // A failure to colour the file has been said, until a colour call works again.
+  const coloursFailed = useRef(false);
   const parts = useRef({
     readOnly: new Compartment(),
     wrap: new Compartment(),
@@ -183,6 +185,7 @@ export function TextEditor(props: {
     zoom,
     showErrors,
     textShown,
+    name: baseName(path),
   };
   const latest = useRef(now);
   useLayoutEffect(() => {
@@ -270,6 +273,14 @@ export function TextEditor(props: {
         parts.current.wrap.of(latest.current.wordWrap ? EditorView.lineWrapping : []),
         parts.current.zoom.of(zoomTheme(latest.current.zoom)),
         parts.current.language.of([]),
+        colourOutcome.of((failure) => {
+          if (failure && !coloursFailed.current) {
+            useOps
+              .getState()
+              .notify(`${latest.current.name} could not be coloured: ${errorText(failure)}`);
+          }
+          coloursFailed.current = failure !== null;
+        }),
         // The outside lists stay while the setting is off, so turning it on shows them again.
         externalDiagnostics(),
         parts.current.errors.of(latest.current.showErrors ? diagnosticsSource() : []),

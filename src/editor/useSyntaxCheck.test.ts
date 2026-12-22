@@ -6,11 +6,17 @@ import { EditorView } from "@codemirror/view";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { WireDiagnostic } from "../ipc";
 
-const ipc = vi.hoisted(() => ({ syntaxCheck: vi.fn(), codeCheck: vi.fn() }));
+const ipc = vi.hoisted(() => ({
+  syntaxCheck: vi.fn(),
+  codeOpen: vi.fn(),
+  codeCheck: vi.fn(),
+  codeClose: vi.fn(),
+}));
 vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
 
 import { allDiagnostics, diagnosticsSource } from "./diagnostics";
 import { MAX_CODE_UNITS } from "./code-colours";
+import { codeSession } from "./code-session";
 import { CHECK_PAUSE_MS, codeErrorMessage, useSyntaxCheck, widen } from "./useSyntaxCheck";
 
 async function editorFor(_name: string, doc: string): Promise<EditorView> {
@@ -110,6 +116,8 @@ describe("code files", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     ipc.codeCheck.mockReset();
+    ipc.codeOpen.mockReset().mockResolvedValue({ handle: 7, revision: 0 });
+    ipc.codeClose.mockReset().mockResolvedValue(null);
     ipc.syntaxCheck.mockReset();
   });
   afterEach(() => {
@@ -126,13 +134,17 @@ describe("code files", () => {
   test("a_code_language_is_checked_by_code_check_and_worded_here", async () => {
     const text = "fn main() { let x = 1 }\n";
     view = new EditorView({
-      state: EditorState.create({ doc: text, extensions: [diagnosticsSource()] }),
+      state: EditorState.create({
+        doc: text,
+        extensions: [codeSession("rust"), diagnosticsSource()],
+      }),
       parent: document.body,
     });
     ipc.codeCheck.mockResolvedValue([{ from: 21, to: 21, kind: "missing", symbol: ";" }]);
     renderHook(() => useSyntaxCheck(view, RUST_FILE));
     await act(() => vi.advanceTimersByTimeAsync(CHECK_PAUSE_MS));
-    expect(ipc.codeCheck).toHaveBeenCalledWith("rust", text);
+    expect(ipc.codeOpen).toHaveBeenCalledWith("rust", text);
+    expect(ipc.codeCheck).toHaveBeenCalledWith(7, 0);
     expect(ipc.syntaxCheck).not.toHaveBeenCalled();
     const found = allDiagnostics(view.state);
     expect(found.map((d) => [d.from, d.to, d.message, d.source])).toEqual([
@@ -153,18 +165,22 @@ describe("code files", () => {
     view = new EditorView({
       state: EditorState.create({
         doc: "x".repeat(MAX_CODE_UNITS + 1),
-        extensions: [diagnosticsSource()],
+        extensions: [codeSession("rust"), diagnosticsSource()],
       }),
       parent: document.body,
     });
     renderHook(() => useSyntaxCheck(view, RUST_FILE));
     await act(() => vi.advanceTimersByTimeAsync(CHECK_PAUSE_MS));
+    expect(ipc.codeOpen).not.toHaveBeenCalled();
     expect(ipc.codeCheck).not.toHaveBeenCalled();
   });
 
   test("a_check_format_wins_over_the_code_language", async () => {
     view = new EditorView({
-      state: EditorState.create({ doc: "[]", extensions: [diagnosticsSource()] }),
+      state: EditorState.create({
+        doc: "[]",
+        extensions: [codeSession("rust"), diagnosticsSource()],
+      }),
       parent: document.body,
     });
     ipc.syntaxCheck.mockResolvedValue([]);

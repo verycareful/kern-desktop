@@ -380,13 +380,44 @@ export interface WireCodeError {
 export const codeLanguage = (path: string, mime?: string) =>
   invoke<WireCodeLanguage | null>(cmd("code_language"), { path, mime: mime ?? null });
 
-/** The coloured spans of `text` that touch UTF-16 code units `from..to`, cut to that range. */
-export const codeHighlight = (language: string, text: string, from: number, to: number) =>
-  invoke<WireSpan[]>(cmd("code_highlight"), { language, text, from, to });
+/** A code file's text open in kernkraft, and the revision of the text it holds. */
+export interface WireCodeDocument {
+  handle: number;
+  revision: number;
+}
 
-/** The syntax errors of `text`, in order; none for a language without a grammar to check. */
-export const codeCheck = (language: string, text: string) =>
-  invoke<WireCodeError[]>(cmd("code_check"), { language, text });
+/** UTF-16 code units `from..to` of the text replaced by `text`. */
+export interface WireCodeChange {
+  from: number;
+  to: number;
+  text: string;
+}
+
+// Each call on an open document names the revision it is about. One the document is not at is
+// refused as WrongRevision, a change that does not fit the text as BadChange, and a handle that is
+// not open as UnknownHandle; the text is then opened again. An edit is waited for before anything
+// is asked about the revision it gives. A document closes with its window.
+
+/** Opens `text`, a file in the language `language` (a WireCodeLanguage's `id`). */
+export const codeOpen = (language: string, text: string) =>
+  invoke<WireCodeDocument>(cmd("code_open"), { language, text });
+
+/**
+ * Makes `changes` to the text of `revision` and gives the new revision. They are in order, do not
+ * overlap, and all count in the text before any of them.
+ */
+export const codeEdit = (handle: number, revision: number, changes: WireCodeChange[]) =>
+  invoke<number>(cmd("code_edit"), { handle, revision, changes });
+
+/** The coloured spans of the open text that touch UTF-16 code units `from..to`, cut to them. */
+export const codeHighlight = (handle: number, revision: number, from: number, to: number) =>
+  invoke<WireSpan[]>(cmd("code_highlight"), { handle, revision, from, to });
+
+/** The syntax errors of the open text, in order; none for a language without a grammar. */
+export const codeCheck = (handle: number, revision: number) =>
+  invoke<WireCodeError[]>(cmd("code_check"), { handle, revision });
+
+export const codeClose = (handle: number) => invoke<null>(cmd("code_close"), { handle });
 
 // ---- thumbnails ----
 

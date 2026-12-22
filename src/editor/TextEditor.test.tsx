@@ -4,7 +4,7 @@ import { Profiler } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { EditorView } from "@codemirror/view";
 import { beforeEach, expect, test, vi } from "vitest";
-import type { WireError, WirePath, WireText } from "../ipc";
+import type { WireCodeError, WireError, WirePath, WireSpan, WireText } from "../ipc";
 
 const ipc = vi.hoisted(() => ({
   textOpen: vi.fn(),
@@ -27,8 +27,11 @@ const ipc = vi.hoisted(() => ({
   markdownRender: vi.fn(),
   syntaxCheck: vi.fn(),
   codeLanguage: vi.fn(),
+  codeOpen: vi.fn(),
+  codeEdit: vi.fn(),
   codeHighlight: vi.fn(),
   codeCheck: vi.fn(),
+  codeClose: vi.fn(),
   placeGet: vi.fn(),
   placePut: vi.fn(),
 }));
@@ -50,6 +53,7 @@ import { flushPlaces } from "../store/file-places";
 import { useTabs, type DocTab } from "../store/tabs";
 import { useDocStatus } from "./doc-status";
 import { TextEditor } from "./TextEditor";
+import { fakeCodeDocuments } from "./test-code-documents";
 import { LINT_DELAY_MS } from "./diagnostics";
 import { useDocErrors } from "./error-list";
 import { useLinkPrompt } from "../pdf/pdf-link-prompt";
@@ -87,7 +91,7 @@ async function fakeLanguage(path: string, mime?: string) {
   return null;
 }
 async function fakeHighlight(language: string, text: string, from: number, to: number) {
-  const spans: { start: number; end: number; class: string }[] = [];
+  const spans: WireSpan[] = [];
   const pattern = language === "markdown" ? /^# .*$|\*[^*\n]+\*/gm : /^#.*$|\b(fn|let)\b/gm;
   for (const m of text.matchAll(pattern)) {
     const start = m.index;
@@ -105,7 +109,7 @@ async function fakeHighlight(language: string, text: string, from: number, to: n
   return spans;
 }
 async function fakeCheck(_language: string, text: string) {
-  const errors: { from: number; to: number; kind: string; symbol: string }[] = [];
+  const errors: WireCodeError[] = [];
   let at = 0;
   let open = false;
   for (const line of text.split("\n")) {
@@ -170,8 +174,12 @@ beforeEach(() => {
   ipc.placeGet.mockResolvedValue(null);
   ipc.placePut.mockResolvedValue(undefined);
   ipc.codeLanguage.mockImplementation(fakeLanguage);
-  ipc.codeHighlight.mockImplementation(fakeHighlight);
-  ipc.codeCheck.mockImplementation(fakeCheck);
+  const documents = fakeCodeDocuments({ highlight: fakeHighlight, check: fakeCheck });
+  ipc.codeOpen.mockImplementation(documents.codeOpen);
+  ipc.codeEdit.mockImplementation(documents.codeEdit);
+  ipc.codeHighlight.mockImplementation(documents.codeHighlight);
+  ipc.codeCheck.mockImplementation(documents.codeCheck);
+  ipc.codeClose.mockImplementation(documents.codeClose);
   ipc.on.mockImplementation((name: string, h: (payload: unknown) => void) => {
     handlers[name] = h;
     return Promise.resolve(() => undefined);
@@ -809,6 +817,19 @@ test("a_markdown_file_is_coloured_by_one_call_that_its_editing_keys_keep", async
   await act(() => new Promise((r) => setTimeout(r, 300)));
   expect(host.querySelector(".tok-heading")).not.toBeNull();
   expect(ipc.codeHighlight).toHaveBeenCalledTimes(1);
+});
+
+test("a_file_that_cannot_be_coloured_says_so_once", async () => {
+  const failure = wireError("Ipc", "the call was lost");
+  ipc.codeHighlight.mockRejectedValue(failure);
+  const { view } = await mountFile(p("/home/a/main.rs"), "fn main() {}\n");
+  const said = "main.rs could not be coloured: Ipc: the call was lost";
+  await waitFor(() => expect(useOps.getState().notice?.text).toBe(said));
+  useOps.setState({ notice: null });
+  act(() => view.dispatch({ changes: { from: 0, insert: " " } }));
+  await waitFor(() => expect(ipc.codeHighlight).toHaveBeenCalledTimes(2));
+  await act(async () => undefined);
+  expect(useOps.getState().notice).toBeNull();
 });
 
 test("a_plain_text_file_stays_plain", async () => {
