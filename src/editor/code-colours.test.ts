@@ -3,7 +3,13 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { EditorView } from "@codemirror/view";
 import type { WireSpan } from "../ipc";
-import { codeColours, COLOUR_PAUSE_MS, MAX_CODE_UNITS, spanDecorations } from "./code-colours";
+import {
+  codeColours,
+  COLOUR_PAUSE_MS,
+  MAX_CODE_UNITS,
+  mergeColours,
+  spanDecorations,
+} from "./code-colours";
 
 /** The text of each coloured mark in the view, with its class. */
 function coloured(view: EditorView): string[] {
@@ -174,5 +180,39 @@ describe("spanDecorations", () => {
       found.push(`${from}-${to}`);
     });
     expect(found).toEqual(["0-4", "4-6"]);
+  });
+
+  test("a_mark_reaching_past_either_end_of_a_new_answer_keeps_its_outside_part", () => {
+    const marks = (set: ReturnType<typeof spanDecorations>) => {
+      const out: string[] = [];
+      set.between(0, 100, (from, to, value) => {
+        out.push(`${from}-${to}:${String(value.spec.class)}`);
+      });
+      return out;
+    };
+    // A comment shown from 0 to 60 and a string from 70 to 90; the new answer covers 40 to 80.
+    const shown = spanDecorations(
+      [
+        { start: 0, end: 60, class: "comment" },
+        { start: 70, end: 90, class: "string" },
+      ],
+      100
+    );
+    const merged = mergeColours(
+      shown,
+      40,
+      80,
+      [
+        { start: 40, end: 60, class: "comment" },
+        { start: 70, end: 80, class: "string" },
+      ],
+      100
+    );
+    expect(marks(merged)).toEqual([
+      "0-40:tok-comment",
+      "40-60:tok-comment",
+      "70-80:tok-string",
+      "80-90:tok-string",
+    ]);
   });
 });

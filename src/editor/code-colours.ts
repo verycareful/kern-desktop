@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import type { Extension } from "@codemirror/state";
+import type { Extension, Range } from "@codemirror/state";
 import {
   Decoration,
   ViewPlugin,
@@ -23,7 +23,10 @@ import { codeHighlight, type WireSpan } from "../ipc";
 /** How long the text must rest after an edit before it is coloured again. */
 export const COLOUR_PAUSE_MS = 120;
 
-/** How far past each end of the visible text, in UTF-16 code units, the colours reach. */
+/**
+ * The least distance past each end of the visible text, in UTF-16 code units, that the colours
+ * reach; a view taller than that reaches two of its own heights.
+ */
 export const COLOUR_MARGIN = 2000;
 
 /** The longest text kernkraft colours, in UTF-16 code units (kernkraft-code's MAX_CODE_UNITS). */
@@ -61,6 +64,32 @@ export function spanRanges(spans: readonly WireSpan[], length: number) {
 /** `spans` as a decoration set of a text `length` units long. */
 export function spanDecorations(spans: readonly WireSpan[], length: number): DecorationSet {
   return Decoration.set(spanRanges(spans, length));
+}
+
+/**
+ * `shown` with the stretch `lo` to `hi` replaced by `spans`, kernkraft's answer for it. A mark that
+ * reaches past either end keeps its part outside the stretch: a comment that opened above the
+ * stretch stays coloured there, since the answer is cut to the stretch.
+ */
+export function mergeColours(
+  shown: DecorationSet,
+  lo: number,
+  hi: number,
+  spans: readonly WireSpan[],
+  length: number
+): DecorationSet {
+  const outside: Range<Decoration>[] = [];
+  shown.between(lo, hi, (from, to, value) => {
+    if (from < lo) outside.push(value.range(from, Math.min(to, lo)));
+    if (to > hi) outside.push(value.range(Math.max(from, hi), to));
+  });
+  return shown.update({
+    filterFrom: lo,
+    filterTo: hi,
+    filter: () => false,
+    add: [...outside, ...spanRanges(spans, length)],
+    sort: true,
+  });
 }
 
 type Highlight = typeof codeHighlight;
@@ -146,21 +175,18 @@ function colourPlugin(language: string, highlight: Highlight): Extension {
           return;
         }
         const { from, to } = this.view.viewport;
-        const lo = Math.max(0, from - COLOUR_MARGIN);
-        const hi = Math.min(doc.length, to + COLOUR_MARGIN);
+        // At least two screens either side, so scrolling through prose, where a screen holds
+        // many thousand characters, asks again only every few screens.
+        const margin = Math.max(COLOUR_MARGIN, 2 * (to - from));
+        const lo = Math.max(0, from - margin);
+        const hi = Math.min(doc.length, to + margin);
         const edited = this.edited;
         this.edited = false;
         this.running = true;
         try {
           const spans = await highlight(language, doc.toString(), lo, hi);
           if (this.gone || this.view.state.doc !== doc) return;
-          // The new stretch replaces what was shown there; colours outside it stay.
-          this.decorations = this.decorations.update({
-            filterFrom: lo,
-            filterTo: hi,
-            filter: () => false,
-            add: spanRanges(spans, doc.length),
-          });
+          this.decorations = mergeColours(this.decorations, lo, hi, spans, doc.length);
           const was = edited ? null : this.covered;
           this.covered =
             was && was.from <= hi && was.to >= lo
