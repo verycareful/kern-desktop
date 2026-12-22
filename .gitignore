@@ -14,8 +14,6 @@ node_modules/
 # Local only: never published
 # Claude working memory, loaded each session but not shipped.
 CLAUDE.md
-# dev-workflow working-memory file, cleared after every push.
-changes_version.md
 # The record of the version in progress.
 CV.md
 # Maintainer-local plans, audits, runs and scratch.

@@ -4,6 +4,45 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.3.0.0] - 2026-12-22 21:43 (IST)
+
+### Added
+
+- **Code colours.** Source files are coloured by language, about 150 of them, Markdown and the code in its fenced blocks included. The language comes from the file's name, or from its type when the name does not tell. The colours are mixed toward the theme's text colour where they would be hard to read on its background. A file over 1,000,000 characters stays plain, and Kern says so when a file could be coloured only in part.
+- **Syntax errors.** They are underlined in about 20 languages (Rust, Python, JavaScript, TypeScript, C, C++, C#, Go, Java, Kotlin, Swift, Ruby, PHP, Bash, HTML, CSS, SQL and Lua among them) with what is missing or unexpected, and JSON, TOML, YAML and XML show the exact error. The status bar counts them, Ctrl+Shift+M lists them, and F8 and Shift+F8 go to the next and the previous. Show syntax errors, in Settings under Editor, turns them off. The installer asks about it too.
+- **Markdown preview.** A Markdown file shows its text and a preview side by side, scrolled in step, or either alone: Edit (Ctrl+Alt+1), Preview (Ctrl+Alt+2) and Side by side (Ctrl+Alt+3), also in the View menu and as buttons in the tab bar. The preview has tables, task lists, footnotes, alerts, front matter, maths, Mermaid diagrams, emoji, local images and coloured code. It follows the theme, the fonts and the editor's text size, and has its own find (Ctrl+F). A formula or diagram that cannot be drawn is in the error list on its line.
+- **Links in the Markdown preview.** A link to a text file or PDF on your disk opens it in Kern, at the heading the link names (#116). A web, mail or phone link asks before it opens. A link to a folder, or to a type Kern does not open, says so.
+- **Your place in a file.** A text file opens again at the line and cursor you left it at, a Markdown file in the view and at the scroll position you left, and a PDF at its page, spot and zoom. Kern keeps this for the last 500 files, on your own disk. Clear recents forgets it. A file renamed while it is not open loses its place.
+
+### Changed
+
+- **Save a compacted copy makes the copy first** (#107), shows its size beside the original's, and then asks where to save it. The copy never replaces an existing file, and can be made even after the file itself was deleted.
+- **Compacted copies are smaller** (#107). They could be no smaller than the original. A compacted copy is now at least PDF 1.5, so a PDF/A-1 file is no longer PDF/A-1 once compacted.
+- **kernkraft moves from 0.2.13.0 to 0.3.0.0**, which has the colours, the syntax checks and the Markdown renderer.
+
+### Fixed
+
+- **The line numbers of the text editor no longer flicker or vanish while the text scrolls.**
+
+### Security
+
+- **The Markdown preview is a sandboxed frame with no access to Kern.** Scripts in a document do not run, nothing is loaded from the network, and only the preview's own page may load in a frame. The content policy gains `frame-src kern-preview:` and nothing else.
+- **The document and editor windows no longer hold the permission to write a compacted copy to any path.** They can make one in Kern's private cache folder, then save it as a new file or drop it.
+
+### Tests
+
+- Code colours and syntax errors: late, failed and partial answers, a rename, files past the size limit, the error list and its keys, and the setting that hides the errors.
+- The Markdown preview: the three views and their keys, scrolling in step, find, the theme and text size, problems marked on the right lines, and links to files, folders and headings.
+- In the real app, a document with scripts, an image error handler, a frame to a web site and a page refresh, which neither ran nor loaded anything.
+- Saved places for text, Markdown and PDF files, across a close, a rename and a move to another window.
+- A compacted copy made, saved, dropped, refused over an existing file, and made of a deleted file.
+- The windows that may call each new command, and the line numbers staying in place during a scroll.
+- Two tests that could fail on timing now wait for what they check (#115).
+
+### Results
+
+- 3492 tests across 294 suites, all passed (585s, CachyOS x86-64, rustc 1.99.1, Python 3.14.10, Chromium through Playwright, and the real-app driver suite).
+
 ## [0.2.5.0] - 2026-12-18 18:11 (IST)
 
 ### Added
@@ -1054,7 +1093,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.2.5.0...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.3.0.0...HEAD
+[0.3.0.0]: https://github.com/verycareful/kern-desktop/compare/0.2.5.0...0.3.0.0
 [0.2.5.0]: https://github.com/verycareful/kern-desktop/compare/0.2.4.1...0.2.5.0
 [0.2.4.1]: https://github.com/verycareful/kern-desktop/compare/0.2.4.0...0.2.4.1
 [0.2.4.0]: https://github.com/verycareful/kern-desktop/compare/0.2.3.28...0.2.4.0
