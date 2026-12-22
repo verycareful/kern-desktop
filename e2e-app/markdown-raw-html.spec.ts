@@ -26,6 +26,8 @@ const RAW_HTML = `# Raw HTML
 
 <img src="missing.png" alt="x" onerror="document.body.setAttribute('data-onerror-ran', '1')">
 
+<svg width="10" height="10" onload="document.body.setAttribute('data-svg-ran', '1')"></svg>
+
 <iframe src="https://example.com/" id="framed"></iframe>
 
 <meta http-equiv="refresh" content="0;url=https://example.com/">
@@ -33,31 +35,58 @@ const RAW_HTML = `# Raw HTML
 The end.
 `;
 
+const REFRESHES_ITSELF = `# Again and again
+
+<meta http-equiv="refresh" content="0">
+
+The end.
+`;
+
+/**
+ * Opens `text` as a Markdown file in a window of its own and switches to its preview once the page
+ * shows the document; the title the window had.
+ */
+async function openInPreview(name: string, text: string): Promise<string> {
+  const file = path.join(testDir(name), `${name}.md`);
+  writeFileSync(file, text);
+  expect(kern([file]).status).toBe(0);
+  const ws = await waitForWindows(
+    (w) => w.some((x) => x.kind === "doc" && x.text.includes("The end.")),
+    "a document window showing the Markdown file"
+  );
+  await focusWindow(only(ws, "doc").handle);
+  const title = await browser.getTitle();
+  const frame = await browser.$('iframe[title^="Preview of"]');
+  await frame.waitForExist({ timeout: SHOWS_WITHIN_MS });
+  expect(await frame.getAttribute("sandbox")).toBe("allow-scripts");
+  await browser.switchFrame(frame);
+  // The body has arrived once the heading is there.
+  await browser.waitUntil(
+    async () => (await browser.execute("return document.querySelector('h1') ? 1 : 0")) === 1,
+    { timeout: SHOWS_WITHIN_MS, timeoutMsg: "the preview never showed the document" }
+  );
+  return title;
+}
+
 describe("markdown preview isolation", () => {
   freshAppPerTest();
 
-  it("raw_html_in_a_preview_neither_runs_nor_loads_nor_navigates", async () => {
-    const dir = testDir("markdown-raw-html");
-    const file = path.join(dir, "markdown-raw-html.md");
-    writeFileSync(file, RAW_HTML);
-    expect(kern([file]).status).toBe(0);
-    const ws = await waitForWindows(
-      (w) => w.some((x) => x.kind === "doc" && x.text.includes("The end.")),
-      "a document window showing the Markdown file"
+  it("a_page_that_refreshes_itself_is_loaded_once", async () => {
+    await openInPreview("markdown-self-refresh", REFRESHES_ITSELF);
+    // A page that loads again loses this.
+    await browser.execute("window.seenBefore = true");
+    await browser.pause(2_000);
+    const seen = await browser.execute("return window.seenBefore === true");
+    const refreshes = await browser.execute(
+      "return document.querySelectorAll('meta[http-equiv=refresh]').length"
     );
-    const doc = only(ws, "doc");
-    await focusWindow(doc.handle);
-    const titleBefore = await browser.getTitle();
+    await browser.switchFrame(null);
+    expect(seen).toBe(true);
+    expect(refreshes).toBe(0);
+  });
 
-    const frame = await browser.$('iframe[title^="Preview of"]');
-    await frame.waitForExist({ timeout: SHOWS_WITHIN_MS });
-    expect(await frame.getAttribute("sandbox")).toBe("allow-scripts");
-    await browser.switchFrame(frame);
-    // The body has arrived once the heading is there.
-    await browser.waitUntil(
-      async () => (await browser.execute("return document.querySelector('h1') ? 1 : 0")) === 1,
-      { timeout: SHOWS_WITHIN_MS, timeoutMsg: "the preview never showed the document" }
-    );
+  it("raw_html_in_a_preview_neither_runs_nor_loads_nor_navigates", async () => {
+    const titleBefore = await openInPreview("markdown-raw-html", RAW_HTML);
     // Long enough for a refresh of 0 seconds, an error handler and a frame load to have happened.
     await browser.pause(2_000);
     const inside = (await browser.execute(`
@@ -66,6 +95,7 @@ describe("markdown preview isolation", () => {
         href: location.href,
         scriptRan: document.body.getAttribute('data-script-ran'),
         onerrorRan: document.body.getAttribute('data-onerror-ran'),
+        svgRan: document.body.getAttribute('data-svg-ran'),
         framedThere: !!framed,
         network: performance.getEntriesByType('resource')
           .map((e) => e.name)
@@ -76,6 +106,7 @@ describe("markdown preview isolation", () => {
       href: string;
       scriptRan: string | null;
       onerrorRan: string | null;
+      svgRan: string | null;
       framedThere: boolean;
       network: string[];
       tauri: boolean;
@@ -85,6 +116,7 @@ describe("markdown preview isolation", () => {
     expect(inside.href).toBe("kern-preview://localhost/preview.html");
     expect(inside.scriptRan).toBeNull();
     expect(inside.onerrorRan).toBeNull();
+    expect(inside.svgRan).toBeNull();
     // The iframe of the document is kept as written, and its address is never loaded.
     expect(inside.framedThere).toBe(true);
     expect(inside.network).toEqual([]);

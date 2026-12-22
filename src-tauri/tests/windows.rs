@@ -221,8 +221,7 @@ fn move_to_main_closes_the_window_only_after_adopted() {
                 )
             });
             wait_for("main to be created", || e.exists("main"));
-            // The adopt directive is queued for the new main.
-            let q = e.take("main");
+            let q = e.take_until("main", EVENT_ADOPT_DOC);
             assert_eq!(q[0]["payload"], json!({"kind": "home_tab"}));
             assert_eq!(q[1]["event"], json!(EVENT_ADOPT_DOC));
             assert_eq!(
@@ -412,7 +411,7 @@ fn a_pdf_moved_to_main_is_adopted_with_its_format() {
                 )
             });
             wait_for("main to be created", || e.exists("main"));
-            let q = e.take("main");
+            let q = e.take_until("main", EVENT_ADOPT_DOC);
             assert_eq!(
                 q[1]["payload"],
                 json!({"path": wp(&f), "text_state": null, "format": "pdf", "from": "doc-1"})
