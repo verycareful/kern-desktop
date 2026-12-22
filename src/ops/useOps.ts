@@ -21,6 +21,7 @@ import {
   type WirePath,
   type WireReport,
 } from "../ipc";
+import { flushPlaces } from "../store/file-places";
 import { logError } from "./error-log";
 import { errorText } from "./error-text";
 import { opLabels } from "./labels";
@@ -250,6 +251,9 @@ export const useOps = create<OpsState>()((set, get) => ({
   async documentsMoved(pairs) {
     if (pairs.length === 0) return;
     try {
+      // The places noted so far are written under the old paths first, so the backend moves them
+      // with their files; a later write under the old path would bring back an entry for it.
+      await flushPlaces();
       // A document that could not follow (its new path is open in another place) is told so by
       // the backend in its own window, and its tab says what became of it.
       await docMoved(pairs);

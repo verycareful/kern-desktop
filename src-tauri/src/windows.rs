@@ -43,7 +43,7 @@ use crate::open::{
     Target, PDF_MIME,
 };
 use crate::store::SessionTab;
-use crate::store_cmds::StoreState;
+use crate::store_cmds::{announce_corrupt, StoreState};
 
 pub const EVENT_OPEN: &str = "kern://open";
 /// A document was let go of by the place that held it (a tab closed, a window went): every
@@ -1776,7 +1776,8 @@ pub struct DocsMoved {
 /// is a folder, is registered under its new path at the same place, and the window that holds it
 /// is told (`EVENT_DOC_MOVED`) so the tab follows the file. A document whose new path is open
 /// already stays registered where it was, its window is told (`EVENT_DOC_MOVED_ONTO_OPEN`), and
-/// it is returned in `kept`.
+/// it is returned in `kept`. The place kept for each moved file, closed or open, moves with it
+/// before any window is told, so a tab that follows writes its place under the new path.
 #[tauri::command]
 pub fn doc_moved<R: Runtime>(
     app: AppHandle<R>,
@@ -1787,6 +1788,17 @@ pub fn doc_moved<R: Runtime>(
     let mut unsent = None;
     for pair in pairs {
         let (from, to) = (pair.from.to_path_buf()?, pair.to.to_path_buf()?);
+        if let Some(stores) = app.try_state::<StoreState>() {
+            let moved = stores
+                .store()
+                .and_then(|s| s.place_move(&pair.from, &pair.to));
+            match moved {
+                Ok(loaded) => announce_corrupt(&app, &loaded.corrupt),
+                Err(e) => {
+                    unsent.get_or_insert(e);
+                }
+            }
+        }
         let done = st.open.retarget(&from, &to);
         let told = done
             .moved
