@@ -65,6 +65,8 @@
     "allow-pin",
     "allow-pins-get",
     "allow-recent-touch",
+    "allow-place-get",
+    "allow-place-put",
     "allow-refuse-detach",
     "allow-restart-abandon",
     "allow-session-put",

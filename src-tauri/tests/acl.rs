@@ -1069,13 +1069,15 @@ fn only_the_main_window_stores_its_layout_and_every_window_that_has_one_may_read
 /// What the Settings window's page has no use for, refused to it by its capability: anything
 /// that lists, opens, changes or launches files, and every window and store command beside the
 /// settings' own.
-const NOT_FOR_SETTINGS: [&str; 10] = [
+const NOT_FOR_SETTINGS: [&str; 12] = [
     "open_paths",
     "doc_opened",
     "open_editor",
     "layout_set",
     "pin",
     "recent_touch",
+    "place_get",
+    "place_put",
     "clip_set",
     "drag_out",
     "drop_start_op",

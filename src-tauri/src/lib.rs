@@ -150,6 +150,8 @@ pub fn run() {
             store_cmds::pins_clear,
             store_cmds::recents_get,
             store_cmds::recent_touch,
+            store_cmds::place_get,
+            store_cmds::place_put,
             store_cmds::recent_remove,
             store_cmds::recents_clear,
             store_cmds::binds_get,

@@ -29,7 +29,7 @@ const WAIT: Duration = Duration::from_secs(30);
 /// How long a test waits to be sure an event does not arrive.
 const QUIET: Duration = Duration::from_millis(300);
 
-const COMMANDS: [&str; 15] = [
+const COMMANDS: [&str; 17] = [
     "settings_get",
     "settings_set",
     "pins_get",
@@ -39,6 +39,8 @@ const COMMANDS: [&str; 15] = [
     "pins_clear",
     "recents_get",
     "recent_touch",
+    "place_get",
+    "place_put",
     "recents_clear",
     "binds_get",
     "binds_set",
@@ -80,6 +82,8 @@ fn env() -> Env {
             kern_lib::store_cmds::pins_clear,
             kern_lib::store_cmds::recents_get,
             kern_lib::store_cmds::recent_touch,
+            kern_lib::store_cmds::place_get,
+            kern_lib::store_cmds::place_put,
             kern_lib::store_cmds::recents_clear,
             kern_lib::store_cmds::binds_get,
             kern_lib::store_cmds::binds_set,
@@ -341,4 +345,22 @@ fn a_damaged_binds_file_is_reported_and_the_default_is_announced() {
     let report = e.expect(EVENT_STORE_ERROR);
     assert_eq!(report["file"], json!("binds.json"));
     assert_eq!(e.expect(EVENT_BINDS_CHANGED)["binds"], json!({}));
+}
+
+#[test]
+fn a_place_goes_through_the_commands_in_the_shape_the_interface_uses() {
+    let e = env();
+    let path = json!(wp(&e.files.join("a.md")));
+    assert_eq!(
+        e.call("place_get", json!({"path": path})).unwrap(),
+        Value::Null
+    );
+    let place = json!({
+        "text": {"top": 4.5, "line": 6, "column": 2},
+        "markdown_view": "split",
+        "pdf": {"page": 3, "down": 0.25, "zoom": null},
+    });
+    e.call("place_put", json!({"path": path, "place": place}))
+        .unwrap();
+    assert_eq!(e.call("place_get", json!({"path": path})).unwrap(), place);
 }

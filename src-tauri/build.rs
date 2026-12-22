@@ -17,6 +17,8 @@ const COMMANDS: &[&str] = &[
     "pins_clear",
     "recents_get",
     "recent_touch",
+    "place_get",
+    "place_put",
     "recent_remove",
     "recents_clear",
     "binds_get",

@@ -65,6 +65,8 @@
     "allow-pins-reorder",
     "allow-recents-get",
     "allow-recent-touch",
+    "allow-place-get",
+    "allow-place-put",
     "allow-recent-remove",
     "allow-show-in-folder",
     "allow-hand-doc",
