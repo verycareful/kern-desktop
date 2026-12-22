@@ -41,3 +41,9 @@ test("the_same_line_again_moves_nothing_and_nonsense_is_ignored", () => {
   sync.textScrolled(Number.NaN);
   expect(preview).toHaveBeenCalledTimes(1);
 });
+
+test("a_fraction_of_a_line_is_followed_so_a_long_paragraph_moves_smoothly", () => {
+  sync.textScrolled(7.25);
+  sync.textScrolled(7.5);
+  expect(preview.mock.calls).toEqual([[7.25], [7.5]]);
+});

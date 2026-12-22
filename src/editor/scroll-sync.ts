@@ -2,8 +2,10 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 
 // Side by side, the text and the preview are kept scrolled in step: the source line at the top
-// of the side the user scrolls is brought to the top of the other side (the preview finds it by
-// its blocks' data-sourcepos, so it lands within one block). A side scrolled to follow fires
+// of the side the user scrolls is brought to the top of the other side. Lines are fractional,
+// 12.25 being a quarter of the way through line 12, so a long paragraph moves on both sides in
+// proportion rather than a line or a block at a time (the preview goes by its blocks'
+// data-sourcepos). A side scrolled to follow fires
 // scroll events of its own; those are not taken as the user's for a short while, or the two
 // would chase each other.
 
@@ -42,7 +44,7 @@ export class ScrollSync {
   }
 
   private follow(from: "text" | "preview", line: number) {
-    if (!Number.isInteger(line) || line < 1) return;
+    if (!Number.isFinite(line) || line < 1) return;
     const to = from === "text" ? "preview" : "text";
     const at = this.now();
     // The side was scrolled to follow the other: its own event is not the user's.
@@ -59,15 +61,31 @@ export class ScrollSync {
   }
 }
 
-/** The source line at the top of the text's visible part (1-based). */
+/**
+ * The source line at the top of the text's visible part (1-based), with how far into that line
+ * the top is: a line wrapped over ten rows, scrolled three rows in, gives its number plus 0.3.
+ */
 export function textTopLine(view: EditorView): number {
-  const top = view.scrollDOM.getBoundingClientRect().top - view.documentTop;
-  return view.state.doc.lineAt(view.lineBlockAtHeight(Math.max(0, top)).from).number;
+  const top = Math.max(0, view.scrollDOM.getBoundingClientRect().top - view.documentTop);
+  const block = view.lineBlockAtHeight(top);
+  const into =
+    block.height > 0 ? Math.min(Math.max((top - block.top) / block.height, 0), 0.999) : 0;
+  return view.state.doc.lineAt(block.from).number + into;
 }
 
-/** Scrolls the text so that source line `line` (1-based, clamped) is at its top. */
+/** Scrolls the text so that source line `line` (1-based, clamped, maybe fractional) is at its top. */
 export function scrollTextToLine(view: EditorView, line: number): void {
   const doc = view.state.doc;
-  const at = doc.line(Math.min(Math.max(line, 1), doc.lines)).from;
-  view.dispatch({ effects: EditorView.scrollIntoView(at, { y: "start" }) });
+  const whole = Math.min(Math.max(Math.floor(line), 1), doc.lines);
+  const at = doc.line(whole).from;
+  const part = whole === Math.floor(line) ? line - whole : 0;
+  if (part <= 0) {
+    view.dispatch({ effects: EditorView.scrollIntoView(at, { y: "start" }) });
+    return;
+  }
+  // Where the document starts inside the scroller, so a height in the document is a scroll top.
+  const start =
+    view.documentTop - view.scrollDOM.getBoundingClientRect().top + view.scrollDOM.scrollTop;
+  const block = view.lineBlockAt(at);
+  view.scrollDOM.scrollTop = start + block.top + part * block.height;
 }
