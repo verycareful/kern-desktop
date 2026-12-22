@@ -45,11 +45,13 @@ export function fakeCodeDocuments(reader: FakeReader = {}) {
     },
     codeHighlight: async (handle: number, revision: number, from: number, to: number) => {
       const { language, text } = at(handle, revision);
-      return reader.highlight ? reader.highlight(language, text, from, to) : [];
+      const spans = reader.highlight ? await reader.highlight(language, text, from, to) : [];
+      return { spans, complete: true };
     },
     codeCheck: async (handle: number, revision: number) => {
       const { language, text } = at(handle, revision);
-      return reader.check ? reader.check(language, text) : [];
+      const errors = reader.check ? await reader.check(language, text) : [];
+      return { errors, complete: true };
     },
     codeClose: async (handle: number) => {
       if (!open.delete(handle)) throw refusal("UnknownHandle");

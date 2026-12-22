@@ -16,7 +16,7 @@ vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()),
 
 import { allDiagnostics, diagnosticsSource } from "./diagnostics";
 import { MAX_CODE_UNITS } from "./code-colours";
-import { codeSession } from "./code-session";
+import { codeSession, MAX_ASKS } from "./code-session";
 import { CHECK_PAUSE_MS, codeErrorMessage, useSyntaxCheck, widen } from "./useSyntaxCheck";
 
 async function editorFor(_name: string, doc: string): Promise<EditorView> {
@@ -140,7 +140,10 @@ describe("code files", () => {
       }),
       parent: document.body,
     });
-    ipc.codeCheck.mockResolvedValue([{ from: 21, to: 21, kind: "missing", symbol: ";" }]);
+    ipc.codeCheck.mockResolvedValue({
+      errors: [{ from: 21, to: 21, kind: "missing", symbol: ";" }],
+      complete: true,
+    });
     renderHook(() => useSyntaxCheck(view, RUST_FILE));
     await act(() => vi.advanceTimersByTimeAsync(CHECK_PAUSE_MS));
     expect(ipc.codeOpen).toHaveBeenCalledWith("rust", text);
@@ -150,6 +153,24 @@ describe("code files", () => {
     expect(found.map((d) => [d.from, d.to, d.message, d.source])).toEqual([
       [20, 21, "Missing ;", "kernkraft"],
     ]);
+  });
+
+  test("a_check_that_stops_short_is_asked_for_again_and_then_told", async () => {
+    view = new EditorView({
+      state: EditorState.create({
+        doc: "fn main() {}\n",
+        extensions: [codeSession("rust"), diagnosticsSource()],
+      }),
+      parent: document.body,
+    });
+    const error = { from: 0, to: 2, kind: "unexpected", symbol: "fn" };
+    ipc.codeCheck.mockResolvedValue({ errors: [error], complete: false });
+    const onChecked = vi.fn();
+    renderHook(() => useSyntaxCheck(view, RUST_FILE, onChecked));
+    await act(() => vi.advanceTimersByTimeAsync(CHECK_PAUSE_MS));
+    expect(ipc.codeCheck).toHaveBeenCalledTimes(MAX_ASKS);
+    expect(onChecked.mock.calls).toEqual([[false]]);
+    expect(allDiagnostics(view.state).map((d) => d.message)).toEqual(["Unexpected fn"]);
   });
 
   test("a_missing_error_marks_the_word_or_character_before_it", () => {

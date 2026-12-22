@@ -66,7 +66,7 @@ const common = (text: string, showErrors: boolean) => ({
     }
     return Number(args.revision) + 1;
   },
-  "plugin:kernkraft-tauri|code_highlight": [],
+  "plugin:kernkraft-tauri|code_highlight": { spans: [], complete: true },
   // An unexpected `let` after a line that lacks its semicolon, as kernkraft reports one.
   "plugin:kernkraft-tauri|code_check": () => {
     const errors: { from: number; to: number; kind: string; symbol: string }[] = [];
@@ -80,7 +80,7 @@ const common = (text: string, showErrors: boolean) => ({
       open = line.trimStart().startsWith("let") && !line.trimEnd().endsWith(";");
       at += line.length + 1;
     }
-    return errors;
+    return { errors, complete: true };
   },
   doc_opened: null,
   doc_closed: null,

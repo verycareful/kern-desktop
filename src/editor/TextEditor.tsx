@@ -305,13 +305,15 @@ export function TextEditor(props: {
         parts.current.wrap.of(latest.current.wordWrap ? EditorView.lineWrapping : []),
         parts.current.zoom.of(zoomTheme(latest.current.zoom)),
         parts.current.language.of([]),
-        colourOutcome.of((failure) => {
-          if (failure && !coloursFailed.current) {
-            useOps
-              .getState()
-              .notify(`${latest.current.name} could not be coloured: ${errorText(failure)}`);
+        colourOutcome.of((problem) => {
+          if (problem && !coloursFailed.current) {
+            const what =
+              problem === "partial"
+                ? "is coloured only in part: reading all of it takes too long"
+                : `could not be coloured: ${errorText(problem)}`;
+            useOps.getState().notify(`${latest.current.name} ${what}`);
           }
-          coloursFailed.current = failure !== null;
+          coloursFailed.current = problem !== null;
         }),
         // The outside lists stay while the setting is off, so turning it on shows them again.
         externalDiagnostics(),

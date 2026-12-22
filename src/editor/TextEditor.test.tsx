@@ -834,6 +834,21 @@ test("a_file_that_cannot_be_coloured_says_so_once", async () => {
   expect(useOps.getState().notice).toBeNull();
 });
 
+test("a_file_read_only_in_part_says_so_for_colours_and_for_errors", async () => {
+  ipc.codeHighlight.mockResolvedValue({ spans: [], complete: false });
+  ipc.codeCheck.mockResolvedValue({ errors: [], complete: false });
+  const said: string[] = [];
+  const stop = useOps.subscribe((s) => void (s.notice && said.push(s.notice.text)));
+  await mountFile(p("/home/a/main.rs"), "fn main() {}\n");
+  await waitFor(() =>
+    expect([...new Set(said)].filter((t) => t.startsWith("main.rs")).sort()).toEqual([
+      "main.rs is checked for errors only in part: reading all of it takes too long, so some may not be shown",
+      "main.rs is coloured only in part: reading all of it takes too long",
+    ])
+  );
+  stop();
+});
+
 test("a_plain_text_file_stays_plain", async () => {
   const { host } = await mountFile(p("/home/a/notes.txt"), "fn main() {}\n# not a heading\n");
   await waitFor(() => expect(ipc.mimeOf).toHaveBeenCalled());

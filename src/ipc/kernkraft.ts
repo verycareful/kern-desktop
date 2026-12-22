@@ -386,6 +386,21 @@ export interface WireCodeDocument {
   revision: number;
 }
 
+/**
+ * The colours of a range. When `complete` is false kernkraft ran out of time and part of the range
+ * was not read; asking again may get to its end.
+ */
+export interface WireHighlights {
+  spans: WireSpan[];
+  complete: boolean;
+}
+
+/** The syntax errors of a text; when `complete` is false there may be more. */
+export interface WireChecked {
+  errors: WireCodeError[];
+  complete: boolean;
+}
+
 /** UTF-16 code units `from..to` of the text replaced by `text`. */
 export interface WireCodeChange {
   from: number;
@@ -411,11 +426,11 @@ export const codeEdit = (handle: number, revision: number, changes: WireCodeChan
 
 /** The coloured spans of the open text that touch UTF-16 code units `from..to`, cut to them. */
 export const codeHighlight = (handle: number, revision: number, from: number, to: number) =>
-  invoke<WireSpan[]>(cmd("code_highlight"), { handle, revision, from, to });
+  invoke<WireHighlights>(cmd("code_highlight"), { handle, revision, from, to });
 
 /** The syntax errors of the open text, in order; none for a language without a grammar. */
 export const codeCheck = (handle: number, revision: number) =>
-  invoke<WireCodeError[]>(cmd("code_check"), { handle, revision });
+  invoke<WireChecked>(cmd("code_check"), { handle, revision });
 
 export const codeClose = (handle: number) => invoke<null>(cmd("code_close"), { handle });
 

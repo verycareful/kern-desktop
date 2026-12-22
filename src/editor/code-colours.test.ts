@@ -15,11 +15,13 @@ vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()),
 import {
   codeColours,
   colourOutcome,
+  type ColourProblem,
   COLOUR_PAUSE_MS,
   MAX_CODE_UNITS,
   mergeColours,
   spanDecorations,
 } from "./code-colours";
+import { MAX_ASKS } from "./code-session";
 
 /** Answers the code calls: the text opens and changes, and `highlight` colours it. */
 function answerWith(highlight: () => Promise<WireSpan[]>) {
@@ -28,7 +30,9 @@ function answerWith(highlight: () => Promise<WireSpan[]>) {
     .mockReset()
     .mockImplementation(async () => ({ handle: 1, revision: (revision = 0) }));
   ipc.codeEdit.mockReset().mockImplementation(async () => ++revision);
-  ipc.codeHighlight.mockReset().mockImplementation(highlight);
+  ipc.codeHighlight
+    .mockReset()
+    .mockImplementation(async () => ({ spans: await highlight(), complete: true }));
   ipc.codeClose.mockReset().mockResolvedValue(null);
 }
 
@@ -111,7 +115,7 @@ describe("colourOutcome", () => {
       .mockRejectedValueOnce(gone)
       .mockResolvedValue([{ start: 0, end: 2, class: "keyword" }]);
     answerWith(highlight);
-    const told: (WireError | null)[] = [];
+    const told: (ColourProblem | null)[] = [];
     const view = new EditorView({
       doc: "fn a() {}",
       extensions: [codeColours("rust"), colourOutcome.of((failure) => told.push(failure))],
@@ -124,6 +128,48 @@ describe("colourOutcome", () => {
     expect(coloured(view)).toEqual(["tok-keyword:fn"]);
     view.destroy();
     vi.useRealTimers();
+  });
+});
+
+describe("an answer that stops short", () => {
+  const KEYWORD: WireSpan = { start: 0, end: 2, class: "keyword" };
+  const FUNCTION: WireSpan = { start: 3, end: 4, class: "function" };
+  let view: EditorView;
+  let told: (ColourProblem | null)[];
+  beforeEach(() => {
+    vi.useFakeTimers();
+    answerWith(async () => [KEYWORD, FUNCTION]);
+    told = [];
+  });
+  afterEach(() => {
+    view.destroy();
+    vi.useRealTimers();
+  });
+  const open = () => {
+    view = new EditorView({
+      doc: "fn a() {}",
+      extensions: [codeColours("rust"), colourOutcome.of((problem) => told.push(problem))],
+    });
+    return vi.advanceTimersByTimeAsync(0);
+  };
+
+  test("is_asked_for_again_until_it_is_whole", async () => {
+    ipc.codeHighlight.mockResolvedValueOnce({ spans: [KEYWORD], complete: false });
+    await open();
+    await vi.advanceTimersByTimeAsync(COLOUR_PAUSE_MS);
+    expect(ipc.codeHighlight).toHaveBeenCalledTimes(2);
+    expect(coloured(view)).toEqual(["tok-keyword:fn", "tok-function:a"]);
+    expect(told).toEqual([null]);
+  });
+
+  test("keeps_the_colours_past_it_and_is_told_after_a_few_asks", async () => {
+    await open();
+    ipc.codeHighlight.mockClear().mockResolvedValue({ spans: [KEYWORD], complete: false });
+    view.dispatch({ changes: { from: 9, insert: "\n" } });
+    await vi.advanceTimersByTimeAsync(COLOUR_PAUSE_MS * 10);
+    expect(ipc.codeHighlight).toHaveBeenCalledTimes(MAX_ASKS);
+    expect(coloured(view)).toEqual(["tok-keyword:fn", "tok-function:a"]);
+    expect(told).toEqual([null, "partial"]);
   });
 });
 

@@ -11,7 +11,7 @@ import {
   type WireCodeLanguage,
 } from "../ipc";
 import { MAX_CODE_UNITS } from "./code-colours";
-import { codeSession } from "./code-session";
+import { codeSession, MAX_ASKS } from "./code-session";
 import { setExternalDiagnostics } from "./diagnostics";
 import { useEditorDoc } from "./useEditorDoc";
 
@@ -48,6 +48,12 @@ export function widen(text: string, from: number, to: number): { from: number; t
   return { from: text.length - 1, to: text.length };
 }
 
+interface Found {
+  errors: { from: number; to: number; message: string }[];
+  /** False when kernkraft could not read all of the text: there may be more errors. */
+  complete: boolean;
+}
+
 /**
  * The errors of `doc`, the text of `view`, as kernkraft reads it: as `format`, else as the code
  * `language` it is open in (code-session.ts). Null when the editor has moved on from `doc`.
@@ -57,21 +63,38 @@ async function exactErrors(
   format: SyntaxFormat | null,
   language: string | null,
   doc: Text
-): Promise<{ from: number; to: number; message: string }[] | null> {
-  if (format) return syntaxCheck(format, doc.toString());
-  if (!language || doc.length > MAX_CODE_UNITS) return [];
-  const found = await view.plugin(codeSession(language))?.ask(doc, codeCheck);
+): Promise<Found | null> {
+  if (format) return { errors: await syntaxCheck(format, doc.toString()), complete: true };
+  if (!language || doc.length > MAX_CODE_UNITS) return { errors: [], complete: true };
+  const session = view.plugin(codeSession(language));
+  let found = await session?.ask(doc, codeCheck);
+  for (let asked = 1; found && !found.complete && asked < MAX_ASKS; asked += 1) {
+    found = await session?.ask(doc, codeCheck);
+  }
   if (!found) return null;
   const text = doc.toString();
-  return found.map((e) => ({ ...widen(text, e.from, e.to), message: codeErrorMessage(e) }));
+  const errors = found.errors.map((e) => ({
+    ...widen(text, e.from, e.to),
+    message: codeErrorMessage(e),
+  }));
+  return { errors, complete: found.complete };
 }
 
 /**
  * Checks the text of `view` after each pause in typing, as kernkraft names
  * its `language`: by its check format where it has one, else by its code language. Nothing is
- * checked for a file with no language.
+ * checked for a file with no language. `onChecked` is told of each check that ended for the text
+ * as it is, and whether it read all of it.
  */
-export function useSyntaxCheck(view: EditorView | null, language: WireCodeLanguage | null): void {
+export function useSyntaxCheck(
+  view: EditorView | null,
+  language: WireCodeLanguage | null,
+  onChecked: (complete: boolean) => void = () => undefined
+): void {
+  const told = useRef(onChecked);
+  useEffect(() => {
+    told.current = onChecked;
+  });
   const doc = useEditorDoc(view);
   const format = language?.syntax_format ?? null;
   const code = language?.id ?? null;
@@ -98,8 +121,9 @@ export function useSyntaxCheck(view: EditorView | null, language: WireCodeLangua
       exactErrors(view, format, code, doc).then(
         (found) => {
           if (!found) return;
+          if (current && view.state.doc === doc) told.current(found.complete);
           settle(
-            found.map((d) => ({
+            found.errors.map((d) => ({
               from: Math.min(d.from, doc.length),
               to: Math.min(Math.max(d.to, d.from), doc.length),
               message: d.message,

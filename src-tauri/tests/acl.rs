@@ -1003,12 +1003,12 @@ fn the_windows_that_show_text_may_keep_a_code_document_open() {
         assert_eq!(call("code_edit", edit), json!(1), "{window}");
         let range = json!({"handle": handle, "revision": 1, "from": 0, "to": 3});
         assert_eq!(
-            call("code_highlight", range)[0]["class"],
+            call("code_highlight", range)["spans"][0]["class"],
             "keyword",
             "{window}"
         );
         let errors = call("code_check", json!({"handle": handle, "revision": 1}));
-        assert_ne!(errors, json!([]), "{window}");
+        assert_ne!(errors["errors"], json!([]), "{window}");
         call("code_close", json!({"handle": handle}));
     }
     let settings = env("settings");

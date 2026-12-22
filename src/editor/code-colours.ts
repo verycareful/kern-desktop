@@ -9,7 +9,7 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import { codeHighlight, toWireError, type WireError, type WireSpan } from "../ipc";
-import { codeSession, type CodeSession } from "./code-session";
+import { codeSession, MAX_ASKS, type CodeSession } from "./code-session";
 
 // Colours for a code file, from kernkraft (code_highlight, asked through code-session.ts). The
 // editor asks for the text on screen and a margin around it, and keeps what each answer coloured: scrolling within that stretch asks
@@ -94,8 +94,11 @@ export function mergeColours(
   });
 }
 
-/** Told how each colour call ended: with why it failed, or null when it worked. */
-export const colourOutcome = Facet.define<(failure: WireError | null) => void>();
+/** Why a text is not coloured as it should be: a call failed, or only part could be read. */
+export type ColourProblem = WireError | "partial";
+
+/** Told how each colour call ended: with what went wrong, or null when it worked. */
+export const colourOutcome = Facet.define<(problem: ColourProblem | null) => void>();
 
 /** One extension per language, so a reconfigure keeps the same plugins. */
 const made = new Map<string, Extension>();
@@ -122,6 +125,8 @@ function colourPlugin(sessionOf: (view: EditorView) => CodeSession | null): Exte
       private edited = false;
       private timer: ReturnType<typeof setTimeout> | undefined;
       private running = false;
+      /** Answers in a row that stopped short, for the text as it is. */
+      private short = 0;
       private again = false;
       private gone = false;
 
@@ -133,6 +138,7 @@ function colourPlugin(sessionOf: (view: EditorView) => CodeSession | null): Exte
         if (u.docChanged) {
           this.decorations = this.decorations.map(u.changes);
           this.edited = true;
+          this.short = 0;
           if (this.covered) {
             this.covered = {
               from: u.changes.mapPos(this.covered.from, 1),
@@ -182,16 +188,27 @@ function colourPlugin(sessionOf: (view: EditorView) => CodeSession | null): Exte
         const edited = this.edited;
         this.edited = false;
         this.running = true;
-        const tell = (failure: WireError | null) =>
-          this.view.state.facet(colourOutcome).forEach((told) => told(failure));
+        const tell = (problem: ColourProblem | null) =>
+          this.view.state.facet(colourOutcome).forEach((told) => told(problem));
         try {
-          const spans = await sessionOf(this.view)?.ask(doc, (handle, revision) =>
+          const found = await sessionOf(this.view)?.ask(doc, (handle, revision) =>
             codeHighlight(handle, revision, lo, hi)
           );
           if (this.gone) return;
-          if (spans) tell(null);
-          if (!spans || this.view.state.doc !== doc) return;
-          this.decorations = mergeColours(this.decorations, lo, hi, spans, doc.length);
+          if (!found || this.view.state.doc !== doc) return;
+          const { spans, complete } = found;
+          // Past the last colour of an answer that stopped short, those shown already stand.
+          const read = complete ? hi : (spans[spans.length - 1]?.end ?? lo);
+          this.decorations = mergeColours(this.decorations, lo, read, spans, doc.length);
+          this.short = complete ? 0 : this.short + 1;
+          if (this.short > 0 && this.short < MAX_ASKS) {
+            this.edited ||= edited;
+            this.again = true;
+            this.view.dispatch({});
+            return;
+          }
+          tell(complete ? null : "partial");
+          this.short = 0;
           const was = edited ? null : this.covered;
           this.covered =
             was && was.from <= hi && was.to >= lo

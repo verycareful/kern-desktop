@@ -30,6 +30,9 @@ export function wireChanges(set: ChangeSet): WireCodeChange[] {
   return out;
 }
 
+/** How often a question is asked while its answer stops short, the first time included. */
+export const MAX_ASKS = 3;
+
 export class CodeSession {
   private document: WireCodeDocument | null = null;
   /** What changed in the editor since the text kernkraft was last sent. */
