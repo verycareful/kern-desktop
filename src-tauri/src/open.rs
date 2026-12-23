@@ -35,7 +35,7 @@ pub enum Gesture {
     Default,
     /// Ctrl+double-click, or "Open in new window".
     NewWindow,
-    /// "Open in Kern": a text file or PDF as a click opens it, never in another application.
+    /// "Open in Kern": a document as a click opens it, never in another application.
     Kern,
 }
 
@@ -162,6 +162,17 @@ pub enum Target {
 /// The MIME type kernkraft's database gives a PDF.
 pub const PDF_MIME: &str = "application/pdf";
 
+/// The MIME types kernkraft's database gives the PowerPoint decks Kern opens:
+/// presentations, shows and templates, with and without macros.
+pub const DECK_MIMES: [&str; 6] = [
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
+    "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
+    "application/vnd.ms-powerpoint.slideshow.macroEnabled.12",
+    "application/vnd.openxmlformats-officedocument.presentationml.template",
+    "application/vnd.ms-powerpoint.template.macroEnabled.12",
+];
+
 /// What a path is, resolved through links by the caller.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -170,6 +181,8 @@ pub enum Kind {
     Text,
     /// A PDF ([`PDF_MIME`]): a document tab or window, as a text file is.
     Pdf,
+    /// A PowerPoint deck ([`DECK_MIMES`]): a document tab or window too.
+    Slides,
     /// Any other file.
     Other,
 }
@@ -180,6 +193,7 @@ pub enum Kind {
 #[serde(rename_all = "snake_case")]
 pub enum DocFormat {
     Pdf,
+    Slides,
 }
 
 impl Kind {
@@ -188,6 +202,7 @@ impl Kind {
     pub fn doc_format(self) -> Option<DocFormat> {
         match self {
             Kind::Pdf => Some(DocFormat::Pdf),
+            Kind::Slides => Some(DocFormat::Slides),
             Kind::Folder | Kind::Text | Kind::Other => None,
         }
     }
@@ -832,9 +847,11 @@ pub fn route(
     match kind {
         Kind::Folder => Target::FolderTab(p),
         Kind::Other => Target::DefaultApp(p),
-        Kind::Text | Kind::Pdf if origin == Origin::Outside || gesture == Gesture::NewWindow => {
+        Kind::Text | Kind::Pdf | Kind::Slides
+            if origin == Origin::Outside || gesture == Gesture::NewWindow =>
+        {
             Target::DocWindow(p)
         }
-        Kind::Text | Kind::Pdf => Target::DocTab(p),
+        Kind::Text | Kind::Pdf | Kind::Slides => Target::DocTab(p),
     }
 }

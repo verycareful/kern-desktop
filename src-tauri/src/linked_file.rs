@@ -23,7 +23,7 @@ pub const EVENT_HEADING_ASKED: &str = "kern://heading-asked";
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum LinkedFile {
-    /// A text file or PDF, which Kern opens itself.
+    /// A document Kern opens itself.
     File {
         path: WirePath,
     },
@@ -83,7 +83,7 @@ pub async fn linked_file<R: Runtime>(
         None => LinkedFile::Missing,
         Some((true, _)) => LinkedFile::Folder,
         Some((false, path)) => match file_kind(&app, &path).await?.0 {
-            Kind::Text | Kind::Pdf => LinkedFile::File {
+            Kind::Text | Kind::Pdf | Kind::Slides => LinkedFile::File {
                 path: WirePath::from(path.as_path()),
             },
             _ => LinkedFile::OtherType,

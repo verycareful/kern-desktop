@@ -12,10 +12,10 @@ use std::sync::Arc;
 use kern_lib::store::{
     move_aside, volume_online, FolderMenu, LayoutKind, MarkdownView, NewTabDefault, Panel,
     PanelPlacement, PanelSide, PdfLayout, PdfPanels, PdfPlace, Place, SessionTab, SessionWindow,
-    Settings, Store, TabAfterClose, TextPlace, TimeFormat, ViewMode, DEFAULT_INTERFACE_SIZE,
-    INTERFACE_SIZES, LEFT_WIDTH_DEFAULT, LEFT_WIDTH_MAX, LEFT_WIDTH_MIN, MAIN_LAYOUTS,
-    PDF_GRID_ACROSS_DEFAULT, PDF_GRID_ACROSS_MAX, PDF_GRID_ACROSS_MIN, PLACES_CAP, PRUNE_TRIES,
-    RECENTS_CAP, RIGHT_WIDTH_MAX, RIGHT_WIDTH_MIN,
+    Settings, SlidesPlace, Store, TabAfterClose, TextPlace, TimeFormat, ViewMode,
+    DEFAULT_INTERFACE_SIZE, INTERFACE_SIZES, LEFT_WIDTH_DEFAULT, LEFT_WIDTH_MAX, LEFT_WIDTH_MIN,
+    MAIN_LAYOUTS, PDF_GRID_ACROSS_DEFAULT, PDF_GRID_ACROSS_MAX, PDF_GRID_ACROSS_MIN, PLACES_CAP,
+    PRUNE_TRIES, RECENTS_CAP, RIGHT_WIDTH_MAX, RIGHT_WIDTH_MIN,
 };
 use kernkraft_tauri::WirePath;
 use serde_json::{json, Map, Value};
@@ -2208,6 +2208,38 @@ fn a_place_in_a_file_whose_name_is_not_utf8_is_found_again() {
     };
     store(&e).place_put(&file, &place).unwrap();
     assert_eq!(store(&e).place_get(&file).unwrap().value, Some(place));
+}
+
+#[test]
+fn a_place_in_a_deck_is_kept_and_read_back() {
+    let e = env();
+    let file = wp(&e.files.join("a.pptx"));
+    let place = Place {
+        slides: Some(SlidesPlace {
+            slide: 258,
+            zoom: Some(1.5),
+        }),
+        ..Place::default()
+    };
+    store(&e).place_put(&file, &place).unwrap();
+    assert_eq!(store(&e).place_get(&file).unwrap().value, Some(place));
+}
+
+#[test]
+fn a_zoom_a_deck_does_not_have_is_refused() {
+    let e = env();
+    let file = wp(&e.files.join("a.pptx"));
+    let place = Place {
+        slides: Some(SlidesPlace {
+            slide: 256,
+            zoom: Some(60.0),
+        }),
+        ..Place::default()
+    };
+    assert_eq!(
+        store(&e).place_put(&file, &place).unwrap_err().kind,
+        "InvalidArgument"
+    );
 }
 
 #[test]

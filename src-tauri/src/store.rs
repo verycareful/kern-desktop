@@ -493,6 +493,15 @@ pub struct PdfPlace {
     pub zoom: Option<f64>,
 }
 
+/// Where the user was in a PowerPoint deck.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SlidesPlace {
+    /// The slide in view, by the id the deck gives it.
+    pub slide: u32,
+    /// The zoom, [`ZOOM_MIN`] to [`ZOOM_MAX`]; `None` fits the slide.
+    pub zoom: Option<f64>,
+}
+
 /// How a Markdown file is shown: its text, its preview, or both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -517,6 +526,8 @@ pub struct Place {
     pub markdown_view: Option<MarkdownView>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pdf: Option<PdfPlace>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slides: Option<SlidesPlace>,
 }
 
 impl Place {
@@ -526,7 +537,19 @@ impl Place {
         self.preview_top = change.preview_top.or(self.preview_top);
         self.markdown_view = change.markdown_view.or(self.markdown_view);
         self.pdf = change.pdf.or(self.pdf);
+        self.slides = change.slides.or(self.slides);
     }
+}
+
+fn check_place_zoom(zoom: Option<f64>) -> Result<(), WireError> {
+    let zooms = f64::from(ZOOM_MIN)..=f64::from(ZOOM_MAX);
+    if zoom.is_some_and(|z| !zooms.contains(&z)) {
+        return Err(invalid(
+            "place",
+            format!("the zoom is outside {ZOOM_MIN} to {ZOOM_MAX}"),
+        ));
+    }
+    Ok(())
 }
 
 /// Lines counted from 1, fractions within their range, a zoom Kern has.
@@ -552,13 +575,10 @@ fn check_place(place: &Place) -> Result<(), WireError> {
                 format!("down {} is outside 0 to 1", pdf.down),
             ));
         }
-        let zooms = f64::from(ZOOM_MIN)..=f64::from(ZOOM_MAX);
-        if pdf.zoom.is_some_and(|z| !zooms.contains(&z)) {
-            return Err(invalid(
-                "place",
-                format!("the zoom is outside {ZOOM_MIN} to {ZOOM_MAX}"),
-            ));
-        }
+        check_place_zoom(pdf.zoom)?;
+    }
+    if let Some(slides) = &place.slides {
+        check_place_zoom(slides.zoom)?;
     }
     Ok(())
 }

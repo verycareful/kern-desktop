@@ -240,7 +240,7 @@ impl Inside {
             .collect()
     }
 
-    /// The application that opens a text file or PDF of type `mime` in Kern's place: the one
+    /// The application that opens a document of type `mime` in Kern's place: the one
     /// chosen for exactly this type; else, for a type another kind of application is for, the
     /// system's default. `None` is Kern, also when either of those is Kern and when the
     /// choice cannot be told ([`Inside::unreadable`]).

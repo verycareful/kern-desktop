@@ -41,6 +41,7 @@ fn a_link_leads_from_the_documents_folder() {
     fs::write(root.join("README.md"), "# A\n").unwrap();
     fs::write(root.join("docs/my guide.md"), "# B\n").unwrap();
     fs::write(root.join("docs/data.zip"), b"PK\x03\x04").unwrap();
+    fs::write(root.join("docs/talk.pptx"), b"PK\x03\x04").unwrap();
     let readme = root.join("README.md");
     let guide = root.join("docs/my guide.md");
 
@@ -53,6 +54,10 @@ fn a_link_leads_from_the_documents_folder() {
     assert_eq!(
         follow(&app, &readme, "docs/data.zip"),
         LinkedFile::OtherType
+    );
+    assert_eq!(
+        follow(&app, &readme, "docs/talk.pptx"),
+        file(&root.join("docs/talk.pptx"))
     );
     assert_eq!(follow(&app, &readme, "gone.md"), LinkedFile::Missing);
     assert_eq!(follow(&app, &readme, "README.md/x"), LinkedFile::Missing);

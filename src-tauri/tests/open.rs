@@ -13,7 +13,8 @@ use std::time::Duration;
 use kern_lib::cli::{self, parse_args, parse_args_report, Plan};
 use kern_lib::instance::{pack_args, unpack};
 use kern_lib::open::{
-    route, FileId, Gesture, Held, Kind, Location, Moved, OpenRegistry, Origin, Stat, Target,
+    route, DocFormat, FileId, Gesture, Held, Kind, Location, Moved, OpenRegistry, Origin, Stat,
+    Target,
 };
 use kern_lib::prelaunch::{needs_window, status, Class};
 use kern_lib::windows::{next_doc_label, next_editor_label, window_kind, WindowKind};
@@ -177,6 +178,35 @@ fn route_sends_a_pdf_from_outside_or_by_gesture_to_a_window() {
             Target::DocWindow(f.clone())
         );
     }
+}
+
+#[test]
+fn route_sends_a_deck_where_a_pdf_would_go() {
+    let t = tempfile::tempdir().unwrap();
+    let f = file(t.path(), "a.pptx");
+    let reg = OpenRegistry::new();
+    assert_eq!(
+        go(&f, Origin::Inside, Gesture::Default, Kind::Slides, &reg),
+        Target::DocTab(f.clone())
+    );
+    for (origin, gesture) in [
+        (Origin::Outside, Gesture::Default),
+        (Origin::Inside, Gesture::NewWindow),
+    ] {
+        assert_eq!(
+            go(&f, origin, gesture, Kind::Slides, &reg),
+            Target::DocWindow(f.clone())
+        );
+    }
+}
+
+#[test]
+fn a_deck_is_shown_as_slides_and_session_json_says_so() {
+    assert_eq!(Kind::Slides.doc_format(), Some(DocFormat::Slides));
+    assert_eq!(
+        serde_json::to_string(&DocFormat::Slides).unwrap(),
+        "\"slides\""
+    );
 }
 
 #[test]
@@ -475,6 +505,20 @@ fn prelaunch_gives_a_pdf_a_window_instead_of_its_default_app() {
     let t = tempfile::tempdir().unwrap();
     let f = t.path().join("a.pdf");
     fs::write(&f, b"%PDF-1.4\n%%EOF\n").unwrap();
+    let inv = Invocation {
+        argv: vec![f.as_os_str().to_owned()],
+        cwd: t.path().to_path_buf(),
+        activation_token: String::new(),
+    };
+    assert_eq!(kern_lib::prelaunch::run(&inv), None);
+}
+
+#[test]
+fn prelaunch_gives_a_deck_a_window_instead_of_its_default_app() {
+    use kern_lib::instance::Invocation;
+    let t = tempfile::tempdir().unwrap();
+    let f = t.path().join("a.pptx");
+    fs::write(&f, b"PK\x03\x04").unwrap();
     let inv = Invocation {
         argv: vec![f.as_os_str().to_owned()],
         cwd: t.path().to_path_buf(),

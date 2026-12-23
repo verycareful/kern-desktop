@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 
-//! Text files and PDFs opened from inside Kern: which go to another application and which
+//! Documents opened from inside Kern: which go to another application and which
 //! stay, through the open command.
 //!
 //! Nothing real is started and no real default is read. `PATH` holds one stub that records
@@ -21,7 +21,13 @@ use common::env;
 use serde_json::{json, Value};
 
 const GLOBS2: &str = "50:text/plain:*.txt\n50:text/rust:*.rs\n50:text/markdown:*.md\n\
-                      50:image/png:*.png\n";
+                      50:image/png:*.png\n\
+                      50:application/vnd.openxmlformats-officedocument.presentationml.presentation:*.pptx\n\
+                      50:application/vnd.ms-powerpoint.presentation.macroEnabled.12:*.pptm\n\
+                      50:application/vnd.openxmlformats-officedocument.presentationml.slideshow:*.ppsx\n\
+                      50:application/vnd.ms-powerpoint.slideshow.macroEnabled.12:*.ppsm\n\
+                      50:application/vnd.openxmlformats-officedocument.presentationml.template:*.potx\n\
+                      50:application/vnd.ms-powerpoint.template.macroEnabled.12:*.potm\n";
 
 struct Xdg {
     log: PathBuf,
@@ -55,7 +61,8 @@ fn xdg() -> &'static Xdg {
         fs::write(
             config.join("mimeapps.list"),
             "[Default Applications]\ntext/plain=pad.desktop\ntext/markdown=broken.desktop\n\
-             image/png=pad.desktop\n",
+             image/png=pad.desktop\n\
+             application/vnd.ms-powerpoint.slideshow.macroEnabled.12=pad.desktop\n",
         )
         .unwrap();
         let script = format!(
@@ -181,6 +188,31 @@ fn a_chosen_application_that_cannot_start_is_reported_and_kern_does_not_open_the
     let message = out[0]["error"]["message"].as_str().unwrap_or_default();
     assert!(message.contains("broken.desktop"), "{out:?}");
     assert_eq!(launches(&dir, 1), vec![names(&[&f[1]])]);
+}
+
+#[test]
+fn a_deck_of_every_type_kern_reads_opens_in_a_kern_tab() {
+    xdg();
+    let e = env(Duration::from_secs(5));
+    let dir = e.files.join("decks");
+    let f = files(&dir, &["a.pptx", "b.pptm", "c.ppsx", "d.potx", "e.potm"]);
+    let paths: Vec<&Path> = f.iter().map(PathBuf::as_path).collect();
+    let out = e.open(&paths, "inside", "default");
+    assert_eq!(actions(&out), vec![json!("doc_tab"); f.len()], "{out:?}");
+    assert!(no_launches(&dir));
+}
+
+#[test]
+fn a_deck_with_a_chosen_application_goes_to_it_and_open_in_kern_keeps_it() {
+    xdg();
+    let e = env(Duration::from_secs(5));
+    let dir = e.files.join("chosen-deck");
+    let f = files(&dir, &["a.ppsm", "b.ppsm"]);
+    let out = e.open(&[&f[0]], "inside", "default");
+    assert_eq!(actions(&out), [json!("default_app")], "{out:?}");
+    assert_eq!(launches(&dir, 1), vec![names(&[&f[0]])]);
+    let out = e.open(&[&f[1]], "inside", "kern");
+    assert_eq!(actions(&out), [json!("doc_tab")], "{out:?}");
 }
 
 #[test]

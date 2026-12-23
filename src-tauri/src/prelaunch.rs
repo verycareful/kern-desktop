@@ -29,7 +29,7 @@ use kernkraft_xdg_apps::{
 use crate::cli::{self, Plan};
 use crate::default_apps::{self, Changed, Restored};
 use crate::instance::Invocation;
-use crate::open::PDF_MIME;
+use crate::open::{DECK_MIMES, PDF_MIME};
 use crate::print_settings::settings_lines;
 use crate::store::{CorruptReport, Store};
 use crate::whats_new::VERSION_LABEL;
@@ -37,7 +37,7 @@ use crate::whats_new::VERSION_LABEL;
 /// What one argument asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Class {
-    /// A folder, a text file or a PDF: a Kern window.
+    /// A folder, or a document Kern opens: a Kern window.
     Window,
     /// Any other file: its default application.
     DefaultApp(PathBuf),
@@ -70,7 +70,7 @@ fn classify(path: &Path, db: &Result<MimeDb, String>) -> Class {
             Err(e) => Class::Failed(format!("{}: {e}", path.display())),
             Ok(db) => {
                 let mime = db.guess(path);
-                if db.is_text(&mime) || mime == PDF_MIME {
+                if db.is_text(&mime) || mime == PDF_MIME || DECK_MIMES.contains(&mime.as_str()) {
                     Class::Window
                 } else {
                     Class::DefaultApp(path.to_path_buf())

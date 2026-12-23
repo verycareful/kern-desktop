@@ -1457,3 +1457,55 @@ fn no_window_may_call_the_dialog_plugins_own_commands() {
         );
     }
 }
+
+/// The kernkraft commands a window that shows a PowerPoint deck sends: opening and closing it, a
+/// slide's layers, their pictures and thumbnails, find, cancelling, the font list read once at
+/// start, and taking the GPU again after painting fell back to the processor.
+const SLIDES_VIEW_COMMANDS: [&str; 9] = [
+    "slides_open",
+    "slides_close",
+    "slides_slide",
+    "slides_render",
+    "slides_thumbnail",
+    "slides_search",
+    "slides_cancel",
+    "slides_set_system_fonts",
+    "slides_try_gpu_again",
+];
+
+#[test]
+fn every_window_that_shows_documents_may_open_and_draw_a_deck() {
+    for (file, windows, label) in [
+        ("doc.json", "doc-*", Some("doc-1")),
+        ("editor.json", "editor-*", Some("editor-1")),
+        ("main.json", "main", None),
+    ] {
+        if label.is_some() {
+            let (kernkraft_cmds, _) = granted(file, windows);
+            for cmd in SLIDES_VIEW_COMMANDS {
+                assert!(kernkraft_cmds.iter().any(|c| c == cmd), "{file}: {cmd}");
+            }
+        }
+        // The access control lets the command through; what the command then says about a handle
+        // nobody opened is its own answer.
+        let label = label.unwrap_or("main");
+        let e = env(label);
+        for cmd in SLIDES_VIEW_COMMANDS {
+            if let Err(err) = invoke(&e, &kernkraft(cmd), json!({})) {
+                assert!(
+                    !err.as_str().is_some_and(|s| s.contains("not allowed")),
+                    "{label} {cmd}: {err}"
+                );
+            }
+        }
+    }
+    // The Settings window shows no deck.
+    let e = env("settings");
+    for cmd in SLIDES_VIEW_COMMANDS {
+        let err = invoke(&e, &kernkraft(cmd), json!({})).unwrap_err();
+        assert!(
+            err.as_str().unwrap().contains("not allowed"),
+            "settings {cmd}: {err}"
+        );
+    }
+}
