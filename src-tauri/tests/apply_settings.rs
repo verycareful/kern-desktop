@@ -183,7 +183,7 @@ fn installer_walk_output_is_accepted() {
     let e = env();
     let folder = e.root.join("my \"odd\" \\ dir");
     fs::create_dir(&folder).unwrap();
-    let defaults = r#"{"theme_mode":"system","interface_size":90,"follow":{"colours":true,"accent":true,"fonts":true,"radius":true},"accent":"slate","new_tab_folder":null,"new_tab_default":"folder","tab_after_close":"recent","view_mode":"list","show_hidden":false,"terminal":null,"scan_documents":true,"scan_downloads":true,"scan_roots":[],"word_wrap":false,"show_errors":true,"error_log":true,"time_format":"system","single_click_left":true,"single_click_right":false,"single_click_centre":false,"single_click_editor":false,"editor_zoom":1,"panel_order":["places","folder","pinned"],"editor_panel_order":["places","pinned"],"folder_menu":"standard"}"#;
+    let defaults = r#"{"theme_mode":"system","interface_size":90,"follow":{"colours":true,"accent":true,"fonts":true,"radius":true},"accent":"slate","new_tab_folder":null,"new_tab_default":"folder","tab_after_close":"recent","view_mode":"list","show_hidden":false,"terminal":null,"scan_documents":true,"scan_downloads":true,"scan_roots":[],"word_wrap":false,"show_errors":true,"error_log":true,"time_format":"system","single_click_left":true,"single_click_right":false,"single_click_centre":false,"single_click_editor":false,"editor_zoom":1,"panel_order":["places","folder","pinned"],"editor_panel_order":["places","pinned"],"folder_menu":"standard","service_menus":false}"#;
     apply_settings(&e.store(), &e.patch(defaults)).unwrap();
     let chosen = json!({
         "theme_mode": "dark", "interface_size": 125,
@@ -196,7 +196,7 @@ fn installer_walk_output_is_accepted() {
         "word_wrap": true, "show_errors": false, "error_log": false, "time_format": "24", "single_click_left": false, "single_click_right": true,
         "single_click_centre": true, "single_click_editor": true, "editor_zoom": 1.25,
         "panel_order": ["pinned", "folder", "places"], "editor_panel_order": ["pinned", "places"],
-        "folder_menu": "collapsed"
+        "folder_menu": "collapsed", "service_menus": true
     });
     apply_settings(&e.store(), &e.patch(&chosen.to_string())).unwrap();
     let v = read(&e.settings_file());
@@ -210,6 +210,7 @@ fn installer_walk_output_is_accepted() {
     assert_eq!(v["single_click_centre"], json!(true));
     assert_eq!(v["single_click_editor"], json!(true));
     assert_eq!(v["show_errors"], json!(false));
+    assert_eq!(v["service_menus"], json!(true));
     assert_eq!(v["new_tab_folder"]["v"], json!(folder.to_str().unwrap()));
     assert_eq!(v["scan_roots"][0]["k"], json!("Bytes"));
 }

@@ -91,6 +91,8 @@ export interface Settings {
   time_format: TimeFormat;
   /** The shape of the folder view's right-click menu (store.rs Settings::folder_menu). */
   folder_menu: FolderMenu;
+  /** Whether that menu offers the actions of KDE service menus (store.rs Settings::service_menus). */
+  service_menus: boolean;
   /** How every PDF is laid out (store.rs Settings::pdf_layout). */
   pdf_layout: PdfLayout;
   /** The pages in a row of the PDF grid layout, 1 to 12 (store.rs Settings::pdf_grid_across). */

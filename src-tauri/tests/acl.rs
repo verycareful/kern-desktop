@@ -347,12 +347,14 @@ const NOT_FOR_EDITORS: [&str; 14] = [
 
 /// The kernkraft commands that the editor window's page does not send: the Trash's own (its
 /// listing, restore and purge), undo and redo (they are a folder tab's), volumes changed,
-/// applications launched or made defaults, the theme's preferences, the Documents scan. `start_op`
+/// applications launched or made defaults, service menu actions, the theme's preferences, the Documents scan. `start_op`
 /// is among them: it takes the kind of operation as a string, a capability cannot look at an
 /// argument, and so granting it would let the page empty the Trash. The page copies or moves
 /// through `drop_start_op`, which takes only those two, and trashes or deletes given items through
 /// `remove_start_op`, which takes only those two (see `EDITOR_DROP_GRANTS`).
-const KERNKRAFT_NOT_FOR_EDITORS: [&str; 13] = [
+const KERNKRAFT_NOT_FOR_EDITORS: [&str; 15] = [
+    "service_actions",
+    "run_service_action",
     "start_op",
     "trash_purge",
     "trash_restore",
@@ -720,7 +722,9 @@ const NOT_FOR_DOCUMENT_WINDOWS: [&str; 26] = [
 /// Trash, the volumes, applications and the listing of folders. `start_op` takes the kind of
 /// operation as a string, which a capability cannot look at, so granting it would let the page
 /// empty the Trash.
-const KERNKRAFT_NOT_FOR_DOCUMENT_WINDOWS: [&str; 14] = [
+const KERNKRAFT_NOT_FOR_DOCUMENT_WINDOWS: [&str; 16] = [
+    "service_actions",
+    "run_service_action",
     "start_op",
     "list_dir",
     "rename",
@@ -1131,7 +1135,8 @@ const NOT_FOR_SETTINGS: [&str; 12] = [
     "drop_start_op",
     "open_settings",
 ];
-const KERNKRAFT_NOT_FOR_SETTINGS: [&str; 9] = [
+const KERNKRAFT_NOT_FOR_SETTINGS: [&str; 10] = [
+    "run_service_action",
     "list_dir",
     "text_open",
     "text_save",

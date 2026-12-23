@@ -97,3 +97,23 @@ test("standard_folds_what_the_top_does_not_hold_of_open_and_edit", () => {
     expect.arrayContaining(["folder.copyPath", "folder.undo", "folder.redo", "folder.delete"])
   );
 });
+
+test("the_service_row_follows_the_ways_to_open_and_no_other_row_changes", () => {
+  const services = { title: "Actions", fold: true, actions: [], note: "Looking for actions…" };
+  const folds = (shape: "standard" | "collapsed") =>
+    folderMenu(shape, services)
+      .filter((s) => s.fold)
+      .map((s) => s.title);
+  expect(folds("standard").slice(0, 3)).toEqual([
+    "More ways to open",
+    "Actions",
+    "More edit actions",
+  ]);
+  expect(folds("collapsed").slice(0, 3)).toEqual(["Open", "Actions", "Pinned"]);
+  expect(folderMenu("expanded", services).slice(-1)[0]?.title).toBe("Actions");
+  for (const shape of ["standard", "collapsed", "expanded"] as const) {
+    expect(folderMenu(shape, services).filter((s) => s.title !== "Actions")).toEqual(
+      folderMenu(shape)
+    );
+  }
+});

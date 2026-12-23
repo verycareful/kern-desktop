@@ -172,6 +172,13 @@ export const ROWS = {
     words:
       "context menu submenu sub menu folded fold collapsed expanded standard options entries centre panel",
   },
+  service_menus: {
+    category: "files",
+    group: "Menus",
+    label: "Actions of installed programs",
+    words:
+      "service menus kde dolphin kio context right-click submenu actions scripts custom commands",
+  },
   terminal: {
     category: "files",
     group: "Programs",
