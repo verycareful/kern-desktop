@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
+
+# Refuses a commit whose Cargo.lock follows a local kernkraft folder. Git runs it from the
+# top of the work tree once 'git config core.hooksPath .githooks' is set in the clone.
+
+set -euo pipefail
+
+exec scripts/check-lock.sh

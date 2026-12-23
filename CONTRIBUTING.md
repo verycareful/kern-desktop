@@ -156,6 +156,10 @@ maintainer moves the pin once the kernkraft change is merged and released. To tr
 together before then, point your own local Cargo configuration at a checkout of
 kernkraft with a `[patch]` entry; do not commit that configuration.
 
+With that entry, cargo also rewrites `src-tauri/Cargo.lock` to follow your folder, which
+must not be committed either. `git config core.hooksPath .githooks` turns on a commit
+hook that refuses it and says how to put the file right.
+
 ### Know what you submit
 
 Read every line of your change before you submit it, and be able to explain why each
