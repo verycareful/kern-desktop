@@ -25,6 +25,12 @@ const ipc = vi.hoisted(() => ({
 }));
 vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
 
+const places = vi.hoisted(() => ({ flushPlaces: vi.fn() }));
+vi.mock("../store/file-places", async (orig) => ({
+  ...(await orig<typeof import("../store/file-places")>()),
+  ...places,
+}));
+
 import { MAX_NOTICES, NOTICE_MS, NOTICE_TOGETHER_MS, noticesShown, useOps } from "./useOps";
 
 const p = (v: string): WirePath => ({ k: "Utf8", v });
@@ -86,6 +92,8 @@ async function startCopy(id: number, sources = [p("/a/x"), p("/a/y")]) {
 beforeEach(() => {
   handlers = {};
   for (const m of Object.values(ipc)) m.mockReset();
+  places.flushPlaces.mockReset();
+  places.flushPlaces.mockResolvedValue(undefined);
   ipc.on.mockImplementation((name: string, h: (payload: never) => void) => {
     (handlers[name] ??= []).push(h);
     return Promise.resolve(() => undefined);
@@ -653,6 +661,16 @@ test("a_document_not_moved_because_its_new_place_is_open_is_left_to_its_own_tab"
   await useOps.getState().documentsMoved([{ from: p("/a/x.txt"), to: p("/b/x.txt") }]);
   // The tab, told by the backend in its own window, says what became of it.
   expect(noticeText()).toEqual([]);
+});
+
+test("the_places_of_open_documents_are_written_before_the_backend_moves_them", async () => {
+  ipc.docMoved.mockResolvedValue({ kept: [] });
+  await useOps.getState().documentsMoved([{ from: p("/a/x.txt"), to: p("/a/y.txt") }]);
+  expect(places.flushPlaces).toHaveBeenCalledOnce();
+  // A flush that never ran sorts last, a move that never ran sorts first: either fails the order.
+  const flushedAt = places.flushPlaces.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY;
+  const movedAt = ipc.docMoved.mock.invocationCallOrder[0] ?? 0;
+  expect(flushedAt).toBeLessThan(movedAt);
 });
 
 test("a_failure_to_tell_the_backend_is_said_not_swallowed", async () => {

@@ -2129,6 +2129,43 @@ impl Store {
         })
     }
 
+    /// Moves the places kept under `from` to the same place under `to`, for a file or a folder
+    /// renamed or moved inside Kern, so a closed file opens where it was left under its new name.
+    /// Whatever was kept at or under `to` before is forgotten first: it was for a file that is no
+    /// longer there. Entries keep their order. Equal paths, or none kept under `from`, change
+    /// nothing. Only whole path components match, so `dir` does not take `dir2`.
+    pub fn place_move(&self, from: &WirePath, to: &WirePath) -> Result<Loaded<()>, WireError> {
+        let (from, to) = (from.to_path_buf()?, to.to_path_buf()?);
+        let done = self.places.update(|places| {
+            if from == to {
+                return Ok(false);
+            }
+            let before = places.entries.len();
+            places.entries.retain(|e| !path_under(&e.path, &to));
+            let mut changed = places.entries.len() != before;
+            for entry in &mut places.entries {
+                let Ok(stored) = entry.path.to_path_buf() else {
+                    continue;
+                };
+                if let Ok(rest) = stored.strip_prefix(&from) {
+                    let moved = if rest.as_os_str().is_empty() {
+                        to.clone()
+                    } else {
+                        to.join(rest)
+                    };
+                    entry.path = WirePath::from(moved.as_path());
+                    changed = true;
+                }
+            }
+            Ok(changed)
+        })?;
+        Ok(Loaded {
+            value: (),
+            corrupt: done.corrupt,
+            changed: done.changed,
+        })
+    }
+
     pub fn binds_get(&self) -> Result<Loaded<Binds>, WireError> {
         self.binds.get()
     }
@@ -2324,6 +2361,11 @@ fn known_settings_keys() -> HashSet<String> {
 /// never matches, so it can only be removed by editing the file.
 fn same_path(stored: &WirePath, key: &Path) -> bool {
     stored.to_path_buf().is_ok_and(|p| p == key)
+}
+
+/// Whether `stored` is `dir` or lies under it, by whole path components.
+fn path_under(stored: &WirePath, dir: &Path) -> bool {
+    stored.to_path_buf().is_ok_and(|p| p.starts_with(dir))
 }
 
 /// The mount directory `path` lies on, when it is under one of `layouts`.
