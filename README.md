@@ -252,16 +252,22 @@ When it cannot give all of them back, the record of what Kern replaced is kept.
 
 ```bash
 npm ci --ignore-scripts
+export "$(scripts/fetch-skia.sh)"   # download and check the pinned Skia
 npx tauri dev                       # run in development
 npx tauri build --bundles deb       # build a package
 ```
 
-You need Rust, Node.js 22.22.2 or later and the system libraries Tauri builds against:
+Slides are drawn with [Skia](https://skia.org), which the build links already compiled.
+`scripts/fetch-skia.sh` downloads that archive once and checks it against the SHA-256 that
+kernkraft pins; a build without it stops.
+
+You need Rust, Node.js 22.22.2 or later and the system libraries Tauri and Skia build
+against:
 
 - Debian and Ubuntu: `libwebkit2gtk-4.1-dev libgtk-3-dev
-  libayatana-appindicator3-dev librsvg2-dev`
+  libayatana-appindicator3-dev librsvg2-dev libfontconfig1-dev libfreetype-dev`
 - Arch and its derivatives: `webkit2gtk-4.1 gtk3 libayatana-appindicator
-  librsvg`
+  librsvg fontconfig freetype2`
 
 ## Testing
 

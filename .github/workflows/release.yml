@@ -159,10 +159,16 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev \
-            libayatana-appindicator3-dev librsvg2-dev xdg-utils
+            libayatana-appindicator3-dev librsvg2-dev xdg-utils \
+            libfontconfig1-dev libfreetype-dev
 
       # Install scripts are off: nothing in the build needs one.
       - run: npm ci --ignore-scripts
+
+      # The build links the Skia that kernkraft pins; the archive is checked against
+      # its SHA-256 before a build may use it.
+      - name: Fetch the pinned Skia
+        run: scripts/fetch-skia.sh >> "$GITHUB_ENV"
 
       - name: Build the deb and the AppImage
         run: npx tauri build --bundles deb,appimage
