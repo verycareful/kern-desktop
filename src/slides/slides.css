@@ -1,0 +1,133 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (c) 2026 Sricharan Suresh (github.com/verycareful) */
+
+/* A deck in a document tab (SlideViewer.tsx). Slide pictures are document content and are never
+   themed; only the surface around them is. */
+
+.kern-slides {
+  display: flex;
+  flex-direction: column;
+}
+
+.kern-slides[hidden] {
+  display: none;
+}
+
+.kern-slides-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.kern-slides-centre {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.kern-slide-strip {
+  flex: none;
+  overflow-y: auto;
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+  border-right: 1px solid var(--kern-border);
+}
+
+.kern-slide-thumb {
+  display: grid;
+  grid-template-columns: 2.5em auto;
+  gap: 2px 4px;
+  align-items: start;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--kern-text-dim);
+  cursor: pointer;
+}
+
+.kern-slide-thumb:hover {
+  background: var(--kern-accent-soft);
+}
+
+.kern-slide-thumb[aria-current="page"] {
+  color: var(--kern-text);
+  border-color: var(--kern-accent);
+}
+
+.kern-slide-number {
+  text-align: right;
+}
+
+.kern-slide-thumb-frame {
+  display: block;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--kern-border);
+}
+
+.kern-slide-thumb-frame[data-hidden="true"] {
+  opacity: 0.45;
+}
+
+.kern-slide-thumb-frame canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.kern-slide-hidden {
+  grid-column: 2;
+  font-size: 0.85em;
+}
+
+.kern-slide-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.kern-slide-content {
+  position: relative;
+}
+
+/* The slide clips what hangs over its edges, as a show does. */
+.kern-slide-stage {
+  position: absolute;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 1px 6px rgb(0 0 0 / 35%);
+}
+
+.kern-slide-layer {
+  position: absolute;
+  inset: 0;
+}
+
+.kern-slide-layer canvas {
+  position: absolute;
+}
+
+.kern-slide-match {
+  position: absolute;
+  outline: 2px solid var(--kern-accent);
+  background: var(--kern-accent-soft);
+}
+
+.kern-slide-notes {
+  flex: none;
+  max-height: 25%;
+  overflow-y: auto;
+  padding: 8px 16px;
+  border-top: 1px solid var(--kern-border);
+  white-space: pre-wrap;
+}
+
+.kern-slide-notes p {
+  margin: 0;
+}
+
+.kern-slide-notes-none {
+  color: var(--kern-text-dim);
+}

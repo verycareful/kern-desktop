@@ -3,10 +3,20 @@
 import { create } from "zustand";
 import { mimeOf, pathKey, type WireEntry, type WirePath } from "../ipc";
 
-// Whether Kern opens a file (text or a PDF), for greying Open in Kern. A listing types a file
+// Whether Kern opens a file (text, a PDF or a PowerPoint deck), for greying Open in Kern. A listing types a file
 // by its name alone, and opening one also looks at its content, so the answer is asked for.
 
 const PDF_MIME = "application/pdf";
+
+/** The PowerPoint types Kern opens (src-tauri/src/open.rs DECK_MIMES). */
+export const DECK_MIMES: ReadonlySet<string> = new Set([
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
+  "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
+  "application/vnd.ms-powerpoint.slideshow.macroEnabled.12",
+  "application/vnd.openxmlformats-officedocument.presentationml.template",
+  "application/vnd.ms-powerpoint.template.macroEnabled.12",
+]);
 
 interface KernOpensState {
   /** By file and the time it was changed. */
@@ -35,7 +45,7 @@ export const useKernOpens = create<KernOpensState>()((set) => ({
 }));
 
 /**
- * False once the file is known to be neither text nor a PDF; the first look at a file asks.
+ * False once the file is known to be nothing Kern opens; the first look at a file asks.
  * A file that cannot be asked about stays offered, and opening it says what is wrong.
  */
 export function kernMayOpen(entry: Pick<WireEntry, "path" | "modified_ms">): boolean {
@@ -45,7 +55,7 @@ export function kernMayOpen(entry: Pick<WireEntry, "path" | "modified_ms">): boo
     asking.add(key);
     void mimeOf(entry.path)
       .then((m) => {
-        const kerns = m.is_text || m.mime === PDF_MIME;
+        const kerns = m.is_text || m.mime === PDF_MIME || DECK_MIMES.has(m.mime);
         useKernOpens.setState((s) => ({ answers: { ...s.answers, [key]: kerns } }));
       })
       .catch(() => undefined)

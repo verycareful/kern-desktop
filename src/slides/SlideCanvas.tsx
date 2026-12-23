@@ -1,0 +1,376 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  slidesCancel,
+  slidesRender,
+  type Backend,
+  type SlideBox,
+  type SlideContent,
+  type SlideLayer,
+  type SlidePicture,
+  type SlidesHandle,
+  type WireError,
+} from "../ipc";
+import { errorText } from "../ops/error-text";
+import { clampZoom, CSS_PX_PER_PT, factorOf, PAGE_MARGIN, type Zoom } from "../pdf/page-geometry";
+import { fitFactor, intersect, satisfies, wantsOf, type Held, type Want } from "./layer-plan";
+import { PictureQueue, wantKey } from "./picture-queue";
+import { paintSlidePixels } from "./pixels";
+
+/** A wheel turn of this many pixels with Ctrl held is one zoom step. */
+const WHEEL_PER_STEP = 100;
+/** A wheel that counts lines, not pixels, is this many pixels a line. */
+const WHEEL_LINE_PX = 16;
+const DOM_DELTA_LINE = 1;
+/** How far past each edge of the view layers are drawn ahead, as a share of the view. */
+const NEAR_SHARE = 0.25;
+/** Scales are rounded to this many steps a pixel, so that one view asks for one scale. */
+const SCALE_STEPS = 1000;
+
+interface Drawn extends Held {
+  picture: SlidePicture;
+}
+
+/** The newest picture of the whole of a layer and of a part of it. */
+interface Pictures {
+  whole?: Drawn;
+  part?: Drawn;
+}
+
+// One slide: its layers as canvases, placed and turned by CSS. A layer is drawn at the scale the
+// view shows it at, the part in view first when it sticks out of the view. Until a picture of the
+// new scale arrives, the one held is stretched, and a picture of an older revision is never
+// shown.
+export function SlideCanvas(props: {
+  handle: SlidesHandle;
+  slide: number;
+  /** The size of the slide in points. */
+  width: number;
+  height: number;
+  content?: SlideContent;
+  error?: WireError;
+  zoom: Zoom;
+  /** What the status bar shows and a step of the zoom starts from. */
+  onFactor(factor: number): void;
+  onZoomBy(direction: 1 | -1): void;
+  /** The next or previous slide, asked by a key. */
+  onStep(to: "next" | "previous" | "first" | "last"): void;
+  onBackend(backend: Backend): void;
+  /** A picture was refused as out of date: the slide is to be read again. */
+  onOutdated(): void;
+  /** The layer of the match in view, outlined. */
+  highlight?: number;
+}) {
+  const { handle, slide, width, height, content, zoom } = props;
+  const scroll = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState({ width: 0, height: 0, left: 0, top: 0 });
+  const [pictures, setPictures] = useState<ReadonlyMap<number, Pictures>>(() => new Map());
+  const [failed, setFailed] = useState<ReadonlyMap<string, [number, WireError]>>(() => new Map());
+
+  const measure = useCallback(() => {
+    const el = scroll.current;
+    if (!el) return;
+    const next = {
+      width: el.clientWidth,
+      height: el.clientHeight,
+      left: el.scrollLeft,
+      top: el.scrollTop,
+    };
+    setView((v) =>
+      v.width === next.width &&
+      v.height === next.height &&
+      v.left === next.left &&
+      v.top === next.top
+        ? v
+        : next
+    );
+  }, []);
+  useLayoutEffect(() => {
+    const el = scroll.current;
+    if (!el) return;
+    measure();
+    const watcher = new ResizeObserver(measure);
+    watcher.observe(el);
+    return () => watcher.disconnect();
+  }, [measure]);
+
+  const factor = zoom.fit ? fitFactor(width, height, view) : clampZoom(zoom.factor);
+  const cssPerPt = factor * CSS_PX_PER_PT;
+  const dpr = window.devicePixelRatio || 1;
+  const scale = Math.round(cssPerPt * dpr * SCALE_STEPS) / SCALE_STEPS;
+  const stageWidth = width * cssPerPt;
+  const stageHeight = height * cssPerPt;
+  const contentWidth = Math.max(view.width, stageWidth + 2 * PAGE_MARGIN);
+  const contentHeight = Math.max(view.height, stageHeight + 2 * PAGE_MARGIN);
+  const stageLeft = (contentWidth - stageWidth) / 2;
+  const stageTop = (contentHeight - stageHeight) / 2;
+
+  const { onFactor } = props;
+  useEffect(() => {
+    if (view.width > 0) onFactor(factorOf(cssPerPt));
+  }, [cssPerPt, view.width, onFactor]);
+
+  // What the view shows of the slide, and what a small scroll would show, in points.
+  const [visible, near] = useMemo((): [SlideBox | null, SlideBox | null] => {
+    if (view.width <= 0 || view.height <= 0) return [null, null];
+    const whole: SlideBox = [0, 0, width, height];
+    const box = (share: number): SlideBox => [
+      (view.left - stageLeft - share * view.width) / cssPerPt,
+      (view.top - stageTop - share * view.height) / cssPerPt,
+      ((1 + 2 * share) * view.width) / cssPerPt,
+      ((1 + 2 * share) * view.height) / cssPerPt,
+    ];
+    return [intersect(box(0), whole), intersect(box(NEAR_SHARE), whole)];
+  }, [view, width, height, cssPerPt, stageLeft, stageTop]);
+
+  const layers = useMemo(
+    () => (content ? [...(content.background ? [content.background] : []), ...content.layers] : []),
+    [content]
+  );
+
+  const latest = useRef({ onBackend: props.onBackend, onOutdated: props.onOutdated });
+  useLayoutEffect(() => {
+    latest.current = { onBackend: props.onBackend, onOutdated: props.onOutdated };
+  });
+  const [queue, setQueue] = useState<PictureQueue | null>(null);
+  useEffect(() => {
+    const made = new PictureQueue({
+      draw: (want, job) =>
+        slidesRender(handle, slide, want.layer, want.revision, want.scale, want.area, job),
+      cancel: slidesCancel,
+      drawn: (want, picture) => {
+        latest.current.onBackend(picture.backend);
+        const drawn = { revision: want.revision, scale: want.scale, area: want.area, picture };
+        setPictures((old) => {
+          const held = old.get(want.layer) ?? {};
+          const next: Pictures =
+            want.area === null
+              ? { whole: drawn, part: held.part?.scale === want.scale ? undefined : held.part }
+              : { ...held, part: drawn };
+          return new Map(old).set(want.layer, next);
+        });
+      },
+      failed: (want, error) => {
+        if (error.kind === "Outdated") latest.current.onOutdated();
+        else setFailed((old) => new Map(old).set(wantKey(want), [want.layer, error]));
+      },
+    });
+    setQueue(made);
+    return () => made.close();
+  }, [handle, slide]);
+
+  useEffect(() => {
+    if (!queue) return;
+    const wants = near
+      ? layers.map((l) =>
+          wantsOf(l, visible, near, scale).filter((w) => {
+            const held = pictures.get(l.id);
+            return (
+              !satisfies(held?.whole, w) && !satisfies(held?.part, w) && !failed.has(wantKey(w))
+            );
+          })
+        )
+      : [];
+    // The parts in view of every layer ahead of the rest of any.
+    const first = wants.map((w) => w[0]).filter((w): w is Want => w !== undefined);
+    queue.set([...first, ...wants.flatMap((w) => w.slice(1))]);
+  }, [queue, layers, visible, near, scale, pictures, failed]);
+
+  const { onZoomBy } = props;
+  useEffect(() => {
+    const el = scroll.current;
+    if (!el) return;
+    let turned = 0;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      turned += e.deltaMode === DOM_DELTA_LINE ? e.deltaY * WHEEL_LINE_PX : e.deltaY;
+      while (Math.abs(turned) >= WHEEL_PER_STEP) {
+        onZoomBy(turned < 0 ? 1 : -1);
+        turned -= Math.sign(turned) * WHEEL_PER_STEP;
+      }
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [onZoomBy]);
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+    // Arrows scroll a slide larger than the view and step through the deck otherwise.
+    const fits =
+      stageWidth + 2 * PAGE_MARGIN <= view.width && stageHeight + 2 * PAGE_MARGIN <= view.height;
+    const to =
+      e.key === "PageDown" || (fits && (e.key === "ArrowDown" || e.key === "ArrowRight"))
+        ? "next"
+        : e.key === "PageUp" || (fits && (e.key === "ArrowUp" || e.key === "ArrowLeft"))
+          ? "previous"
+          : e.key === "Home"
+            ? "first"
+            : e.key === "End"
+              ? "last"
+              : null;
+    if (!to) return;
+    e.preventDefault();
+    props.onStep(to);
+  };
+
+  const broken = [...failed.values()];
+
+  return (
+    <div
+      ref={scroll}
+      className="kern-slide-scroll"
+      tabIndex={0}
+      role="document"
+      aria-label="Slide"
+      data-testid="slide-scroll"
+      onScroll={measure}
+      onKeyDown={onKeyDown}
+    >
+      {props.error && (
+        <div className="kern-doc-note" role="alert" data-testid="slide-failed">
+          <p>This slide could not be read.</p>
+          <p>{errorText(props.error)}</p>
+        </div>
+      )}
+      {!props.error && !content && (
+        <div className="kern-doc-note" role="status" data-testid="slide-reading">
+          <p>Reading the slide…</p>
+        </div>
+      )}
+      {content && (
+        <div className="kern-slide-content" style={{ width: contentWidth, height: contentHeight }}>
+          <div
+            className="kern-slide-stage"
+            style={{ left: stageLeft, top: stageTop, width: stageWidth, height: stageHeight }}
+            data-testid="slide-stage"
+            data-zoom={factor}
+          >
+            {layers.map((layer) => (
+              <LayerView
+                key={layer.id}
+                layer={layer}
+                pictures={pictures.get(layer.id)}
+                scale={scale}
+                cssPerPt={cssPerPt}
+                highlighted={props.highlight === layer.id}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+      {broken.length > 0 && (
+        <div className="kern-doc-banner" role="alert" data-testid="slide-layers-failed">
+          <p>
+            {broken.length === 1 ? "One object" : `${broken.length} objects`} of this slide could
+            not be drawn: {errorText(broken[0]![1])}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// One layer, turned and mirrored about the middle of its box. Its pictures sit where they were
+// drawn, scaled from their own scale to the view's.
+function LayerView(props: {
+  layer: SlideLayer;
+  pictures?: Pictures;
+  scale: number;
+  cssPerPt: number;
+  highlighted: boolean;
+}) {
+  const { layer, scale, cssPerPt } = props;
+  const [x, y, w, h] = layer.rect;
+  const flips = `scale(${layer.flip[0] ? -1 : 1}, ${layer.flip[1] ? -1 : 1})`;
+  const transform =
+    layer.rotation || layer.flip[0] || layer.flip[1]
+      ? `rotate(${layer.rotation}deg) ${flips}`
+      : undefined;
+  const fresh = (d: Drawn | undefined) => (d && d.revision === layer.revision ? d : undefined);
+  const whole = fresh(props.pictures?.whole);
+  const part = fresh(props.pictures?.part);
+  // A part is shown where no whole is held, or where it is sharper than the whole held.
+  const shown = part && (!whole || (part.scale === scale && whole.scale !== scale)) ? part : null;
+  const hole = shown && whole && shown.area ? holeFor(whole, shown, cssPerPt) : undefined;
+  const label = layer.alt || (layer.kind === "background" ? "" : layer.name);
+  return (
+    <div
+      className="kern-slide-layer"
+      style={{
+        transform,
+        transformOrigin: `${(x + w / 2) * cssPerPt}px ${(y + h / 2) * cssPerPt}px`,
+      }}
+      role={label ? "img" : undefined}
+      aria-label={label || undefined}
+      data-layer={layer.id}
+    >
+      {whole && <PictureCanvas drawn={whole} cssPerPt={cssPerPt} clipPath={hole} />}
+      {shown && <PictureCanvas drawn={shown} cssPerPt={cssPerPt} />}
+      {props.highlighted && (
+        <div
+          className="kern-slide-match"
+          data-testid="slide-match"
+          style={{
+            left: x * cssPerPt,
+            top: y * cssPerPt,
+            width: w * cssPerPt,
+            height: h * cssPerPt,
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Where a picture sits in the slide as shown, in CSS pixels. */
+function placeOf(drawn: Drawn, cssPerPt: number) {
+  const css = cssPerPt / drawn.scale;
+  const { left, top, width, height } = drawn.picture;
+  return { left: left * css, top: top * css, width: width * css, height: height * css };
+}
+
+/** A clip that leaves out of `under` the area `over` covers, so nothing is painted twice. */
+function holeFor(under: Drawn, over: Drawn, cssPerPt: number): string {
+  const a = placeOf(under, cssPerPt);
+  const b = placeOf(over, cssPerPt);
+  const [l, t] = [b.left - a.left, b.top - a.top];
+  const [r, btm] = [l + b.width, t + b.height];
+  const at = (px: number, py: number) => `${px}px ${py}px`;
+  return `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${at(l, t)}, ${at(l, btm)}, ${at(r, btm)}, ${at(r, t)}, ${at(l, t)})`;
+}
+
+function PictureCanvas(props: { drawn: Drawn; cssPerPt: number; clipPath?: string }) {
+  const { drawn } = props;
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const { picture } = drawn;
+  useLayoutEffect(() => {
+    const el = canvas.current;
+    if (!el) return;
+    try {
+      paintSlidePixels(el, picture.width, picture.height, picture.pixels);
+      setProblem(null);
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : String(e));
+    }
+  }, [picture]);
+  if (picture.width === 0 || picture.height === 0) return null;
+  if (problem !== null) {
+    return (
+      <p className="kern-doc-note" role="alert">
+        {problem}
+      </p>
+    );
+  }
+  return (
+    <canvas
+      ref={canvas}
+      style={{ ...placeOf(drawn, props.cssPerPt), clipPath: props.clipPath }}
+      data-scale={drawn.scale}
+      data-revision={drawn.revision}
+      data-part={drawn.area ? "true" : undefined}
+    />
+  );
+}

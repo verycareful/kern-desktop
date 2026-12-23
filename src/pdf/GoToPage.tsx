@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { useId, useRef, useState } from "react";
 import { Modal } from "../ops/Modal";
-import { parsePage } from "./page-number";
+import { parsePage, type Counted } from "./page-number";
 
 /**
  * Asks for a page number. `onGo` gets it counted from 0. A value that is blank, not a number or
@@ -13,29 +13,33 @@ export function GoToPage(props: {
   pages: number;
   /** The page in view, counted from 0, shown as the starting value. */
   current: number;
+  /** What is counted; pages when not given. */
+  noun?: Counted;
   onGo(page: number): void;
   onCancel(): void;
 }) {
+  const noun = props.noun ?? "page";
+  const title = `Go to ${noun}`;
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState(String(props.current + 1));
   const [problem, setProblem] = useState<string | null>(null);
   const submit = () => {
-    const parsed = parsePage(text, props.pages);
+    const parsed = parsePage(text, props.pages, noun);
     if ("problem" in parsed) setProblem(parsed.problem);
     else props.onGo(parsed.page - 1);
   };
   return (
     <Modal
       role="dialog"
-      label="Go to page"
+      label={title}
       initialFocus={input}
       onEscape={props.onCancel}
-      testId="go-to-page"
+      testId={`go-to-${noun}`}
     >
-      <h2 className="kern-modal-title">Go to page</h2>
+      <h2 className="kern-modal-title">{title}</h2>
       <label className="kern-modal-text" htmlFor={`${id}-page`}>
-        Page (1 to {props.pages.toLocaleString("en-US")})
+        {noun === "page" ? "Page" : "Slide"} (1 to {props.pages.toLocaleString("en-US")})
       </label>
       <input
         id={`${id}-page`}

@@ -22,6 +22,7 @@ export const WHERE: Record<Action["when"], string> = {
 /** Where `a` is in force, in words: a document action for one kind of document names that kind. */
 export function whereOf(a: Action): string {
   if (a.docKind === "pdf") return "PDF documents";
+  if (a.docKind === "slides") return "Presentations";
   if (a.docKind === "markdown") return "Markdown documents";
   return WHERE[a.when];
 }

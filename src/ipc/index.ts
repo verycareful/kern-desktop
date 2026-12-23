@@ -7,5 +7,6 @@ export * from "./invoke";
 export * from "./kernkraft";
 export * from "./launches";
 export * from "./pdf";
+export * from "./slides";
 export * from "./wire-path";
 export * from "./window-label";

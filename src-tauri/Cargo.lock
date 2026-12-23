@@ -2371,7 +2371,7 @@ dependencies = [
 
 [[package]]
 name = "kern"
-version = "0.3.1+0.2"
+version = "0.3.1+0.3"
 dependencies = [
  "gtk",
  "kernkraft-bus",

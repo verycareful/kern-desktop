@@ -49,6 +49,7 @@ import {
   toolsForm,
 } from "../pdf/panel-placement";
 import { pdfController } from "../pdf/pdf-controller";
+import { slidesController, type SlidesController } from "../slides/slides-controller";
 import { moveTabToWindow } from "../shell/move-doc";
 import { closeTab } from "../shell/useCloseGuard";
 import { openAsEditor } from "../shell/layout-switch";
@@ -85,12 +86,13 @@ export type ActionContextKind =
   "folder" | "doc" | "trash" | "documents" | "volume" | "entry" | "tree" | "hit";
 
 /** A kind of document that has actions of its own. */
-export type DocKind = "pdf" | "markdown";
+export type DocKind = "pdf" | "markdown" | "slides";
 
 /** The kind of document `tab` shows, when it is one with actions of its own. */
 export function docKindOf(tab: Tab | null | undefined): DocKind | undefined {
   if (tab?.kind !== "doc") return undefined;
   if (tab.format === "pdf") return "pdf";
+  if (tab.format === "slides") return "slides";
   return isMarkdownTab(tab) ? "markdown" : undefined;
 }
 
@@ -1840,6 +1842,136 @@ function pdfOf(c: ActionContext) {
     : undefined;
 }
 
+function slidesOf(c: ActionContext) {
+  return c.target?.kind === "doc" && c.target.format === "slides"
+    ? slidesController(c.target.id)
+    : undefined;
+}
+
+// A deck's own view: zoom, the slide in view, the panes and find. The keys are those the same
+// actions have in a PDF; a tab is one or the other.
+const slideActions: Action[] = [
+  ...(
+    [
+      [
+        "slides.zoomIn",
+        "Zoom in",
+        ["Ctrl+=", "Ctrl+Plus", "Ctrl+Shift+Plus"],
+        (c: SlidesController) => c.zoomIn(),
+      ],
+      ["slides.zoomOut", "Zoom out", ["Ctrl+-"], (c: SlidesController) => c.zoomOut()],
+      ["slides.zoomFit", "Fit the slide", ["Ctrl+0"], (c: SlidesController) => c.zoomFit()],
+    ] as const
+  ).map(([id, label, keys, call]): Action => ({
+    id,
+    label,
+    area: "View",
+    keys: [...keys],
+    when: "doc",
+    docKind: "slides",
+    inEditable: true,
+    enabled: (c) => slidesOf(c) !== undefined,
+    run: (c) => {
+      const deck = slidesOf(c);
+      if (deck) call(deck);
+    },
+  })),
+  {
+    id: "slides.strip.toggle",
+    label: "Show or hide the slide list",
+    area: "Panels",
+    keys: ["Ctrl+Alt+5"],
+    when: "doc",
+    docKind: "slides",
+    inEditable: true,
+    enabled: (c) => slidesOf(c)?.canView() ?? false,
+    run: (c) => slidesOf(c)?.toggleStrip(),
+  },
+  {
+    id: "slides.notes.toggle",
+    label: "Show or hide the speaker notes",
+    area: "Panels",
+    keys: ["Ctrl+Alt+6"],
+    when: "doc",
+    docKind: "slides",
+    inEditable: true,
+    enabled: (c) => slidesOf(c)?.canView() ?? false,
+    run: (c) => slidesOf(c)?.toggleNotes(),
+  },
+  {
+    id: "slides.goToSlide",
+    label: "Go to slide…",
+    area: "Navigation",
+    keys: ["Ctrl+G"],
+    when: "doc",
+    docKind: "slides",
+    enabled: (c) => slidesOf(c)?.canView() ?? false,
+    run: (c) => slidesOf(c)?.askGoToSlide(),
+  },
+  // PageDown and PageUp are also taken by the slide itself, with the arrows, Home and End; these
+  // put the step in the menu.
+  {
+    id: "slides.next",
+    label: "Next slide",
+    area: "Navigation",
+    keys: [],
+    when: "doc",
+    docKind: "slides",
+    enabled: (c) => slidesOf(c)?.canView() ?? false,
+    run: (c) => slidesOf(c)?.step(1),
+  },
+  {
+    id: "slides.previous",
+    label: "Previous slide",
+    area: "Navigation",
+    keys: [],
+    when: "doc",
+    docKind: "slides",
+    enabled: (c) => slidesOf(c)?.canView() ?? false,
+    run: (c) => slidesOf(c)?.step(-1),
+  },
+  {
+    id: "slides.find",
+    label: "Find in the presentation",
+    area: "Edit",
+    keys: ["Ctrl+F"],
+    when: "doc",
+    docKind: "slides",
+    enabled: (c) => slidesOf(c)?.canView() ?? false,
+    run: (c) => slidesOf(c)?.openFind(),
+  },
+  {
+    id: "slides.findNext",
+    label: "Find next",
+    area: "Edit",
+    keys: ["F3"],
+    when: "doc",
+    docKind: "slides",
+    enabled: (c) => slidesOf(c)?.canView() ?? false,
+    run: (c) => slidesOf(c)?.findStep(1),
+  },
+  {
+    id: "slides.findPrevious",
+    label: "Find previous",
+    area: "Edit",
+    keys: ["Shift+F3"],
+    when: "doc",
+    docKind: "slides",
+    enabled: (c) => slidesOf(c)?.canView() ?? false,
+    run: (c) => slidesOf(c)?.findStep(-1),
+  },
+  {
+    id: "slides.reload",
+    label: "Reload from disk",
+    area: "File",
+    keys: [],
+    when: "doc",
+    docKind: "slides",
+    enabled: (c) => slidesOf(c)?.canReload() ?? false,
+    run: (c) => slidesOf(c)?.reload(),
+  },
+];
+
 // The zoom keys: Ctrl+plus is Ctrl+= on a layout whose plus shares a key with =, and Ctrl+Shift
 // plus on one that types it with Shift. The view takes them while a PDF is in front.
 const pdfActions: Action[] = [
@@ -1849,6 +1981,7 @@ const pdfActions: Action[] = [
     area: "View",
     keys: ["Ctrl+=", "Ctrl+Plus", "Ctrl+Shift+Plus"],
     when: "doc",
+    docKind: "pdf",
     inEditable: true,
     enabled: (c) => pdfOf(c) !== undefined,
     run: (c) => pdfOf(c)?.zoomIn(),
@@ -1859,6 +1992,7 @@ const pdfActions: Action[] = [
     area: "View",
     keys: ["Ctrl+-"],
     when: "doc",
+    docKind: "pdf",
     inEditable: true,
     enabled: (c) => pdfOf(c) !== undefined,
     run: (c) => pdfOf(c)?.zoomOut(),
@@ -1869,6 +2003,7 @@ const pdfActions: Action[] = [
     area: "View",
     keys: ["Ctrl+0"],
     when: "doc",
+    docKind: "pdf",
     inEditable: true,
     enabled: (c) => pdfOf(c) !== undefined,
     run: (c) => pdfOf(c)?.zoomFit(),
@@ -1907,6 +2042,7 @@ const pdfActions: Action[] = [
     area: "Panels",
     keys: [id === "thumbnails" ? "Ctrl+Alt+5" : "Ctrl+Alt+6"],
     when: "doc",
+    docKind: "pdf",
     inEditable: true,
     enabled: (c) => pdfOf(c) !== undefined,
     run: () => void togglePdfPanel(id),
@@ -1929,6 +2065,7 @@ const pdfActions: Action[] = [
     area: "Navigation",
     keys: ["Ctrl+G"],
     when: "doc",
+    docKind: "pdf",
     enabled: (c) => pdfOf(c) !== undefined,
     run: (c) => pdfOf(c)?.askGoToPage(),
   },
@@ -2017,6 +2154,7 @@ const pdfActions: Action[] = [
     area: "File",
     keys: [],
     when: "doc",
+    docKind: "pdf",
     enabled: (c) => pdfOf(c)?.canReload() ?? false,
     run: (c) => pdfOf(c)?.askReload(),
   },
@@ -2151,6 +2289,7 @@ actions.push(
   ...markdownViewActions,
   ...markdownFindActions,
   ...pdfActions,
+  ...slideActions,
   ...trashActions,
   ...placeActions,
   ...pinnedActions,

@@ -3,6 +3,7 @@
 import type { ComponentProps } from "react";
 import type { DocFormat } from "../ipc";
 import { TextEditor } from "../editor/TextEditor";
+import { SlideViewer } from "../slides/SlideViewer";
 import { PdfViewer } from "./PdfViewer";
 
 type TextProps = ComponentProps<typeof TextEditor>;
@@ -18,6 +19,11 @@ export function DocView(props: TextProps & { format?: DocFormat }) {
     // A PDF has no text to hand over from another window; the window that takes it opens the file.
     const { handed: _handed, ...pdf } = rest;
     return <PdfViewer {...pdf} />;
+  }
+  if (format === "slides") {
+    // Nothing to hand over, as for a PDF.
+    const { handed: _handed, ...slides } = rest;
+    return <SlideViewer {...slides} />;
   }
   return <TextEditor {...rest} />;
 }

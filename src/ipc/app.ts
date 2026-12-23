@@ -222,6 +222,12 @@ export interface Place {
     /** The zoom as a factor; null fits the width. */
     zoom: number | null;
   };
+  slides?: {
+    /** The slide in view, by the id the deck gives it. */
+    slide: number;
+    /** The zoom as a factor; null fits the slide. */
+    zoom: number | null;
+  };
 }
 
 /** The place kept for the document at `path`, or null. */
@@ -311,7 +317,7 @@ export interface OpenOutcome {
  * How a document tab shows its file. Absent means text; the backend names the format when it
  * routes the file (windows.rs DocFormat) and the session keeps it.
  */
-export type DocFormat = "pdf";
+export type DocFormat = "pdf" | "slides";
 
 /** What a window is told to do, on kern://open. */
 export type Directive =
