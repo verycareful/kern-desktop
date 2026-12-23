@@ -1756,6 +1756,34 @@ fn an_unknown_folder_menu_is_refused_and_changes_nothing() {
 }
 
 #[test]
+fn service_menus_are_off_by_default_and_the_switch_is_stored() {
+    let e = env();
+    let s = store(&e);
+    assert!(!s.settings_get().unwrap().value.service_menus);
+    let out = s
+        .settings_set(patch(json!({"service_menus": true})))
+        .unwrap();
+    assert!(out.value.service_menus);
+    assert!(store(&e).settings_get().unwrap().value.service_menus);
+    for bad in [json!("yes"), json!(1), json!(null)] {
+        let err = s
+            .settings_set(patch(json!({"service_menus": bad.clone()})))
+            .unwrap_err();
+        assert_eq!(err.kind, "InvalidArgument", "{bad}");
+    }
+    assert!(s.settings_get().unwrap().value.service_menus);
+}
+
+/// A value that is not a switch leaves the menus off: nothing is offered by mistake.
+#[test]
+fn an_unreadable_service_menus_setting_is_off() {
+    let e = env();
+    fs::create_dir_all(&e.config).unwrap();
+    fs::write(e.config.join("settings.json"), r#"{"service_menus": "on"}"#).unwrap();
+    assert!(!store(&e).settings_get().unwrap().value.service_menus);
+}
+
+#[test]
 fn pdf_layout_defaults_to_scroll_and_round_trips() {
     let e = env();
     let s = store(&e);

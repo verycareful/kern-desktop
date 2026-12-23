@@ -190,6 +190,15 @@ h2.kern-settings-heading {
   margin: 0;
 }
 
+/* What cannot be used, folded under the row it belongs to. */
+.kern-settings-problems {
+  padding: 0 18px 14px;
+  font-size: 0.85em;
+  line-height: 1.4;
+  color: var(--kern-text-dim);
+  overflow-wrap: anywhere;
+}
+
 /* Between a group's title and its card. */
 .kern-settings-at-once {
   margin: 0 0 10px;

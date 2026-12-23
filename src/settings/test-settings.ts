@@ -43,5 +43,6 @@ export const SETTINGS: Settings = {
   },
   time_format: "system",
   folder_menu: "standard",
+  service_menus: false,
   error_log: true,
 };

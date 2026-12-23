@@ -146,3 +146,75 @@ test("down_on_the_top_level_skips_a_submenu_the_pointer_left_open", () => {
   fireEvent.keyDown(row, { key: "ArrowDown" });
   expect(screen.getByRole("menuitem", { name: "Top1" })).toHaveFocus();
 });
+
+test("a_folded_section_with_a_note_opens_and_shows_it", () => {
+  show([{ title: FOLD, fold: true, actions: [], note: "Looking…" }]);
+  const row = screen.getByRole("menuitem", { name: FOLD });
+  expect(row).toBeEnabled();
+  row.focus();
+  fireEvent.keyDown(row, { key: "ArrowRight" });
+  expect(within(screen.getByRole("menu", { name: FOLD })).getByRole("status")).toHaveTextContent(
+    "Looking…"
+  );
+  // There is nothing in it to move to, so Left on the row closes it.
+  expect(row).toHaveFocus();
+  fireEvent.keyDown(row, { key: "ArrowLeft" });
+  expect(screen.queryByRole("menu", { name: FOLD })).toBeNull();
+});
+
+test("parts_are_listed_after_the_actions_under_their_headings", () => {
+  show([
+    {
+      title: FOLD,
+      fold: true,
+      actions: [act1("a.plain", "Plain")],
+      parts: [
+        { title: "One", actions: [act1("a.one", "First")] },
+        { title: "Two", actions: [act1("a.two", "Second")] },
+      ],
+    },
+  ]);
+  fireEvent.click(screen.getByRole("menuitem", { name: FOLD }));
+  const sub = screen.getByRole("menu", { name: FOLD });
+  expect(
+    within(sub)
+      .getAllByRole("menuitem")
+      .map((b) => b.textContent)
+  ).toEqual(["Plain", "First", "Second"]);
+  expect(
+    within(within(sub).getByRole("group", { name: "Two" })).getByRole("menuitem")
+  ).toHaveTextContent("Second");
+  // The arrow keys go through all of them.
+  within(sub).getByRole("menuitem", { name: "Plain" }).focus();
+  fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+  expect(within(sub).getByRole("menuitem", { name: "First" })).toHaveFocus();
+});
+
+function fillable() {
+  const at = (sections: MenuSection[]) => (
+    <ActionMenu sections={sections} x={0} y={0} onClose={() => undefined} />
+  );
+  const top = { actions: [act1("a.top", "Top")] };
+  const view = render(at([top, { title: FOLD, fold: true, actions: [], note: "Looking…" }]));
+  return () =>
+    view.rerender(at([top, { title: FOLD, fold: true, actions: [act1("a.in", "Inside")] }]));
+}
+
+test("a_submenu_opened_from_the_keyboard_takes_the_focus_when_it_is_filled", () => {
+  const fill = fillable();
+  const row = screen.getByRole("menuitem", { name: FOLD });
+  row.focus();
+  fireEvent.keyDown(row, { key: "ArrowRight" });
+  fill();
+  expect(screen.getByRole("menuitem", { name: "Inside" })).toHaveFocus();
+});
+
+test("a_submenu_filled_after_the_keyboard_moved_on_leaves_the_focus_where_it_is", () => {
+  const fill = fillable();
+  const row = screen.getByRole("menuitem", { name: FOLD });
+  row.focus();
+  fireEvent.keyDown(row, { key: "ArrowRight" });
+  fireEvent.keyDown(row, { key: "ArrowUp" });
+  fill();
+  expect(screen.getByRole("menuitem", { name: "Top" })).toHaveFocus();
+});

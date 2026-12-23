@@ -19,6 +19,7 @@ import { useSettingsDraft } from "./settings-draft";
 import { ClearList } from "./ClearList";
 import { DefaultApps } from "./DefaultApps";
 import { PanelOrder } from "./PanelOrder";
+import { ServiceMenus } from "./ServiceMenus";
 import { Choices, Group, Row, Toggle } from "./settings-ui";
 
 // Files: the main window's layout, what a new tab opens and which of the two new tabs Ctrl+T
@@ -326,7 +327,7 @@ export function FilesSection(props: { settings: Settings }) {
           />
         </Row>
       </Group>
-      <Group rows={["folder_menu"]}>
+      <Group rows={["folder_menu", "service_menus"]}>
         <Row
           id="folder_menu"
           note="Standard keeps the most used entries on top and folds the rest into submenus. Collapsed folds every group. Expanded lists everything at once."
@@ -338,6 +339,7 @@ export function FilesSection(props: { settings: Settings }) {
             onChange={(folder_menu) => edit({ folder_menu })}
           />
         </Row>
+        <ServiceMenus settings={settings} />
       </Group>
       <Group rows={["terminal"]}>
         <Terminal settings={settings} />

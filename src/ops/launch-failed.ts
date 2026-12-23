@@ -4,6 +4,7 @@ import { create } from "zustand";
 import {
   EVENT_LAUNCH_FAILED,
   allApps,
+  launchedName,
   launchedWithin,
   on,
   type LaunchFailedEvent,
@@ -12,9 +13,10 @@ import {
 import { logError } from "./error-log";
 
 // A program Kern started that closed at once with a failure (Open with, a file's default
-// application, a terminal): kernkraft reports it to every window, and the window that started a
-// program lately says so in a banner (LaunchFailedBanner.tsx) and writes the line to the error
-// log. Without this, a program that exits at once leaves nothing on the screen at all.
+// application, a service menu action, a terminal): kernkraft reports it to every window, and the
+// window that started a program lately says so in a banner (LaunchFailedBanner.tsx) and writes the
+// line to the error log. Without this, a program that exits at once leaves nothing on the screen
+// at all.
 
 /**
  * How long after a launch this window takes a failure as its own. kernkraft reports a program
@@ -73,9 +75,14 @@ export function launchFailedText(name: string, ev: LaunchFailedEvent): string {
   return `${name} closed at once (${how})${said === null ? "" : `: ${said}`}`;
 }
 
-/** The name the user knows the application by: its desktop entry's Name, else its file ID. */
+/**
+ * The name the user knows what was started by: the one given at its launch (a service menu
+ * action), else its desktop entry's Name, else its file ID.
+ */
 async function appName(id: string): Promise<string> {
   if (id === TERMINAL_ID) return "The terminal";
+  const given = launchedName(id);
+  if (given !== undefined) return given;
   const fallback = id.replace(/\.desktop$/, "");
   try {
     return (await allApps()).apps.find((a) => a.id === id)?.name ?? fallback;

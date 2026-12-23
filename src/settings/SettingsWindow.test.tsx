@@ -54,6 +54,8 @@ let queued: Queued[];
 let failSet: unknown = null;
 /** The next pins_clear or recents_clear fails with this, once. */
 let failClear: unknown = null;
+/** What service_actions answers. */
+let serviceMenus: () => unknown;
 
 function answer(cmd: string, args: Record<string, unknown>): unknown {
   const name = cmd.startsWith(KERNKRAFT) ? cmd.slice(KERNKRAFT.length) : cmd;
@@ -113,6 +115,8 @@ function answer(cmd: string, args: Record<string, unknown>): unknown {
       return { binds: storedBinds };
     case "store_errors_take":
       return [];
+    case "service_actions":
+      return serviceMenus();
     default:
       // theme_set_prefs, open_url, confirm_close, restart_request, restart_abandon.
       return null;
@@ -130,6 +134,7 @@ beforeEach(() => {
   queued = [];
   failSet = null;
   failClear = null;
+  serviceMenus = () => ({ actions: [], problems: [] });
   wire.sent = [];
   wire.handlers = {};
   wire.answer = answer;
@@ -195,6 +200,10 @@ test("every_command_the_settings_window_sends_is_granted_to_it", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Single file types" }));
   const types = await screen.findByRole("dialog", { name: "Single file types" });
   fireEvent.click(within(types).getByRole("button", { name: "Close" }));
+  // The service menus are read when their switch is turned on.
+  fireEvent.click(screen.getByRole("switch", { name: "Actions of installed programs" }));
+  await waitFor(() => expect(sent(`${KERNKRAFT}service_actions`)).toHaveLength(1));
+  fireEvent.click(screen.getByRole("switch", { name: "Actions of installed programs" }));
   // The pins and the recents are cleared at once, after the question.
   for (const [button, cmd] of [
     ["Clear pins", "pins_clear"],
@@ -1090,4 +1099,45 @@ test("show_syntax_errors_is_an_editor_switch_that_saves_show_errors", async () =
   fireEvent.click(toggle);
   await save();
   expect(sent("settings_set").map((s) => s.args.patch)).toEqual([{ show_errors: false }]);
+});
+
+test("actions_of_installed_programs_are_off_and_no_service_menu_is_read_until_they_are_on", async () => {
+  serviceMenus = () => ({
+    actions: [],
+    problems: [
+      { kind: "UntrustedServiceMenu", message: "/s/renver.desktop: not trusted", path: null },
+    ],
+  });
+  await mount();
+  nav("Files");
+  const toggle = screen.getByRole("switch", { name: "Actions of installed programs" });
+  expect(toggle).toHaveAttribute("aria-checked", "false");
+  expect(sent(`${KERNKRAFT}service_actions`)).toEqual([]);
+  fireEvent.click(toggle);
+  expect(await screen.findByText("1 service menu entry cannot be used")).toBeInTheDocument();
+  expect(screen.getByText(/renver\.desktop: not trusted/)).toBeInTheDocument();
+  expect(sent(`${KERNKRAFT}service_actions`).map((s) => s.args)).toEqual([{ paths: [] }]);
+  await save();
+  expect(sent("settings_set").map((s) => s.args.patch)).toEqual([{ service_menus: true }]);
+  // Off again, the list goes with it.
+  fireEvent.click(toggle);
+  await waitFor(() => expect(screen.queryByText(/cannot be used/)).toBeNull());
+});
+
+test("service_menus_that_cannot_be_read_are_said_under_the_switch", async () => {
+  serviceMenus = () => {
+    throw { kind: "Io", message: "no home directory", path: null, details: null };
+  };
+  stored = { ...stored, service_menus: true };
+  await mount();
+  nav("Files");
+  expect(
+    await screen.findByText("The service menus could not be read: Io: no home directory")
+  ).toBeInTheDocument();
+});
+
+test("a_search_for_dolphin_finds_the_service_menus_row", async () => {
+  await mount();
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "dolphin" } });
+  expect(screen.getByRole("switch", { name: "Actions of installed programs" })).toBeInTheDocument();
 });

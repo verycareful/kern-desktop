@@ -95,20 +95,23 @@ function importedWrappers(entry: string, known: Set<string>): Set<string> {
  * (src/shell/EditorWindow.tsx).
  */
 const NOT_FOR_EDITORS: Record<string, string[]> = {
-  "folder tabs, the Library, the Trash, Open with and thumbnails exist only in the main window": [
-    "allApps",
-    "appsFor",
-    "documents",
-    "launchApp",
-    "setDefaultApp",
-    // Only beside setDefaultApp, in Open with.
-    "defaultAppsRecord",
-    "thumbCancel",
-    "thumbRequest",
-    "trashList",
-    "trashPurge",
-    "trashRestore",
-  ],
+  "folder tabs, the Library, the Trash, Open with, service menu actions and thumbnails exist only in the main window":
+    [
+      "allApps",
+      "appsFor",
+      "documents",
+      "launchApp",
+      "runServiceAction",
+      "serviceActions",
+      "setDefaultApp",
+      // Only beside setDefaultApp, in Open with.
+      "defaultAppsRecord",
+      "thumbCancel",
+      "thumbRequest",
+      "trashList",
+      "trashPurge",
+      "trashRestore",
+    ],
   "drags out of Kern start from the folder view": ["dragOut"],
   "mounting, unmounting and ejecting are buttons of the main window's strip": [
     "volumeEject",

@@ -79,7 +79,9 @@ Kern Desktop is in alpha.
   filter by name, a list or card view, and a switch for hidden items.
   The right-click menu of a folder keeps the most used entries on top and folds
   the rest into submenus; Settings > Files can fold every group or list
-  everything at once.
+  everything at once. It can also offer the actions that other programs install
+  for KDE file managers (service menus), under Actions: Settings > Files turns
+  them on, since they run those programs' commands.
 - **Which application opens a file.** An editor window opens every text file
   and PDF itself. Elsewhere in Kern, a text file or PDF you open opens in Kern,
   unless you chose another application for exactly that type; then that one

@@ -13,8 +13,27 @@ import "./action-menu.css";
  * A group of actions. With a title it is headed by it. `fold` shows the group as one row that
  * opens its actions in a submenu beside it, named by the title. `rule` draws a divider above the
  * group.
+ *
+ * A folded group may also have `parts`, each listed after `actions` under a heading of its own,
+ * and a `note`, a line of text in the submenu that says why there is nothing (yet) to choose. A
+ * row with a note can always be opened, so the note can be read.
  */
-export type MenuSection = { title?: string; actions: Action[]; fold?: boolean; rule?: boolean };
+export type MenuSection = {
+  title?: string;
+  actions: Action[];
+  fold?: boolean;
+  rule?: boolean;
+  parts?: readonly MenuPart[];
+  note?: string;
+};
+
+export type MenuPart = { title: string; actions: Action[] };
+
+/** Every action of a section, in the order it lists them. */
+const actionsOf = (s: MenuSection): Action[] => [
+  ...s.actions,
+  ...(s.parts ?? []).flatMap((p) => p.actions),
+];
 
 /** The enabled entries of one menu level: a submenu's entries are not the menu's own. */
 function levelItems(menu: Element | null): HTMLElement[] {
@@ -32,7 +51,8 @@ function levelItems(menu: Element | null): HTMLElement[] {
  *
  * A folded section is a row with an arrow. Hovering it, clicking it or pressing Right opens its
  * submenu; Left or Escape closes the submenu and leaves the menu open, a second Escape closes
- * the menu.
+ * the menu. A submenu may be filled while it is open: it is placed again, and takes the focus it
+ * was opened to take if that is still on its row.
  */
 export function ActionMenu(props: {
   sections: MenuSection[];
@@ -71,6 +91,7 @@ export function ActionMenu(props: {
     setOpen(n);
   };
   const closeSub = (returnFocus: boolean) => {
+    focusFirst.current = false;
     const n = openNow.current;
     if (n === null) return;
     openNow.current = null;
@@ -94,6 +115,10 @@ export function ActionMenu(props: {
     );
   }, [props.x, props.y]);
 
+  // What the open submenu holds: placing it and moving into it depend on it.
+  const openSection = open === null ? undefined : sections[open];
+  const openCount = openSection ? actionsOf(openSection).length : 0;
+  const openNote = openSection?.note;
   useLayoutEffect(() => {
     if (open === null) return;
     const row = rows.current.get(open)?.getBoundingClientRect();
@@ -110,11 +135,12 @@ export function ActionMenu(props: {
         )
       );
     }
-    if (focusFirst.current) {
+    const first = levelItems(sub.current)[0];
+    if (focusFirst.current && first) {
       focusFirst.current = false;
-      levelItems(sub.current)[0]?.focus();
+      first.focus();
     }
-  }, [open]);
+  }, [open, openCount, openNote]);
 
   useEffect(() => {
     const returnTo = opener.current;
@@ -139,7 +165,9 @@ export function ActionMenu(props: {
   const onKeyDown = (e: React.KeyboardEvent) => {
     const here = document.activeElement as HTMLElement | null;
     const level = here?.closest("[role=menu]") ?? ref.current;
-    if (e.key === "ArrowLeft" && level === sub.current && open !== null) {
+    // From inside the submenu, or from its row while it holds only a note.
+    const inOpenSub = level === sub.current || here?.dataset.fold === String(open);
+    if (e.key === "ArrowLeft" && open !== null && inOpenSub) {
       e.preventDefault();
       closeSub(true);
       return;
@@ -164,6 +192,7 @@ export function ActionMenu(props: {
     }[e.key];
     if (!target) return;
     e.preventDefault();
+    focusFirst.current = false;
     target.focus();
   };
 
@@ -214,7 +243,9 @@ export function ActionMenu(props: {
               aria-expanded={open === n}
               data-fold={n}
               className="kern-menu-fold"
-              disabled={!section.actions.some((a) => isEnabled(a, ctx))}
+              disabled={
+                section.note === undefined && !actionsOf(section).some((a) => isEnabled(a, ctx))
+              }
               onPointerEnter={() => openSub(n, false)}
               // A click from the keyboard (detail 0) also moves into the submenu.
               onClick={(e) => openSub(n, e.detail === 0)}
@@ -230,7 +261,24 @@ export function ActionMenu(props: {
                 className="kern-menu kern-submenu"
                 style={{ left: subPos.x, top: subPos.y }}
               >
+                {section.note !== undefined && (
+                  <li role="none">
+                    <span role="status" className="kern-menu-note">
+                      {section.note}
+                    </span>
+                  </li>
+                )}
                 {section.actions.map((a) => entry(a, false))}
+                {section.parts?.map((part) => (
+                  <li key={`part:${part.title}`} role="none">
+                    <ul role="group" aria-label={part.title} className="kern-menu-group">
+                      <li role="presentation" className="kern-label kern-menu-title">
+                        {part.title}
+                      </li>
+                      {part.actions.map((a) => entry(a, false))}
+                    </ul>
+                  </li>
+                ))}
               </ul>
             )}
           </li>

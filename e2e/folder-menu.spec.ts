@@ -110,3 +110,49 @@ test("the_expanded_menu_has_no_submenu_rows", async ({ page, mockTauri }) => {
   await expect(menu.getByRole("menuitem", { name: /^Copy path/ })).toBeVisible();
   await expect(menu.locator("[aria-haspopup=menu]")).toHaveCount(0);
 });
+
+test("service_menu_actions_fill_the_actions_row_without_moving_any_other_and_run_on_the_folder", async ({
+  page,
+  mockTauri,
+  invokeCalls,
+}) => {
+  await mockTauri({
+    ...COMMON,
+    settings_get: settings({ service_menus: true, terminal: null }),
+    // Answered when the test says so, as a slow drive would.
+    "plugin:kernkraft-tauri|service_actions": () =>
+      new Promise((resolve) => {
+        (window as unknown as { answerActions: () => void }).answerActions = () =>
+          resolve({
+            actions: [
+              { id: "a.desktop/run", name: "Plain action", icon: null, submenu: null },
+              { id: "r.desktop/s10", name: "Fit into 10 MB", icon: null, submenu: "Compress" },
+            ],
+            problems: [],
+          });
+      }),
+    "plugin:kernkraft-tauri|run_service_action": null,
+  });
+  await page.goto("/");
+  await page.getByTestId("folder-empty").click({ button: "right", position: { x: 40, y: 60 } });
+  const menu = page.getByTestId("action-menu");
+  const rows = menu.locator(":scope > li");
+  const places = () => rows.evaluateAll((all) => all.map((r) => r.getBoundingClientRect().top));
+  await menu.getByRole("menuitem", { name: "Actions", exact: true }).hover();
+  const sub = page.getByRole("menu", { name: "Actions", exact: true });
+  await expect(sub.getByText("Looking for actions…")).toBeVisible();
+  const before = await places();
+  await page.evaluate(() => (window as unknown as { answerActions: () => void }).answerActions());
+  await expect(sub.getByText("Compress", { exact: true })).toBeVisible();
+  expect(await places()).toEqual(before);
+  await sub.getByRole("menuitem", { name: "Fit into 10 MB" }).click();
+  await expect(menu).toHaveCount(0);
+  await expect
+    .poll(async () => (await invokeCalls()).filter((c) => c.cmd.endsWith("run_service_action")))
+    .toEqual([
+      {
+        cmd: "plugin:kernkraft-tauri|run_service_action",
+        args: { id: "r.desktop/s10", paths: [{ k: "Utf8", v: "/home/tester" }], terminal: null },
+      },
+    ]);
+});

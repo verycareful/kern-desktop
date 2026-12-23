@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "settings",
-  "description": "Capability for the Settings window: the settings and the reports of a settings file that could not be read, the theme it shows and applies, the Home folder (a typed ~/folder for the Library), the default applications (listing them and setting one for a type), the links of About, clearing the pins and the recents, the keys and mouse buttons bound to actions (read, set and reset), its close question and the restart it asks for; nothing that lists, opens, changes or launches the user's files",
+  "description": "Capability for the Settings window: the settings and the reports of a settings file that could not be read, the theme it shows and applies, the Home folder (a typed ~/folder for the Library), the default applications (listing them and setting one for a type), the service menus that cannot be used (listing them, never running one), the links of About, clearing the pins and the recents, the keys and mouse buttons bound to actions (read, set and reset), its close question and the restart it asks for; nothing that lists, opens, changes or launches the user's files",
   "windows": ["settings"],
   "permissions": [
     "core:default",
@@ -9,6 +9,7 @@
     "kernkraft-tauri:allow-theme-set-prefs",
     "kernkraft-tauri:allow-user-dirs",
     "kernkraft-tauri:allow-open-url",
+    "kernkraft-tauri:allow-service-actions",
     "allow-settings-get",
     "allow-binds-get",
     "allow-binds-set",

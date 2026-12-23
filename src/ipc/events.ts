@@ -44,8 +44,8 @@ export const EVENT_VOLUMES_CHANGED = "kernkraft://volumes-changed";
 export const EVENT_LAUNCH_FAILED = "kernkraft://launch-failed";
 
 /**
- * A program started for application `id` (a desktop file ID, or `terminal` for a terminal opened
- * in a folder) exited with a failure soon after it started. Exactly one of `code`, its non-zero
+ * A program started for `id` (an application's desktop file ID, a service menu action's ID, or
+ * `terminal` for a terminal opened in a folder) exited with a failure soon after it started. Exactly one of `code`, its non-zero
  * exit code, and `signal`, the signal that ended it, is set. `stderr` is the start of what it wrote
  * to standard error (8 KiB at most).
  */

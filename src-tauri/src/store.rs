@@ -313,6 +313,9 @@ pub struct Settings {
     pub time_format: TimeFormat,
     /// The shape of the folder view's right-click menu (see [`FolderMenu`]).
     pub folder_menu: FolderMenu,
+    /// Whether the folder view's right-click menu offers the actions of installed KDE service
+    /// menus. Their entries run other programs' commands, so it is off until the user turns it on.
+    pub service_menus: bool,
     /// How every PDF is laid out (see [`PdfLayout`]).
     pub pdf_layout: PdfLayout,
     /// The pages in a row of the PDF grid layout, [`PDF_GRID_ACROSS_MIN`] to
@@ -372,6 +375,7 @@ impl Default for Settings {
             tab_after_close: TabAfterClose::default(),
             time_format: TimeFormat::default(),
             folder_menu: FolderMenu::default(),
+            service_menus: false,
             pdf_layout: PdfLayout::default(),
             pdf_grid_across: PDF_GRID_ACROSS_DEFAULT,
             pdf_panels: PdfPanels::default(),
@@ -1190,6 +1194,14 @@ impl Stored for Settings {
             &mut obj,
             "folder_menu",
             &mut s.folder_menu,
+            &mut keep,
+            &mut problems,
+            any_value,
+        );
+        take(
+            &mut obj,
+            "service_menus",
+            &mut s.service_menus,
             &mut keep,
             &mut problems,
             any_value,

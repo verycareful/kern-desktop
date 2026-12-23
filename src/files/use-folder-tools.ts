@@ -5,10 +5,12 @@ import {
   clipText,
   displayPath,
   openTerminal,
+  runServiceAction,
   settingsGet,
   toWireError,
   type WireEntry,
   type WirePath,
+  type WireServiceAction,
 } from "../ipc";
 import { clearCut } from "../ops/cut-store";
 import { errorText } from "../ops/error-text";
@@ -18,8 +20,8 @@ import { useOps } from "../ops/useOps";
 import { openAsEditor as openAsEditorWindow } from "../shell/layout-switch";
 import { isFolder } from "./file-type";
 
-// Copy path, Open terminal here and Open with for a folder view (each
-// with its own key). Each acts on the selection, or on the folder itself where the
+// Copy path, Open terminal here, Open with and the service menu actions for a folder view (the
+// first three each with its own key). Each acts on the selection, or on the folder itself where the
 // selection says nothing: Copy path with nothing selected copies the folder's
 // path, and the terminal opens in the one selected folder or else in the folder
 // on show. What goes wrong is kept as a note for the view to show until it is
@@ -92,6 +94,32 @@ export async function openTerminalIn(dir: WirePath, note: (text: string) => void
   }
 }
 
+/**
+ * Runs a service menu action on `paths`; that it started is said in the status bar, a failure goes
+ * to `note`.
+ */
+export async function runServiceActionOn(
+  action: WireServiceAction,
+  paths: readonly WirePath[],
+  note: (text: string) => void
+): Promise<void> {
+  let setting: string | null;
+  try {
+    setting = (await settingsGet()).terminal;
+  } catch (e) {
+    note(
+      `${action.name} was not started: the terminal setting could not be read: ${errorText(toWireError(e))}`
+    );
+    return;
+  }
+  try {
+    await runServiceAction(action, [...paths], setting ?? undefined);
+    useOps.getState().notify(`Started ${action.name} for ${itemsText(paths)}`);
+  } catch (e) {
+    note(`${action.name} could not be started: ${errorText(toWireError(e))}`);
+  }
+}
+
 export interface FolderTools {
   copyPath(): void;
   canOpenTerminal(): boolean;
@@ -107,6 +135,9 @@ export interface FolderTools {
   canPin(): boolean;
   /** What Pin pins: the selected items, or else the folder on show. */
   pinTargets(): WirePath[];
+  /** What the service menu actions are for: the selected items, or else the folder on show. */
+  serviceTargets(): WirePath[];
+  runService(action: WireServiceAction, paths: readonly WirePath[]): void;
   /** The file the Open with dialog is open for. */
   choosing: WireEntry | null;
   closeOpenWith(): void;
@@ -173,10 +204,17 @@ export function useFolderTools(args: {
     () => latest.current.selected().length > 0 || latest.current.listed(),
     []
   );
-  const pinTargets = useCallback((): WirePath[] => {
+  // The selected items, or else the folder on show.
+  const targets = useCallback((): WirePath[] => {
     const picked = latest.current.selected().map((e) => e.path);
     return picked.length > 0 ? picked : [latest.current.folder];
   }, []);
+  const runService = useCallback(
+    (action: WireServiceAction, paths: readonly WirePath[]) => {
+      void runServiceActionOn(action, paths, note);
+    },
+    [note]
+  );
 
   return useMemo(
     () => ({
@@ -189,7 +227,9 @@ export function useFolderTools(args: {
       openAsEditor,
       editorRoot,
       canPin,
-      pinTargets,
+      pinTargets: targets,
+      serviceTargets: targets,
+      runService,
       choosing,
       closeOpenWith: () => setChoosing(null),
       notes: notes.texts,
@@ -204,7 +244,8 @@ export function useFolderTools(args: {
       openAsEditor,
       editorRoot,
       canPin,
-      pinTargets,
+      targets,
+      runService,
       choosing,
       notes,
     ]
