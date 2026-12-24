@@ -479,3 +479,25 @@ test("the_slide_list_draws_a_changed_slide_again", async () => {
   await waitFor(() => expect(ipc.slidesThumbnail).toHaveBeenCalledTimes(2), { timeout: 3000 });
   unmount();
 });
+
+test("a_drag_and_a_shift_click_select_from_the_caret", async () => {
+  ipc.slidesHit.mockResolvedValue({ at: { paragraph: 0, offset: 9 }, upstream: false });
+  const { input, unmount } = await intoText();
+  const scroll = screen.getByTestId("slide-scroll");
+  const copied = () => {
+    const setData = vi.fn();
+    fireEvent.copy(input, { clipboardData: { setData } });
+    return setData.mock.calls[0]?.[1] as string | undefined;
+  };
+  fireEvent.mouseDown(scroll, { clientX: 50, clientY: 40, detail: 1 });
+  fireEvent.mouseMove(window, { clientX: 80, clientY: 40 });
+  fireEvent.mouseUp(window);
+  await settled();
+  expect(copied()).toBe(" wor");
+  ipc.slidesHit.mockResolvedValue({ at: { paragraph: 0, offset: 0 }, upstream: false });
+  fireEvent.mouseDown(scroll, { clientX: 20, clientY: 40, detail: 1, shiftKey: true });
+  fireEvent.mouseUp(window);
+  await settled();
+  expect(copied()).toBe("Hello");
+  unmount();
+});
