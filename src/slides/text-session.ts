@@ -17,6 +17,7 @@ import {
   slidesGuides,
   slidesInsertPicture,
   pickPicture,
+  pictureSize,
   pastePictureStage,
   pastePictureDiscard,
   type WirePath,
@@ -102,6 +103,8 @@ const DEEPEST_LEVEL = 8;
 const SUPERSCRIPT_PERCENT = 30;
 const SUBSCRIPT_PERCENT = -25;
 const BULLET = "•";
+/** How far each further dropped picture lands from the one before it. */
+const DROP_STEP_PT = 12;
 const NUMBERING = "arabicPeriod";
 
 export type Selection =
@@ -1280,6 +1283,26 @@ export class TextSession {
         await this.adding(slide, () => this.insertFile(slide, staged.path, at));
       } finally {
         await pastePictureDiscard(staged.path);
+      }
+    });
+  }
+
+  /**
+   * Puts dropped picture files on the slide in view, the middle of the first where it was let
+   * go and each further one a step further on, all kept on the slide.
+   */
+  dropPictures(paths: readonly WirePath[], at: Point): void {
+    this.run(async () => {
+      if (this.refused()) return;
+      const slide = this.host.slide();
+      for (const [n, path] of paths.entries()) {
+        const { width, height } = await pictureSize(path);
+        const size = this.host.size();
+        const [, , w, h] = pictureBox(size, width, height);
+        const on = (middle: number, side: number, room: number) =>
+          Math.min(Math.max(0, middle + n * DROP_STEP_PT - side / 2), room - side);
+        const box: SlideBox = [on(at[0], w, size.width), on(at[1], h, size.height), w, h];
+        await this.adding(slide, () => this.insertFile(slide, path, box));
       }
     });
   }

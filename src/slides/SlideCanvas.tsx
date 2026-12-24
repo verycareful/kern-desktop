@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
+import { PICTURE_DROP_ATTR } from "./picture-drop";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   slidesCancel,
@@ -65,6 +66,8 @@ export function SlideCanvas(props: {
   onStep(to: "next" | "previous" | "first" | "last"): void;
   onBackend(backend: Backend): void;
   /** A right click, at this place of the window. */
+  /** Set when pictures may be dropped on the slide: the tab it is shown in. */
+  dropTab?: string;
   onMenu(x: number, y: number): void;
   /** The grid shows over the slide. */
   grid: boolean;
@@ -314,6 +317,7 @@ export function SlideCanvas(props: {
             className="kern-slide-stage"
             style={{ left: stageLeft, top: stageTop, width: stageWidth, height: stageHeight }}
             data-testid="slide-stage"
+            {...(props.dropTab ? { [PICTURE_DROP_ATTR]: props.dropTab } : {})}
             data-zoom={factor}
           >
             {layers

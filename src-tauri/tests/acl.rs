@@ -626,6 +626,24 @@ fn an_editor_window_may_say_where_a_drag_is() {
 }
 
 #[test]
+fn a_document_window_may_say_a_slide_is_under_a_drag_and_never_name_a_folder() {
+    let e = env("doc-1");
+    for target in [
+        json!({"state": "open"}),
+        json!({"state": "refused", "reason": "x"}),
+    ] {
+        invoke(&e, "dnd_target", json!({"drag": 1, "target": target})).unwrap();
+    }
+    let err = invoke(
+        &e,
+        "dnd_target",
+        json!({"drag": 1, "target": {"state": "folder", "path": {"k": "Utf8", "v": "/a"}}}),
+    )
+    .unwrap_err();
+    assert_eq!(err["kind"], "Denied", "{err}");
+}
+
+#[test]
 fn an_editor_window_is_refused_what_only_the_main_window_needs() {
     let e = env("editor-1");
     for cmd in NOT_FOR_EDITORS {
@@ -694,7 +712,7 @@ fn every_window_that_holds_documents_may_report_a_rename_and_a_stranger_may_not(
 /// (drags out, the clipboard of files, drops, the default file manager), moving a tab to a window
 /// or taking a document in, and the files of other places. It does write the settings, for a PDF's
 /// panels and page layout.
-const NOT_FOR_DOCUMENT_WINDOWS: [&str; 26] = [
+const NOT_FOR_DOCUMENT_WINDOWS: [&str; 25] = [
     "binds_set",
     "binds_clear",
     "layout_get",
@@ -709,7 +727,6 @@ const NOT_FOR_DOCUMENT_WINDOWS: [&str; 26] = [
     "open_editor",
     "file_identity",
     "drag_out",
-    "dnd_target",
     "remove_start_op",
     "clip_get",
     "clip_paste_image",

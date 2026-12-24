@@ -50,6 +50,7 @@ import { NO_TEXT_VIEW, TextSession } from "./text-session";
 import { TextToolbar } from "./TextToolbar";
 import { toolId } from "./tool-id";
 import { useSlideContent } from "./useSlideContent";
+import { useSlideDrop } from "./useSlideDrop";
 import { useSlideSearch } from "./useSlideSearch";
 import "../pdf/pdf.css";
 import "./slides.css";
@@ -311,6 +312,7 @@ function DeckBody({
     session ? session.snapshot : noText
   );
   useEffect(() => session?.leave(), [session, slide.id]);
+  useSlideDrop(tabId, deck.readOnly ? null : session, deck);
   useEffect(() => {
     if (!session || !showing || showing.target.slide !== slide.id || !load.content) return;
     const layer = layerOf(load.content.layers, showing.target.shape);
@@ -606,6 +608,7 @@ function DeckBody({
             session={session}
             view={textView}
             edited={deck.edits > 0}
+            dropTab={deck.readOnly ? undefined : tabId}
           />
           {view.notes && (
             <aside
