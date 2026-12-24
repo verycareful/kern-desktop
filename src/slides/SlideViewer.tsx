@@ -208,15 +208,17 @@ function DeckBody({
   useSlideSearch(tabId, handle, slides, shown);
   const find = useSlideFind((s) => s.byTab[tabId]);
   const match = find?.open ? find.matches[find.current] : undefined;
+  const thumbs = useChangedSlides();
   const [replacing, setReplacing] = useState(0);
   const [linking, setLinking] = useState(false);
   // A match of find and replace to select once its slide is read.
   const [showing, setShowing] = useState<TextRange | null>(null);
 
   // What the session asks of the view as it stands when it asks.
-  const now = useRef({ slide: slide.id, content: load.content, deck, refresh: load.refresh });
+  const seen = { slide: slide.id, content: load.content, deck, refresh: load.refresh };
+  const now = useRef({ ...seen, mark: thumbs.mark });
   useLayoutEffect(() => {
-    now.current = { slide: slide.id, content: load.content, deck, refresh: load.refresh };
+    now.current = { ...seen, mark: thumbs.mark };
   });
   // One for each open handle, made with it so that the slide never shows without one.
   const session = useMemo(() => {
@@ -227,8 +229,13 @@ function DeckBody({
       layers: () => now.current.content?.layers ?? [],
       readOnly: () => now.current.deck.readOnly,
       say: (text) => useOps.getState().notify(text),
+      show: (id) => {
+        const at = now.current.deck.slides.findIndex((s) => s.id === id);
+        if (at >= 0) setCurrent(at);
+      },
       changed: (answer) => {
         now.current.deck.edited(answer);
+        now.current.mark([...answer.redrawn, ...answer.layers.map((l) => l.slide)]);
         const here = now.current.slide;
         if (answer.redrawn.includes(here) || answer.layers.some((l) => l.slide === here)) {
           now.current.refresh();
@@ -382,6 +389,7 @@ function DeckBody({
             width={deck.width}
             height={deck.height}
             current={shown}
+            versions={thumbs.versions}
             onChoose={goTo}
           />
         )}
@@ -493,6 +501,36 @@ function useDeckDocController(
           : null,
     });
   }, [tabId, session]);
+}
+
+/** How long the typing rests before the slide list draws what changed, in milliseconds. */
+const THUMBNAIL_REST_MS = 600;
+
+/** How often each slide changed, counted up once its changes rest. */
+function useChangedSlides() {
+  const [versions, setVersions] = useState<ReadonlyMap<number, number>>(() => new Map());
+  const waiting = useRef(new Set<number>());
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (timer.current !== null) clearTimeout(timer.current);
+    },
+    []
+  );
+  const mark = useCallback((slides: number[]) => {
+    slides.forEach((s) => waiting.current.add(s));
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      const changed = [...waiting.current];
+      waiting.current.clear();
+      setVersions((old) => {
+        const next = new Map(old);
+        changed.forEach((s) => next.set(s, (next.get(s) ?? 0) + 1));
+        return next;
+      });
+    }, THUMBNAIL_REST_MS);
+  }, []);
+  return { versions, mark };
 }
 
 /** The layer that draws a shape of the slide: its own, else the first group, which holds it. */

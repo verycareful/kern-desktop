@@ -14,6 +14,8 @@ import { paintSlidePixels } from "./pixels";
 
 /** The width of a thumbnail on screen, in CSS pixels. */
 const THUMB_WIDTH = 160;
+/** More changes than a slide can have between two openings of its file. */
+const VERSIONS_PER_OPENING = 1_000_000_000;
 /** A thumbnail is drawn while it is within this many pixels of the list's view. */
 const NEAR_PX = 240;
 
@@ -30,12 +32,18 @@ export function SlideStrip(props: {
   height: number;
   /** The position of the slide in view. */
   current: number;
+  /** How often each slide was changed; a slide not in it was not. */
+  versions: ReadonlyMap<number, number>;
   onChoose(index: number): void;
 }) {
-  const { handle, opening, slides, current, onChoose } = props;
+  const { handle, opening, slides, current, versions, onChoose } = props;
   const list = useRef<HTMLOListElement>(null);
   const [near, setNear] = useState<ReadonlySet<number>>(() => new Set());
-  const [drawn, setDrawn] = useState<ReadonlyMap<string, SlidePicture>>(() => new Map());
+  // The newest picture of each slide, and what it was asked as: a changed slide's old picture
+  // stays until the new one is drawn.
+  const [drawn, setDrawn] = useState<ReadonlyMap<number, { key: string; picture: SlidePicture }>>(
+    () => new Map()
+  );
   const [failed, setFailed] = useState<ReadonlyMap<string, string>>(() => new Map());
 
   const elements = useRef(new Map<Element, number>());
@@ -78,16 +86,23 @@ export function SlideStrip(props: {
     const made = new PictureQueue({
       draw: (want, job) => slidesThumbnail(handle, want.layer, want.scale, job),
       cancel: slidesCancel,
-      drawn: (want, picture) => setDrawn((old) => new Map(old).set(wantKey(want), picture)),
+      drawn: (want, picture) =>
+        setDrawn((old) => new Map(old).set(want.layer, { key: wantKey(want), picture })),
       failed: (want, error) =>
         setFailed((old) => new Map(old).set(wantKey(want), errorText(error))),
     });
     setQueue(made);
     return () => made.close();
   }, [handle]);
+  // A change counts past every change of an earlier opening.
   const wantOf = useCallback(
-    (id: number) => ({ layer: id, revision: opening, scale: widthPx, area: null }),
-    [opening, widthPx]
+    (id: number) => ({
+      layer: id,
+      revision: opening * VERSIONS_PER_OPENING + (versions.get(id) ?? 0),
+      scale: widthPx,
+      area: null,
+    }),
+    [opening, widthPx, versions]
   );
   useEffect(() => {
     if (!queue) return;
@@ -95,7 +110,7 @@ export function SlideStrip(props: {
       slides
         .filter((s) => near.has(s.id))
         .map((s) => wantOf(s.id))
-        .filter((w) => !drawn.has(wantKey(w)) && !failed.has(wantKey(w)))
+        .filter((w) => drawn.get(w.layer)?.key !== wantKey(w) && !failed.has(wantKey(w)))
     );
   }, [queue, slides, near, wantOf, drawn, failed]);
 
@@ -127,7 +142,7 @@ export function SlideStrip(props: {
     <ol ref={list} className="kern-slide-strip" aria-label="Slides" data-testid="slide-strip">
       {slides.map((slide, index) => {
         const key = wantKey(wantOf(slide.id));
-        const picture = drawn.get(key);
+        const picture = drawn.get(slide.id)?.picture;
         const problem = failed.get(key);
         const name = slide.name ? `: ${slide.name}` : "";
         return (

@@ -25,6 +25,7 @@ const ipc = vi.hoisted(() => ({
   slidesMoveCaret: vi.fn(),
   slidesSelectionStyle: vi.fn(),
   slidesSave: vi.fn(),
+  slidesFind: vi.fn(),
   docOpened: vi.fn(),
   docClosed: vi.fn(),
   on: vi.fn(),
@@ -392,5 +393,89 @@ test("the_find_keys_work_from_the_text_of_a_slide", async () => {
   const { input, unmount } = await intoText();
   fireEvent.keyDown(input, { key: "f", code: "KeyF", ctrlKey: true });
   expect(await screen.findByTestId("slide-find")).toBeInTheDocument();
+  unmount();
+});
+
+test("a_match_shown_by_replace_leaves_the_keyboard_in_the_replace_bar", async () => {
+  ipc.slidesFind.mockResolvedValue({
+    matches: [
+      { target: TARGET, from: { paragraph: 0, offset: 6 }, to: { paragraph: 0, offset: 11 } },
+    ],
+  });
+  const view = render(<Window />);
+  await waitFor(() => expect(view.container.querySelector("canvas")).not.toBeNull());
+  fireEvent.keyDown(screen.getByTestId("slide-scroll"), { key: "h", code: "KeyH", ctrlKey: true });
+  const what = await screen.findByRole("searchbox", { name: "Find what" });
+  fireEvent.change(what, { target: { value: "world" } });
+  fireEvent.keyDown(what, { key: "Enter" });
+  await screen.findByTestId("slide-selection");
+  await settled();
+  // A second Enter must find again, not type a new paragraph over the match.
+  expect(what).toHaveFocus();
+  view.unmount();
+});
+
+test("copy_takes_a_selection_made_with_the_keys", async () => {
+  ipc.slidesMoveCaret.mockResolvedValue({ at: { paragraph: 0, offset: 11 }, upstream: false });
+  const { input, unmount } = await intoText();
+  await settled();
+  fireEvent.keyDown(input, { key: "End", shiftKey: true });
+  await screen.findByTestId("slide-selection");
+  const setData = vi.fn();
+  fireEvent.copy(input, { clipboardData: { setData } });
+  expect(setData).toHaveBeenCalledWith("text/plain", " world");
+  unmount();
+});
+
+test("an_undo_of_another_slides_change_shows_that_slide", async () => {
+  ipc.slidesOpen.mockResolvedValue({
+    handle: 7,
+    slides: [
+      { id: 256, name: "Title", hidden: false },
+      { id: 257, name: "Plan", hidden: false },
+    ],
+    width: 960,
+    height: 540,
+    readOnly: false,
+    replacedFonts: [],
+    problems: [],
+    backend: { gpu: true, api: "vulkan", chip: "A chip" },
+  });
+  ipc.slidesUndo.mockResolvedValue(
+    answer({ layers: [{ slide: 257, layer: BOX, revision: 3 }], undo: null })
+  );
+  const { input, unmount } = await intoText();
+  enter(input, "a");
+  await settled();
+  fireEvent.keyDown(input, { key: "z", code: "KeyZ", ctrlKey: true });
+  await waitFor(() => expect(useSlidesView.getState().byTab.t1).toMatchObject({ slide: 1 }));
+  unmount();
+});
+
+test("the_slide_list_draws_a_changed_slide_again", async () => {
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(private readonly seen: (entries: unknown[]) => void) {}
+      observe(target: Element) {
+        this.seen([{ target, isIntersecting: true }]);
+      }
+      disconnect() {}
+    }
+  );
+  ipc.slidesThumbnail.mockResolvedValue({
+    width: 2,
+    height: 1,
+    left: 0,
+    top: 0,
+    backend: { gpu: true, api: "vulkan", chip: "A chip" },
+    pixels: new Uint8Array(8),
+  });
+  const { input, unmount } = await intoText();
+  await waitFor(() => expect(ipc.slidesThumbnail).toHaveBeenCalledTimes(1));
+  enter(input, "a");
+  enter(input, "b");
+  // Once the typing rests, and once for all of it.
+  await waitFor(() => expect(ipc.slidesThumbnail).toHaveBeenCalledTimes(2), { timeout: 3000 });
   unmount();
 });

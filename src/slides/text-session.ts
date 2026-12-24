@@ -110,6 +110,8 @@ export interface TextHost {
   say(text: string): void;
   /** The file cannot be written, so it is not changed either. */
   readOnly(): boolean;
+  /** Brings a slide into view. */
+  show(slide: number): void;
 }
 
 export interface Press {
@@ -448,8 +450,9 @@ export class TextSession {
     });
   }
 
-  /** The selected words, for the clipboard. */
+  /** The selected words, for the clipboard; none while typed text is still on its way. */
   selectedText(): string {
+    if (this.changing()) return "";
     const s = this.view.selection;
     return s.kind === "text" ? textBetween(this.paragraphs, s.anchor, s.focus) : "";
   }
@@ -524,7 +527,20 @@ export class TextSession {
 
   /** Takes a new selection: what was asked for at the caret before is dropped. */
   private select(selection: Selection): void {
-    this.patch({ selection, pending: {}, caret: null, quads: [], style: null });
+    const old = this.view.selection;
+    // Moving within one object keeps what is drawn until the engine says where it is now, so
+    // that neither the caret nor the toolbar blinks at every key.
+    const within =
+      old.kind === selection.kind && old.kind !== "none" && selection.kind !== "none"
+        ? old.layer === selection.layer
+        : false;
+    this.patch({
+      selection,
+      pending: {},
+      caret: within ? this.view.caret : null,
+      quads: [],
+      style: within ? this.view.style : null,
+    });
   }
 
   private moveTo(to: TextPos, extend: boolean, upstream: boolean, column: number | null = null) {
@@ -627,6 +643,8 @@ export class TextSession {
   private async edit(edits: SlideEdit[], name?: string): Promise<SlidesChanged | null> {
     if (this.refused()) return null;
     const answer = await slidesEdit(this.host.handle, edits, name);
+    // A deck closed or read again meanwhile is another one.
+    if (this.closed) return null;
     this.host.changed(answer);
     return answer;
   }
@@ -813,6 +831,13 @@ export class TextSession {
 
   private async afterHistory(answer: SlidesChanged): Promise<void> {
     this.host.changed(answer);
+    // What was taken back or made again is brought into view, as PowerPoint does.
+    const touched = [...answer.redrawn, ...answer.layers.map((l) => l.slide)];
+    if (touched.length > 0 && !touched.includes(this.host.slide())) {
+      this.select({ kind: "none" });
+      this.host.show(touched[0]!);
+      return;
+    }
     const s = this.view.selection;
     if (s.kind === "text") await this.revalidate(s);
   }
@@ -838,6 +863,14 @@ export class TextSession {
     const s = this.view.selection;
     if (s.kind === "none") return;
     const handle = this.host.handle;
+    // Read for the clipboard, which takes the selection's words at once.
+    if (s.kind === "text") {
+      try {
+        await this.read(s.target);
+      } catch (e) {
+        if (!noText(e)) throw e;
+      }
+    }
     // An object picked shows the look of all its text.
     const range = await this.formatRange();
     let caret: CaretShape | null = null;

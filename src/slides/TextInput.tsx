@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Point } from "../ipc";
 import { SLIDE_KEYS_ATTR } from "../keys/file-keys";
+import { isEditable } from "../keys/text-selection";
 import type { TextSession, TextView } from "./text-session";
 
 // Takes the keys of a slide: a text area nobody sees, which the desktop's input method writes to.
@@ -31,9 +32,11 @@ export function TextInput(props: {
   const area = useRef<HTMLTextAreaElement>(null);
   const composing = useRef(false);
   const kind = view.selection.kind;
-  // Anything picked takes the keys.
+  // Anything picked takes the keys, unless they are in a field: a match that find and replace
+  // selects must leave Enter to its bar.
   useLayoutEffect(() => {
-    if (kind !== "none") area.current?.focus({ preventScroll: true });
+    if (kind === "none" || isEditable(document.activeElement)) return;
+    area.current?.focus({ preventScroll: true });
   }, [kind, view.selection]);
   useEffect(() => () => session.commit(), [session]);
 
