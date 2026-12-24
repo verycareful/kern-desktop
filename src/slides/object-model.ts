@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import type { Point, SlideBox } from "../ipc";
+import type { Point, SlideBox, SlideLayer } from "../ipc";
+import { fromLayer } from "./text-model";
 
 /** How far an arrow key moves or sizes an object, in points, and how far with Ctrl. */
 export const NUDGE_PT = 6;
@@ -27,3 +28,68 @@ export const grown = ([x, y, width, height]: SlideBox, [dx, dy]: Point): SlideBo
   Math.max(LEAST_SIDE_PT, width + dx),
   Math.max(LEAST_SIDE_PT, height + dy),
 ];
+
+/** How far the pointer goes, in points, before a press becomes a drag. */
+export const DRAG_SLOP_PT = 2;
+/** The side of a sizing handle, and how near its middle a press takes it, in points. */
+export const HANDLE_PT = 6;
+
+/** A sizing handle: which sides of the box it moves, -1 the left or top one, 1 the other. */
+export type Handle = readonly [x: -1 | 0 | 1, y: -1 | 0 | 1];
+
+export const HANDLES: readonly Handle[] = [
+  [-1, -1],
+  [0, -1],
+  [1, -1],
+  [-1, 0],
+  [1, 0],
+  [-1, 1],
+  [0, 1],
+  [1, 1],
+];
+
+export const handlePoint = ([x, y, width, height]: SlideBox, [hx, hy]: Handle): Point => [
+  x + ((hx + 1) / 2) * width,
+  y + ((hy + 1) / 2) * height,
+];
+
+/** The handle of the box by a point of the layer's own frame. */
+export const handleAt = (box: SlideBox, [px, py]: Point): Handle | null =>
+  HANDLES.find((handle) => {
+    const [x, y] = handlePoint(box, handle);
+    return Math.abs(px - x) <= HANDLE_PT && Math.abs(py - y) <= HANDLE_PT;
+  }) ?? null;
+
+/** One side of the box after a drag: where it starts and how long it is. */
+const side = (start: number, length: number, to: number, way: number, centred: boolean) => {
+  if (way === 0) return length;
+  const still = centred ? start + length / 2 : way > 0 ? start : start + length;
+  return Math.max(LEAST_SIDE_PT, way * (to - still) * (centred ? 2 : 1));
+};
+
+const placed = (start: number, length: number, next: number, way: number, centred: boolean) =>
+  centred || way === 0 ? start + (length - next) / 2 : way > 0 ? start : start + length - next;
+
+/**
+ * The box a handle dragged to `to`, a point of the layer's own frame, gives the layer. `keep`
+ * holds the proportion at a corner, and `centred` the middle. The answer is the upright box:
+ * a turned object's middle moves with its sides.
+ */
+export function resized(
+  layer: SlideLayer,
+  [hx, hy]: Handle,
+  [px, py]: Point,
+  { keep, centred }: { keep: boolean; centred: boolean }
+): SlideBox {
+  const [x, y, width, height] = layer.rect;
+  let w = side(x, width, px, hx, centred);
+  let h = side(y, height, py, hy, centred);
+  if (keep && hx !== 0 && hy !== 0 && width > 0 && height > 0) {
+    const by = Math.max(w / width, h / height);
+    [w, h] = [width * by, height * by];
+  }
+  const left = placed(x, width, w, hx, centred);
+  const top = placed(y, height, h, hy, centred);
+  const [cx, cy] = fromLayer(layer, [left + w / 2, top + h / 2]);
+  return [cx - w / 2, cy - h / 2, w, h];
+}

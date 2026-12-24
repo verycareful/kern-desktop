@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import type { SlideLayer } from "../ipc";
+import { HANDLE_PT, handlePoint, HANDLES } from "./object-model";
 import { layerTransform } from "./text-model";
 import type { TextView } from "./text-session";
 
@@ -37,6 +38,32 @@ export function TextOverlay(props: {
           width={w}
           height={h}
         />
+        {view.ghost && (
+          <rect
+            className="kern-slide-ghost"
+            data-testid="slide-ghost"
+            x={view.ghost[0]}
+            y={view.ghost[1]}
+            width={view.ghost[2]}
+            height={view.ghost[3]}
+          />
+        )}
+        {selection.kind === "object" &&
+          !view.ghost &&
+          HANDLES.map((handle) => {
+            const [hx, hy] = handlePoint(layer.rect, handle);
+            return (
+              <rect
+                key={handle.join()}
+                className="kern-slide-handle"
+                data-testid="slide-handle"
+                x={hx - HANDLE_PT / 2}
+                y={hy - HANDLE_PT / 2}
+                width={HANDLE_PT}
+                height={HANDLE_PT}
+              />
+            );
+          })}
         {view.quads.map((quad, i) => (
           <polygon
             key={i}

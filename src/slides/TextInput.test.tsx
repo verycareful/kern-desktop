@@ -539,3 +539,60 @@ test("delete_takes_a_picked_object_off_the_slide", async () => {
   expect(ops()).toEqual([{ type: "delete", shapes: [2] }]);
   unmount();
 });
+
+const picture = () => {
+  ipc.slidesSlide.mockResolvedValue(content([layer({ kind: "picture" })]));
+  ipc.slidesHitLayer.mockRejectedValue({ kind: "NoText", message: "no text" });
+};
+
+const layerStyle = () =>
+  document.querySelector<HTMLElement>(`[data-layer="${BOX}"]`)!.style.transform;
+
+function dragFrom(x: number, y: number, ...to: [number, number][]) {
+  const view = screen.getByTestId("slide-scroll");
+  fireEvent.mouseDown(view, { clientX: x, clientY: y, detail: 1 });
+  for (const [clientX, clientY] of to) fireEvent.mouseMove(window, { clientX, clientY });
+}
+
+test("a_drag_moves_the_picture_and_sends_one_operation", async () => {
+  picture();
+  const { unmount } = await intoText();
+  dragFrom(50, 40, [80, 40], [150, 90]);
+  await waitFor(() => expect(layerStyle()).toContain("translate("));
+  expect(ipc.slidesEdit).not.toHaveBeenCalled();
+  fireEvent.mouseUp(window);
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
+  await settled();
+  expect(ops()).toEqual([
+    { type: "move", shapes: [2], by: [expect.closeTo(99.2, 0), expect.closeTo(49.6, 0)] },
+  ]);
+  unmount();
+});
+
+test("a_dragged_handle_sizes_the_object", async () => {
+  picture();
+  const { unmount } = await intoText();
+  dragFrom(202, 101, [303, 101]);
+  await screen.findByTestId("slide-ghost");
+  fireEvent.mouseUp(window);
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
+  expect(ops()).toEqual([
+    { type: "resize", shape: 2, to: [0, 0, expect.closeTo(300, 0), expect.closeTo(100, 0)] },
+  ]);
+  unmount();
+});
+
+test("a_refused_operation_puts_the_object_back", async () => {
+  picture();
+  ipc.slidesEdit.mockRejectedValue({ kind: "Unsupported", message: "not this one" });
+  const { unmount } = await intoText();
+  dragFrom(50, 40, [150, 90]);
+  await screen.findByTestId("slide-ghost");
+  fireEvent.mouseUp(window);
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
+  await settled();
+  expect(JSON.stringify(useOps.getState().notice)).toContain("could not be done");
+  expect(screen.queryByTestId("slide-ghost")).toBeNull();
+  expect(layerStyle()).toBe("");
+  unmount();
+});

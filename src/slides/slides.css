@@ -154,6 +154,18 @@
   stroke-dasharray: 4 3;
 }
 
+.kern-slide-ghost {
+  fill: none;
+  stroke: var(--kern-accent);
+  stroke-width: 1px;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.kern-slide-handle {
+  fill: var(--kern-accent);
+}
+
 .kern-slide-selection {
   fill: var(--kern-accent);
   fill-opacity: 0.3;

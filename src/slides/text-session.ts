@@ -32,6 +32,7 @@ import {
   type TextTarget,
   LINE_BREAK,
   type ObjectOp,
+  type SlideBox,
 } from "../ipc";
 import { errorText } from "../ops/error-text";
 import {
@@ -47,7 +48,17 @@ import {
   toLayer,
   wordAt,
 } from "./text-model";
-import { ARROWS, type Arrow, FINE_NUDGE_PT, grown, NUDGE_PT } from "./object-model";
+import {
+  ARROWS,
+  type Arrow,
+  DRAG_SLOP_PT,
+  FINE_NUDGE_PT,
+  grown,
+  type Handle,
+  handleAt,
+  NUDGE_PT,
+  resized,
+} from "./object-model";
 
 // Typing and selection on one deck. Everything a key, the pointer or a toolbar asks for is a job,
 // run one after the other in the order asked: each reads the caret the one before left, so keys
@@ -90,6 +101,8 @@ export interface TextView {
   pending: RunStyle;
   /** The format painter holds a style, given to the next selection. */
   painting: boolean;
+  /** The box the picked object is being dragged to, upright; null when it is not dragged. */
+  ghost: SlideBox | null;
 }
 
 export const NO_TEXT_VIEW: TextView = {
@@ -99,6 +112,7 @@ export const NO_TEXT_VIEW: TextView = {
   style: null,
   pending: {},
   painting: false,
+  ghost: null,
 };
 
 export interface TextHost {
@@ -124,9 +138,24 @@ export interface Press {
 
 type Job =
   | { kind: "type"; text: string }
-  | { kind: "drag"; at: Point }
+  | { kind: "drag"; at: Point; keys: DragKeys }
   | { kind: "compose"; text: string }
   | { kind: "run"; run: () => Promise<void> };
+
+/** The keys held while the pointer drags. */
+export interface DragKeys {
+  shift: boolean;
+  ctrl: boolean;
+}
+
+const NO_KEYS: DragKeys = { shift: false, ctrl: false };
+
+/** An object held by the pointer: by a handle to size it, else to move it. */
+interface Grab {
+  layer: number;
+  from: Point;
+  handle: Handle | null;
+}
 
 const styled = (style: RunStyle) => Object.keys(style).length > 0;
 
@@ -148,6 +177,7 @@ export class TextSession {
   /** The paragraphs of the body in hand, as of the last refresh. */
   private paragraphs: readonly string[] = [];
   private closed = false;
+  private grab: Grab | null = null;
 
   constructor(private readonly host: TextHost) {}
 
@@ -183,15 +213,16 @@ export class TextSession {
     this.run(() => this.onPress(at, press));
   }
 
-  drag(at: Point): void {
+  drag(at: Point, keys: DragKeys = NO_KEYS): void {
     const last = this.jobs[this.jobs.length - 1];
-    if (last?.kind === "drag") last.at = at;
-    else this.push({ kind: "drag", at });
+    if (last?.kind === "drag") Object.assign(last, { at, keys });
+    else this.push({ kind: "drag", at, keys });
   }
 
   /** The button came up: the format painter gives its style to what is selected now. */
   release(): void {
     this.run(async () => {
+      await this.drop();
       const selection = this.view.selection;
       if (!this.view.painting || selection.kind !== "text") return;
       this.patch({ painting: false });
@@ -541,7 +572,7 @@ export class TextSession {
         await this.onCompose(job.text);
         break;
       case "drag":
-        await this.onDrag(job.at);
+        await this.onDrag(job.at, job.keys);
         break;
       case "run":
         await job.run();
@@ -619,6 +650,13 @@ export class TextSession {
   }
 
   private async onPress(at: Point, press: Press): Promise<void> {
+    this.grab = null;
+    const held = this.picked();
+    const handle = held ? handleAt(held.rect, toLayer(held, at)) : null;
+    if (held && handle) {
+      this.grab = { layer: held.id, from: at, handle };
+      return;
+    }
     const layer = ownLayerAt(this.host.layers(), at);
     if (!layer) {
       this.select({ kind: "none" });
@@ -633,6 +671,7 @@ export class TextSession {
     }
     if (press.count === 1 && onEdge(layer, [x, y])) {
       this.select({ kind: "object", layer: layer.id });
+      this.grab = { layer: layer.id, from: at, handle: null };
       return;
     }
     let found;
@@ -641,6 +680,7 @@ export class TextSession {
     } catch (e) {
       if (!noText(e)) throw e;
       this.select({ kind: "object", layer: layer.id });
+      this.grab = { layer: layer.id, from: at, handle: null };
       // A shape with no text yet takes some on a double click.
       if (press.count > 1) await this.enterText(layer.id);
       return;
@@ -663,8 +703,46 @@ export class TextSession {
     });
   }
 
-  private async onDrag(at: Point): Promise<void> {
+  private dragObject(at: Point, keys: DragKeys): void {
+    const grab = this.grab;
+    const layer = grab && this.layer(grab.layer);
+    if (!grab || !layer) return;
+    const by: Point = [at[0] - grab.from[0], at[1] - grab.from[1]];
+    if (!this.view.ghost && Math.hypot(...by) <= DRAG_SLOP_PT) return;
+    const [x, y, width, height] = layer.rect;
+    const ghost: SlideBox = grab.handle
+      ? resized(layer, grab.handle, toLayer(layer, at), { keep: keys.shift, centred: keys.ctrl })
+      : [x + by[0], y + by[1], width, height];
+    this.patch({ ghost });
+  }
+
+  /** Lets go of a dragged object: one change, and back where it was if that is refused. */
+  private async drop(): Promise<void> {
+    const grab = this.grab;
+    const ghost = this.view.ghost;
+    this.grab = null;
+    const layer = grab && this.layer(grab.layer);
+    if (!grab || !ghost) return;
+    try {
+      if (!layer || ghost.every((side, i) => side === layer.rect[i])) return;
+      const shape = shapeOf(layer.id);
+      await this.objects(
+        grab.handle
+          ? { type: "resize", shape, to: ghost }
+          : {
+              type: "move",
+              shapes: [shape],
+              by: [ghost[0] - layer.rect[0], ghost[1] - layer.rect[1]],
+            }
+      );
+    } finally {
+      this.patch({ ghost: null });
+    }
+  }
+
+  private async onDrag(at: Point, keys: DragKeys): Promise<void> {
     const s = this.view.selection;
+    if (s.kind === "object") this.dragObject(at, keys);
     if (s.kind !== "text") return;
     const layer = this.layer(s.layer);
     if (!layer) return;

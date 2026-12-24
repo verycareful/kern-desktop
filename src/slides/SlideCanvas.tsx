@@ -248,7 +248,7 @@ export function SlideCanvas(props: {
     session.press(at, { shift: e.shiftKey, count: e.detail });
     const move = (m: MouseEvent) => {
       const to = slidePoint(m);
-      if (to) session.drag(to);
+      if (to) session.drag(to, { shift: m.shiftKey, ctrl: m.ctrlKey });
     };
     const up = () => {
       release.current();
@@ -308,6 +308,7 @@ export function SlideCanvas(props: {
               <LayerView
                 key={layer.id}
                 layer={layer}
+                shift={movedBy(layer, props.view)}
                 pictures={pictures.get(layer.id)}
                 scale={scale}
                 cssPerPt={cssPerPt}
@@ -338,8 +339,17 @@ export function SlideCanvas(props: {
 
 // One layer, turned and mirrored about the middle of its box. Its pictures sit where they were
 // drawn, scaled from their own scale to the view's.
+/** How far a layer being moved has gone, in points; a layer being sized stays until let go. */
+function movedBy(layer: SlideLayer, view: TextView): Point | null {
+  const { ghost, selection } = view;
+  if (!ghost || selection.kind === "none" || selection.layer !== layer.id) return null;
+  const [x, y, width, height] = layer.rect;
+  return ghost[2] === width && ghost[3] === height ? [ghost[0] - x, ghost[1] - y] : null;
+}
+
 function LayerView(props: {
   layer: SlideLayer;
+  shift: Point | null;
   pictures?: Pictures;
   scale: number;
   cssPerPt: number;
@@ -350,10 +360,13 @@ function LayerView(props: {
   const { layer, scale, cssPerPt } = props;
   const [x, y, w, h] = layer.rect;
   const flips = `scale(${layer.flip[0] ? -1 : 1}, ${layer.flip[1] ? -1 : 1})`;
-  const transform =
+  const turned =
     layer.rotation || layer.flip[0] || layer.flip[1]
       ? `rotate(${layer.rotation}deg) ${flips}`
       : undefined;
+  const moved =
+    props.shift && `translate(${props.shift[0] * cssPerPt}px, ${props.shift[1] * cssPerPt}px)`;
+  const transform = [moved, turned].filter(Boolean).join(" ") || undefined;
   const fresh = (d: Drawn | undefined) => (d && d.revision === layer.revision ? d : undefined);
   let whole = fresh(props.pictures?.whole);
   let part = fresh(props.pictures?.part);
