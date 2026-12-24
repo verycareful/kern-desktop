@@ -17,8 +17,11 @@ import { useOps } from "../ops/useOps";
 export const SPELL_PAUSE_MS = 500;
 /** Marks the menu, so that a box that closes on a press outside it stays open for one in here. */
 export const SPELL_MENU_ATTR = "data-spell-menu";
-/** The most suggestions a menu offers. */
-const SUGGESTIONS = 6;
+/**
+ * The most suggestions a menu offers. Ten, so that a capitalised slip still shows its word: for
+ * "Teh" the checker lists "The" ninth.
+ */
+const SUGGESTIONS = 10;
 
 /** The document a text box belongs to, for the words ignored in it. */
 export const SpellDocument = createContext("");

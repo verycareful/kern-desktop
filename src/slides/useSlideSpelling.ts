@@ -89,7 +89,10 @@ export function useSlideSpelling(
   }, [on, checked, slide, ignored, stale, typedIn]);
 }
 
-/** The mark drawn under a point of the slide, if any. */
+/** How far under a word's box a point still counts as on it: its underline is drawn there. */
+const UNDERLINE_PT = 2;
+
+/** The mark whose word or underline is at a point of the slide, if any. */
 export function markAtPoint(
   marks: readonly SlideMark[],
   layers: readonly SlideLayer[],
@@ -103,7 +106,10 @@ export function markAtPoint(
       const xs = quad.map((p) => p[0]);
       const ys = quad.map((p) => p[1]);
       return (
-        x >= Math.min(...xs) && x <= Math.max(...xs) && y >= Math.min(...ys) && y <= Math.max(...ys)
+        x >= Math.min(...xs) &&
+        x <= Math.max(...xs) &&
+        y >= Math.min(...ys) &&
+        y <= Math.max(...ys) + UNDERLINE_PT
       );
     });
   });
