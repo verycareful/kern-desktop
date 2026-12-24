@@ -247,6 +247,24 @@ export const ROWS = {
     label: "Show syntax errors",
     words: "errors lint underline mistakes problems check",
   },
+  spelling: {
+    category: "editor",
+    group: "Spelling",
+    label: "Check spelling",
+    words: "spelling spell check dictionary underline mistakes words",
+  },
+  spelling_language: {
+    category: "editor",
+    group: "Spelling",
+    label: "Language",
+    words: "spelling dictionary english british american language",
+  },
+  spelling_words: {
+    category: "editor",
+    group: "Your dictionary",
+    label: "Words you added",
+    words: "spelling dictionary words add remove",
+  },
   text_size: {
     category: "editor",
     group: "Text",

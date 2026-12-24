@@ -42,6 +42,10 @@ import { ReadOnlyBanner } from "./ReadOnlyBanner";
 import { MOVED_ONTO_OPEN } from "./read-only-text";
 import { useTextDoc } from "./useTextDoc";
 import { loadMarkdownKeys } from "./language";
+import { spellingExtension, type EditorSpelling } from "../spell/cm-spelling";
+import { isProse } from "../spell/prose";
+import { spellSections, useSpelling } from "../spell/spelling";
+import { SpellMenu, type SpellMenuAt } from "../spell/SpellMenu";
 import { codeColours, colourOutcome } from "./code-colours";
 import { gutterInPlace } from "./gutter-in-place";
 import { diagnosticsSource, externalDiagnostics } from "./diagnostics";
@@ -169,6 +173,10 @@ export function TextEditor(props: {
   // The file's language as kernkraft names it, which its checks take; null for a file with none,
   // and for Markdown, whose problems come with its render.
   const [code, setCode] = useState<WireCodeLanguage | null>(null);
+  // What spelling reads this file as; null for code and anything else that is not prose.
+  const [prose, setProse] = useState<"markdown" | "plain" | null>(null);
+  const spelling = useSpelling(tabId);
+  const [spellMenu, setSpellMenu] = useState<SpellMenuAt | null>(null);
   const scrollTop = useRef(0);
   // The source line at the top of the text, as last seen on screen.
   const topLine = useRef(1);
@@ -188,6 +196,7 @@ export function TextEditor(props: {
     zoom: new Compartment(),
     language: new Compartment(),
     errors: new Compartment(),
+    spelling: new Compartment(),
   });
 
   // What the editor's callbacks read, so they need not be rebuilt with each render.
@@ -328,6 +337,7 @@ export function TextEditor(props: {
         // The outside lists stay while the setting is off, so turning it on shows them again.
         externalDiagnostics(),
         parts.current.errors.of(latest.current.showErrors ? diagnosticsSource() : []),
+        parts.current.spelling.of([]),
         EditorView.contentAttributes.of({ "aria-label": `Text of ${baseName(path)}` }),
       ],
     });
@@ -435,6 +445,7 @@ export function TextEditor(props: {
     const shown = displayPath(path);
     void (async () => {
       let found: WireCodeLanguage | null = null;
+      let mime: string | null = null;
       try {
         found = await codeLanguage(shown);
       } catch (e) {
@@ -449,12 +460,14 @@ export function TextEditor(props: {
       }
       if (!found) {
         try {
-          found = await codeLanguage(shown, (await mimeOf(path)).mime);
+          mime = (await mimeOf(path)).mime;
+          found = await codeLanguage(shown, mime);
         } catch {
           // No MIME type to go by: the text stays plain, as for any file with no language.
         }
       }
       if (!current) return;
+      setProse(isProse(shown, found?.id ?? null, mime));
       if (!found) {
         apply([], null);
         return;
@@ -480,6 +493,32 @@ export function TextEditor(props: {
     };
     // `path` is read through `pathId`, which names the same path.
   }, [pathId, ready, initial]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- spelling, for Markdown and plain text ----
+  useEffect(() => {
+    const v = view.current;
+    if (!v) return;
+    const settings: EditorSpelling = {
+      ...spelling,
+      on: spelling.on && prose !== null,
+      markdown: prose === "markdown",
+      onMenu: ({ from, to, word }, x, y) => {
+        void spellSections({
+          word,
+          language: spelling.language,
+          document: tabId,
+          replace: v.state.readOnly
+            ? undefined
+            : (text) => {
+                // The text may have changed under the open menu.
+                if (v.state.sliceDoc(from, to) !== word) return;
+                v.dispatch({ changes: { from, to, insert: text }, userEvent: "input.spell" });
+              },
+        }).then((sections) => setSpellMenu({ x, y, sections }));
+      },
+    };
+    v.dispatch({ effects: parts.current.spelling.reconfigure(spellingExtension(settings)) });
+  }, [spelling, prose, ready, initial, tabId]);
 
   // ---- focus and scroll follow the tab being shown ----
   useEffect(() => {
@@ -642,6 +681,7 @@ export function TextEditor(props: {
           />
         )}
       </MarkdownLayout>
+      {active && spellMenu && <SpellMenu at={spellMenu} onClose={() => setSpellMenu(null)} />}
       {ready && showErrors && shownView && (
         <EditorChecks view={shownView} path={path} language={code} />
       )}

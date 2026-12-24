@@ -63,6 +63,10 @@ interface ViewSettingsState {
   editorZoom: number;
   /** The editor marks syntax errors: underlines, the error list and the count. */
   showErrors: boolean;
+  /** Spelling is checked, in this language where the file names none; the user's own words. */
+  spelling: boolean;
+  spellingLanguage: string;
+  spellingWords: readonly string[];
   /** The folder a new tab opens; null is Home. */
   newTabFolder: WirePath | null;
   /** Which of the two new tabs Ctrl+T opens. */
@@ -99,6 +103,9 @@ export const useViewSettings = create<ViewSettingsState>()(() => ({
   wordWrap: false,
   editorZoom: 1,
   showErrors: true,
+  spelling: true,
+  spellingLanguage: "en-US",
+  spellingWords: [],
   newTabFolder: null,
   newTabDefault: "folder",
   tabAfterClose: "recent",
@@ -131,6 +138,9 @@ function apply(s: Settings): void {
     editorZoom: s.editor_zoom,
     // Only an explicit off hides the marks: the backend's default is on.
     showErrors: s.show_errors !== false,
+    spelling: s.spelling !== false,
+    spellingLanguage: s.spelling_language,
+    spellingWords: s.spelling_words,
     newTabFolder: s.new_tab_folder,
     newTabDefault: s.new_tab_default,
     tabAfterClose: s.tab_after_close,

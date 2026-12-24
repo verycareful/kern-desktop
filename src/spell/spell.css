@@ -1,0 +1,22 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (c) 2026 Sricharan Suresh (github.com/verycareful) */
+
+/* Words a dictionary does not know. */
+.kern-misspelled {
+  text-decoration: underline wavy var(--kern-code-tag);
+  text-decoration-skip-ink: none;
+}
+
+/* Over a text box, the same text unseen, so that the underlines fall under its words. */
+.kern-spell-mirror {
+  position: absolute;
+  z-index: 1;
+  overflow: hidden;
+  box-sizing: border-box;
+  border-style: solid;
+  border-color: transparent;
+  color: transparent;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  pointer-events: none;
+}

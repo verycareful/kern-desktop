@@ -61,6 +61,12 @@ export interface Settings {
   word_wrap: boolean;
   /** Whether the editor marks syntax errors (store.rs Settings::show_errors). */
   show_errors: boolean;
+  /** Whether words a dictionary does not know are underlined (store.rs Settings::spelling). */
+  spelling: boolean;
+  /** The language tag spelling is checked in where the file names none. */
+  spelling_language: string;
+  /** The words the user added to the dictionary. */
+  spelling_words: string[];
   /** Editor zoom factor, 0.25 to 5.0 (store.rs ZOOM_MIN, ZOOM_MAX). */
   editor_zoom: number;
   view_mode: ViewMode;
