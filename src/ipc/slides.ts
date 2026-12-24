@@ -165,6 +165,220 @@ export const slidesSetSystemFonts = () =>
 
 export const slidesTryGpuAgain = () => invoke<{ backend: Backend }>(cmd("slides_try_gpu_again"));
 
+// Editing. A place in text is a paragraph and an offset in UTF-16 code units, as a JavaScript
+// string counts them; a line break inside a paragraph is `LINE_BREAK`. Points are slide points in
+// the layer's own frame, before it is turned and mirrored.
+
+/** What `slides_paragraphs` holds for a line break that does not end its paragraph. */
+export const LINE_BREAK = "\u000b";
+
+export interface TextPos {
+  paragraph: number;
+  offset: number;
+}
+
+/** A text body: a shape's, or a table cell's at `[row, column]`. */
+export interface TextTarget {
+  slide: number;
+  shape: number;
+  cell: [row: number, column: number] | null;
+}
+
+export interface TextRange {
+  target: TextTarget;
+  from: TextPos;
+  to: TextPos;
+}
+
+export type SlideColour = { rgb: string } | { theme: string } | "none";
+
+export interface RunStyle {
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  /** Points. */
+  size?: number;
+  /** How far above the baseline, as a percentage of the size. */
+  baseline?: number;
+  colour?: SlideColour;
+  highlight?: SlideColour;
+  typeface?: string;
+}
+
+export type SlideAlign = "left" | "center" | "right" | "justify" | "distributed";
+
+export interface ParagraphChange {
+  align?: SlideAlign;
+  level?: number;
+  line?: { percent: number } | { points: number };
+}
+
+export type ListKind =
+  "none" | { bullet: string } | { numbered: { scheme: string; start: number } };
+
+export type SlideLink =
+  { url: string } | { slide: number } | "nextSlide" | "previousSlide" | "firstSlide" | "lastSlide";
+
+export type SlideEdit =
+  | { type: "insertText"; range: TextRange; text: string; style?: RunStyle }
+  | { type: "deleteText"; range: TextRange }
+  | { type: "joinParagraph"; target: TextTarget; paragraph: number }
+  | { type: "setRunStyle"; range: TextRange; style: RunStyle }
+  | { type: "setParagraphStyle"; range: TextRange; change: ParagraphChange }
+  | { type: "setList"; range: TextRange; list: ListKind }
+  | { type: "setLink"; range: TextRange; link: SlideLink | null }
+  | { type: "replaceAll"; query: string; matchCase: boolean; wholeWord: boolean; with: string }
+  | { type: "applyStyle"; range: TextRange };
+
+/** What a change answers: what to draw again and where the deck and the caret stand. */
+export interface SlidesChanged {
+  /** Slides to be drawn again as a whole. */
+  redrawn: number[];
+  layers: { slide: number; layer: number; revision: number }[];
+  slides: SlideInfo[] | null;
+  caret: (TextPos & { target: TextTarget }) | null;
+  modified: boolean;
+  /** What undo and redo would take back and make again; null when there is nothing. */
+  undo: string | null;
+  redo: string | null;
+}
+
+export interface SlidesComposed extends SlidesChanged {
+  composing: TextRange;
+}
+
+export type CaretMovement =
+  | "clusterBack"
+  | "clusterForward"
+  | "wordBack"
+  | "wordForward"
+  | "lineStart"
+  | "lineEnd"
+  | { lineUp: number }
+  | { lineDown: number };
+
+export type Point = [x: number, y: number];
+
+export interface CaretShape {
+  top: Point;
+  bottom: Point;
+  /** What moving up and down keeps to. */
+  column: number;
+}
+
+export interface TextPlace {
+  at: TextPos;
+  /** The place is the end of the line before, where the two sides stand apart. */
+  upstream: boolean;
+}
+
+export type StyleState = "off" | "on" | "mixed";
+
+export interface SelectionStyle {
+  bold: StyleState;
+  italic: StyleState;
+  underline: StyleState;
+  strike: StyleState;
+  size: number | null;
+  typeface: string | null;
+  align: SlideAlign | null;
+  level: number | null;
+  bullet: StyleState;
+  numbered: StyleState;
+}
+
+export type SaveQuestion = "removesSignature" | "dropsMacros";
+
+export interface SlidesSaved {
+  saved: boolean;
+  /** What the person has to agree to before anything is written. */
+  asks: SaveQuestion[];
+  modified: boolean;
+}
+
+export const slidesEdit = (handle: SlidesHandle, edits: SlideEdit[], name?: string) =>
+  invoke<SlidesChanged>(cmd("slides_edit"), { request: { handle, edits, name } });
+
+export const slidesUndo = (handle: SlidesHandle) =>
+  invoke<SlidesChanged>(cmd("slides_undo"), { request: { handle } });
+
+export const slidesRedo = (handle: SlidesHandle) =>
+  invoke<SlidesChanged>(cmd("slides_redo"), { request: { handle } });
+
+export const slidesCompose = (handle: SlidesHandle, range: TextRange, text: string) =>
+  invoke<SlidesComposed>(cmd("slides_compose"), { request: { handle, range, text } });
+
+export const slidesCommit = (handle: SlidesHandle) =>
+  invoke<Record<string, never>>(cmd("slides_commit"), { request: { handle } });
+
+export const slidesParagraphs = (handle: SlidesHandle, target: TextTarget) =>
+  invoke<{ paragraphs: string[] }>(cmd("slides_paragraphs"), { request: { handle, target } });
+
+export const slidesCaret = (
+  handle: SlidesHandle,
+  target: TextTarget,
+  at: TextPos,
+  upstream: boolean
+) => invoke<CaretShape>(cmd("slides_caret"), { request: { handle, target, at, upstream } });
+
+export const slidesHit = (handle: SlidesHandle, target: TextTarget, x: number, y: number) =>
+  invoke<TextPlace>(cmd("slides_hit"), { request: { handle, target, x, y } });
+
+/** The text body of a layer, and the place in it, nearest a point. */
+export const slidesHitLayer = (
+  handle: SlidesHandle,
+  slide: number,
+  layer: number,
+  x: number,
+  y: number
+) =>
+  invoke<TextPlace & { target: TextTarget }>(cmd("slides_hit_layer"), {
+    request: { handle, slide, layer, x, y },
+  });
+
+export const slidesSelection = (handle: SlidesHandle, range: TextRange) =>
+  invoke<{ quads: [Point, Point, Point, Point][] }>(cmd("slides_selection"), {
+    request: { handle, range },
+  });
+
+export const slidesMoveCaret = (
+  handle: SlidesHandle,
+  target: TextTarget,
+  at: TextPos,
+  upstream: boolean,
+  movement: CaretMovement
+) =>
+  invoke<TextPlace>(cmd("slides_move_caret"), {
+    request: { handle, target, at, upstream, movement },
+  });
+
+export const slidesSelectionStyle = (handle: SlidesHandle, range: TextRange) =>
+  invoke<SelectionStyle>(cmd("slides_selection_style"), { request: { handle, range } });
+
+export const slidesCopyStyle = (handle: SlidesHandle, range: TextRange) =>
+  invoke<Record<string, never>>(cmd("slides_copy_style"), { request: { handle, range } });
+
+export const slidesFind = (
+  handle: SlidesHandle,
+  query: string,
+  matchCase: boolean,
+  wholeWord: boolean
+) =>
+  invoke<{ matches: TextRange[] }>(cmd("slides_find"), {
+    request: { handle, query, matchCase, wholeWord },
+  });
+
+/** Saves the deck over its own file, once the person agreed to what `accepted` names. */
+export const slidesSave = (handle: SlidesHandle, accepted: SaveQuestion[]) =>
+  invoke<SlidesSaved>(cmd("slides_save"), {
+    handle,
+    path: null,
+    copy: false,
+    replace: false,
+    accepted,
+  });
+
 /**
  * Reads a render frame: a 32-bit little-endian length, that many bytes of JSON (`width`,
  * `height`, `left`, `top`, `backend`), then the pixels. A frame of any other shape is a broken

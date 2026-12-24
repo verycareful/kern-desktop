@@ -1473,8 +1473,28 @@ const SLIDES_VIEW_COMMANDS: [&str; 9] = [
     "slides_try_gpu_again",
 ];
 
+/// What typing and selecting on a slide adds: the edits and undo, composition, the caret and
+/// selection queries, the format painter, replace's ranges and saving.
+const SLIDES_TEXT_COMMANDS: [&str; 15] = [
+    "slides_edit",
+    "slides_undo",
+    "slides_redo",
+    "slides_compose",
+    "slides_commit",
+    "slides_paragraphs",
+    "slides_caret",
+    "slides_hit",
+    "slides_hit_layer",
+    "slides_selection",
+    "slides_move_caret",
+    "slides_selection_style",
+    "slides_copy_style",
+    "slides_find",
+    "slides_save",
+];
+
 #[test]
-fn every_window_that_shows_documents_may_open_and_draw_a_deck() {
+fn every_window_that_shows_documents_may_open_and_edit_a_deck() {
     for (file, windows, label) in [
         ("doc.json", "doc-*", Some("doc-1")),
         ("editor.json", "editor-*", Some("editor-1")),
@@ -1482,7 +1502,7 @@ fn every_window_that_shows_documents_may_open_and_draw_a_deck() {
     ] {
         if label.is_some() {
             let (kernkraft_cmds, _) = granted(file, windows);
-            for cmd in SLIDES_VIEW_COMMANDS {
+            for cmd in SLIDES_VIEW_COMMANDS.into_iter().chain(SLIDES_TEXT_COMMANDS) {
                 assert!(kernkraft_cmds.iter().any(|c| c == cmd), "{file}: {cmd}");
             }
         }
@@ -1490,7 +1510,7 @@ fn every_window_that_shows_documents_may_open_and_draw_a_deck() {
         // nobody opened is its own answer.
         let label = label.unwrap_or("main");
         let e = env(label);
-        for cmd in SLIDES_VIEW_COMMANDS {
+        for cmd in SLIDES_VIEW_COMMANDS.into_iter().chain(SLIDES_TEXT_COMMANDS) {
             if let Err(err) = invoke(&e, &kernkraft(cmd), json!({})) {
                 assert!(
                     !err.as_str().is_some_and(|s| s.contains("not allowed")),
@@ -1501,7 +1521,7 @@ fn every_window_that_shows_documents_may_open_and_draw_a_deck() {
     }
     // The Settings window shows no deck.
     let e = env("settings");
-    for cmd in SLIDES_VIEW_COMMANDS {
+    for cmd in SLIDES_VIEW_COMMANDS.into_iter().chain(SLIDES_TEXT_COMMANDS) {
         let err = invoke(&e, &kernkraft(cmd), json!({})).unwrap_err();
         assert!(
             err.as_str().unwrap().contains("not allowed"),
