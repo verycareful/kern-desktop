@@ -2028,6 +2028,35 @@ function slideText(
   };
 }
 
+// What is done to an object picked whole; each is in the menu.
+function slideObject(id: string, label: string, call: (session: TextSession) => void): Action {
+  return {
+    id: `slides.object.${id}`,
+    label,
+    area: "Edit",
+    keys: [],
+    when: "doc",
+    docKind: "slides",
+    inEditable: true,
+    scope: "slide",
+    enabled: (c) => {
+      const deck = slidesOf(c);
+      return deck !== undefined && deck.canEdit() && deck.text()?.holdsObject() === true;
+    },
+    refusal: (c) => {
+      const deck = slidesOf(c);
+      if (!deck) return null;
+      return deck.canEdit()
+        ? "Pick an object on a slide first."
+        : "This presentation is read-only.";
+    },
+    run: (c) => {
+      const session = slidesOf(c)?.text();
+      if (session) call(session);
+    },
+  };
+}
+
 function slideHistory(
   id: "undo" | "redo",
   label: string,
@@ -2073,6 +2102,12 @@ const STEP_NAMES: Record<string, string> = {
 const slideTextActions: Action[] = [
   slideHistory("undo", "Undo", ["Ctrl+Z"], (d) => d.undoName()),
   slideHistory("redo", "Redo", ["Ctrl+Y", "Ctrl+Shift+Z"], (d) => d.redoName()),
+  slideObject("front", "Bring to front", (s) => s.order("front")),
+  slideObject("forward", "Bring forward", (s) => s.order("forward")),
+  slideObject("backward", "Send backward", (s) => s.order("backward")),
+  slideObject("back", "Send to back", (s) => s.order("back")),
+  slideObject("flipHorizontal", "Flip horizontally", (s) => s.flip(true)),
+  slideObject("flipVertical", "Flip vertically", (s) => s.flip(false)),
   slideText("selectAll", "Select all the text", [], (t) => t.selectAll()),
   // Ctrl+B is the left panel's (panel.left.toggle), except while typing in the text of a slide.
   {

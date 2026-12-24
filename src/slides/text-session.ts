@@ -31,6 +31,7 @@ import {
   type TextRange,
   type TextTarget,
   LINE_BREAK,
+  type Depth,
   type ObjectOp,
   type SlideBox,
 } from "../ipc";
@@ -353,6 +354,28 @@ export class TextSession {
       if (!layer) return;
       const by = direction * ROTATE_STEP_DEG;
       await this.objects({ type: "rotate", shapes: [shapeOf(layer.id)], by });
+    });
+  }
+
+  /** An object is picked whole, so the object tools have something to act on. */
+  holdsObject(): boolean {
+    return this.picked() !== undefined;
+  }
+
+  /** Puts the picked object in front of or behind the others. */
+  order(to: Depth): void {
+    this.onPicked((shape) => ({ type: "order", shapes: [shape], to }));
+  }
+
+  /** Mirrors the picked object. */
+  flip(horizontal: boolean): void {
+    this.onPicked((shape) => ({ type: "flip", shapes: [shape], horizontal }));
+  }
+
+  private onPicked(op: (shape: number) => ObjectOp): void {
+    this.run(async () => {
+      const layer = this.picked();
+      if (layer) await this.objects(op(shapeOf(layer.id)));
     });
   }
 

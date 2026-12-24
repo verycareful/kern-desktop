@@ -40,7 +40,7 @@ vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()),
 vi.mock("./system-fonts", () => ({ ensureSlideFonts: () => Promise.resolve() }));
 
 import { docController } from "../editor/doc-controller";
-import { getAction } from "../keys/actions";
+import { currentContext, getAction, isEnabled, runAction } from "../keys/actions";
 import { useShortcuts } from "../keys/useShortcuts";
 import { useOps } from "../ops/useOps";
 import { useTabs } from "../store/tabs";
@@ -640,5 +640,26 @@ test("ctrl_b_bolds_while_typing_and_is_the_left_panels_elsewhere", async () => {
   fireEvent.keyDown(input, ctrlB);
   expect(panel).toHaveBeenCalledTimes(2);
   expect(ipc.slidesEdit).toHaveBeenCalledTimes(1);
+  unmount();
+});
+
+test("the_menu_orders_and_flips_a_picked_object_only", async () => {
+  const { input, unmount } = await intoText();
+  const front = getAction("slides.object.front");
+  expect(isEnabled(front, currentContext())).toBe(false);
+  fireEvent.keyDown(input, { key: "Escape" });
+  await waitFor(() => expect(isEnabled(front, currentContext())).toBe(true));
+  for (const id of ["front", "forward", "backward", "back", "flipHorizontal", "flipVertical"]) {
+    act(() => void runAction(getAction(`slides.object.${id}`), currentContext()));
+  }
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(6));
+  expect(ops()).toEqual([
+    { type: "order", shapes: [2], to: "front" },
+    { type: "order", shapes: [2], to: "forward" },
+    { type: "order", shapes: [2], to: "backward" },
+    { type: "order", shapes: [2], to: "back" },
+    { type: "flip", shapes: [2], horizontal: true },
+    { type: "flip", shapes: [2], horizontal: false },
+  ]);
   unmount();
 });

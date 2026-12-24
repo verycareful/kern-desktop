@@ -220,11 +220,16 @@ export type ListKind =
 export type SlideLink =
   { url: string } | { slide: number } | "nextSlide" | "previousSlide" | "firstSlide" | "lastSlide";
 
+/** Where an object goes among the others. */
+export type Depth = "front" | "back" | "forward" | "backward";
+
 /** A change to the objects of a slide; boxes and distances are in slide points. */
 export type ObjectOp =
   | { type: "move"; shapes: number[]; by: Point }
   | { type: "resize"; shape: number; to: SlideBox }
   | { type: "delete"; shapes: number[] }
+  | { type: "order"; shapes: number[]; to: Depth }
+  | { type: "flip"; shapes: number[]; horizontal: boolean }
   /** Degrees clockwise, about each object's own middle. */
   | { type: "rotate"; shapes: number[]; by: number };
 
