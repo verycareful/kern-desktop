@@ -37,6 +37,7 @@ const controller = (): SlidesController => ({
   redoName: () => null,
   openReplace: vi.fn(),
   openLink: vi.fn(),
+  openTable: vi.fn(),
   focusTool: vi.fn(),
 });
 

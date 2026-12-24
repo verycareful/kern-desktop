@@ -771,3 +771,44 @@ test("ctrl_x_cuts_and_ctrl_d_duplicates", async () => {
   expect(ipc.slidesCopy).toHaveBeenCalledTimes(2);
   unmount();
 });
+
+const INSERTED = own(9);
+
+test("the_insert_menu_puts_a_new_object_mid_slide_and_picks_it", async () => {
+  const { unmount } = await intoText();
+  ipc.slidesSlide.mockResolvedValue(
+    content([layer(), layer({ id: INSERTED, rect: [444, 234, 72, 72] })])
+  );
+  const run = (id: string) => act(() => void runAction(getAction(id), currentContext()));
+  run("slides.insert.shape.ellipse");
+  await waitFor(() => expect(screen.getByTestId("slide-picked")).toHaveAttribute("x", "444"));
+  run("slides.insert.textBox");
+  run("slides.insert.line");
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(3));
+  expect(ops()).toEqual([
+    { type: "insertShape", geometry: { preset: "ellipse" }, at: [444, 234, 72, 72] },
+    { type: "insertTextBox", at: [372, 252, 216, 36] },
+    {
+      type: "insertConnector",
+      preset: "straightConnector1",
+      from: { at: [408, 270] },
+      to: { at: [552, 270] },
+    },
+  ]);
+  unmount();
+});
+
+test("a_table_is_inserted_at_the_size_asked_for", async () => {
+  const { unmount } = await intoText();
+  act(() => void runAction(getAction("slides.insert.table"), currentContext()));
+  const dialog = await screen.findByTestId("slide-table-size");
+  const [columns, rows] = Array.from(dialog.querySelectorAll("input"));
+  fireEvent.change(columns!, { target: { value: "3" } });
+  fireEvent.change(rows!, { target: { value: "0" } });
+  expect(screen.getByRole("button", { name: "Insert" })).toBeDisabled();
+  fireEvent.change(rows!, { target: { value: "2" } });
+  fireEvent.click(screen.getByRole("button", { name: "Insert" }));
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
+  expect(ops()).toEqual([{ type: "insertTable", rows: 2, columns: 3, at: [160, 241, 640, 58] }]);
+  unmount();
+});

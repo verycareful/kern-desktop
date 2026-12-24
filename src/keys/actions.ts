@@ -21,6 +21,7 @@ import { activeTab, tabTitle, useTabs, type Tab, type TabsState } from "../store
 import { usePanelsStore } from "../store/panels";
 import { folderController, type MoveTo } from "../files/folder-controller";
 import { useFolderUi } from "../files/folder-ui";
+import { SHAPES } from "../slides/insert-model";
 import type { SortBy, SortDir } from "../files/sort";
 import { orderWords, useTreeSort, type TreeSortBy } from "../files/tree-sort";
 import {
@@ -123,6 +124,7 @@ export type Action = {
     | "Open"
     | "Edit"
     | "Create"
+    | "Insert"
     | "Selection"
     | "View"
     | "Trash"
@@ -2066,6 +2068,34 @@ function slideObject(
   };
 }
 
+// What puts something new on the slide in view; each is in the menu.
+function slideInsert(
+  id: string,
+  label: string,
+  call: (session: TextSession, deck: SlidesController) => void
+): Action {
+  return {
+    id: `slides.insert.${id}`,
+    label,
+    area: "Insert",
+    keys: [],
+    when: "doc",
+    docKind: "slides",
+    inEditable: true,
+    scope: "slide",
+    enabled: (c) => {
+      const deck = slidesOf(c);
+      return deck !== undefined && deck.canEdit() && deck.text() !== null;
+    },
+    refusal: (c) => (slidesOf(c) ? "This presentation is read-only." : null),
+    run: (c) => {
+      const deck = slidesOf(c);
+      const session = deck?.text();
+      if (deck && session) call(session, deck);
+    },
+  };
+}
+
 function slideHistory(
   id: "undo" | "redo",
   label: string,
@@ -2140,6 +2170,14 @@ const slideTextActions: Action[] = [
       (s) => s.chosenCount() >= DISTRIBUTED_LEAST
     )
   ),
+  slideInsert("textBox", "Insert text box", (s) => s.insertObject({ kind: "textBox" })),
+  ...SHAPES.map(([preset, name]) =>
+    slideInsert(`shape.${preset}`, `Insert ${name.toLowerCase()}`, (s) =>
+      s.insertObject({ kind: "shape", preset })
+    )
+  ),
+  slideInsert("line", "Insert line", (s) => s.insertObject({ kind: "line" })),
+  slideInsert("table", "Insert table…", (_, d) => d.openTable()),
   slideObject("copy", "Copy objects", (s) => s.copyObjects()),
   slideObject("cut", "Cut objects", (s) => s.cutObjects()),
   slideObject(

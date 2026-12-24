@@ -25,6 +25,7 @@ import { SaveQuestions } from "./SaveQuestions";
 import { SlideCanvas } from "./SlideCanvas";
 import { useSlideFind } from "./slide-find";
 import { SlideFindBar } from "./SlideFindBar";
+import { TableDialog } from "./TableDialog";
 import { SlideStrip } from "./SlideStrip";
 import { registerSlides } from "./slides-controller";
 import { SLIDES_VIEW_START, useSlidesView } from "./slides-view";
@@ -211,6 +212,7 @@ function DeckBody({
   const thumbs = useChangedSlides();
   const [replacing, setReplacing] = useState(0);
   const [linking, setLinking] = useState(false);
+  const [sizing, setSizing] = useState(false);
   // A match of find and replace to select once its slide is read.
   const [showing, setShowing] = useState<TextRange | null>(null);
 
@@ -226,6 +228,7 @@ function DeckBody({
     return new TextSession({
       handle,
       slide: () => now.current.slide,
+      size: () => now.current.deck,
       layers: () => now.current.content?.layers ?? [],
       readOnly: () => now.current.deck.readOnly,
       say: (text) => useOps.getState().notify(text),
@@ -332,6 +335,7 @@ function DeckBody({
         redoName: () => deckNow.current.redoName,
         openReplace: () => setReplacing((n) => n + 1),
         openLink: () => setLinking(true),
+        openTable: () => setSizing(true),
         focusTool: (tool) => document.getElementById(toolId(tabId, tool))?.focus(),
         findStep: (direction) => {
           const found = useSlideFind.getState();
@@ -448,6 +452,12 @@ function DeckBody({
           slides={slides}
           onLink={(link) => session.link(link)}
           onClose={() => setLinking(false)}
+        />
+      )}
+      {active && sizing && (
+        <TableDialog
+          onInsert={(rows, columns) => session?.insertObject({ kind: "table", rows, columns })}
+          onClose={() => setSizing(false)}
         />
       )}
     </>

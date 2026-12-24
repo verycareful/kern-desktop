@@ -1493,6 +1493,9 @@ const SLIDES_TEXT_COMMANDS: [&str; 15] = [
     "slides_save",
 ];
 
+/// What working with the objects of a slide adds: copying them.
+const SLIDES_OBJECT_COMMANDS: [&str; 1] = ["slides_copy"];
+
 #[test]
 fn every_window_that_shows_documents_may_open_and_edit_a_deck() {
     for (file, windows, label) in [
@@ -1502,7 +1505,7 @@ fn every_window_that_shows_documents_may_open_and_edit_a_deck() {
     ] {
         if label.is_some() {
             let (kernkraft_cmds, _) = granted(file, windows);
-            for cmd in SLIDES_VIEW_COMMANDS.into_iter().chain(SLIDES_TEXT_COMMANDS) {
+            for cmd in SLIDES_VIEW_COMMANDS.into_iter().chain(SLIDES_TEXT_COMMANDS).chain(SLIDES_OBJECT_COMMANDS) {
                 assert!(kernkraft_cmds.iter().any(|c| c == cmd), "{file}: {cmd}");
             }
         }
@@ -1510,7 +1513,7 @@ fn every_window_that_shows_documents_may_open_and_edit_a_deck() {
         // nobody opened is its own answer.
         let label = label.unwrap_or("main");
         let e = env(label);
-        for cmd in SLIDES_VIEW_COMMANDS.into_iter().chain(SLIDES_TEXT_COMMANDS) {
+        for cmd in SLIDES_VIEW_COMMANDS.into_iter().chain(SLIDES_TEXT_COMMANDS).chain(SLIDES_OBJECT_COMMANDS) {
             if let Err(err) = invoke(&e, &kernkraft(cmd), json!({})) {
                 assert!(
                     !err.as_str().is_some_and(|s| s.contains("not allowed")),
@@ -1521,7 +1524,7 @@ fn every_window_that_shows_documents_may_open_and_edit_a_deck() {
     }
     // The Settings window shows no deck.
     let e = env("settings");
-    for cmd in SLIDES_VIEW_COMMANDS.into_iter().chain(SLIDES_TEXT_COMMANDS) {
+    for cmd in SLIDES_VIEW_COMMANDS.into_iter().chain(SLIDES_TEXT_COMMANDS).chain(SLIDES_OBJECT_COMMANDS) {
         let err = invoke(&e, &kernkraft(cmd), json!({})).unwrap_err();
         assert!(
             err.as_str().unwrap().contains("not allowed"),

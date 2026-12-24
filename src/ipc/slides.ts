@@ -226,8 +226,15 @@ export type Depth = "front" | "back" | "forward" | "backward";
 /** The side or middle objects are lined up by. */
 export type Edge = "left" | "centre" | "right" | "top" | "middle" | "bottom";
 
+/** Where a new connector's end is. */
+export type ConnectorEnd = { at: Point };
+
 /** A change to the objects of a slide; boxes and distances are in slide points. */
 export type ObjectOp =
+  | { type: "insertShape"; geometry: { preset: string }; at: SlideBox }
+  | { type: "insertTextBox"; at: SlideBox }
+  | { type: "insertTable"; rows: number; columns: number; at: SlideBox }
+  | { type: "insertConnector"; preset: string; from: ConnectorEnd; to: ConnectorEnd }
   | { type: "move"; shapes: number[]; by: Point }
   | { type: "resize"; shape: number; to: SlideBox }
   | { type: "delete"; shapes: number[] }

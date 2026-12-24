@@ -68,6 +68,7 @@ import {
   heldIds,
   holding,
 } from "./object-model";
+import { insertion, type Insertion, type SlideSize } from "./insert-model";
 
 // Typing and selection on one deck. Everything a key, the pointer or a toolbar asks for is a job,
 // run one after the other in the order asked: each reads the caret the one before left, so keys
@@ -132,6 +133,8 @@ export interface TextHost {
   handle: SlidesHandle;
   /** The slide in view. */
   slide(): number;
+  /** The size of a slide in points. */
+  size(): SlideSize;
   /** Its layers, the back most first. */
   layers(): readonly SlideLayer[];
   /** The deck changed: draw again, and say whether there is something to save. */
@@ -479,9 +482,22 @@ export class TextSession {
 
   private async putCopy(): Promise<void> {
     if (!this.copied) return;
+    await this.add({ type: "paste", slide: this.host.slide() });
+  }
+
+  /** Puts a new object in the middle of the slide in view, and picks it. */
+  insertObject(what: Insertion): void {
+    this.run(async () => {
+      const op = insertion(what, this.host.size());
+      await this.add({ type: "object", slide: this.host.slide(), op });
+    });
+  }
+
+  /** Makes a change that adds objects, and picks what it added. */
+  private async add(edit: SlideEdit): Promise<void> {
     const slide = this.host.slide();
     const before = new Set(this.host.layers().map((l) => l.id));
-    if (!(await this.edit([{ type: "paste", slide }]))) return;
+    if (!(await this.edit([edit]))) return;
     const { layers } = await slidesSlide(this.host.handle, slide);
     this.select(holding(layers.filter((l) => !before.has(l.id)).map((l) => l.id)));
   }

@@ -38,6 +38,8 @@ export interface SlidesController {
   redoName(): string | null;
   openReplace(): void;
   openLink(): void;
+  /** Asks how large a new table is to be. */
+  openTable(): void;
   /** Moves the keyboard to one of the toolbar's boxes. */
   focusTool(tool: "font" | "size" | "colour" | "highlight"): void;
 }
