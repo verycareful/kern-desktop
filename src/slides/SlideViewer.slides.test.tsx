@@ -1,0 +1,281 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import {
+  type Backend,
+  type SlideContent,
+  type SlideLayer,
+  type SlidePicture,
+  type SlidesOpened,
+  type WireEntry,
+  type WireError,
+  type WirePath,
+} from "../ipc";
+
+const ipc = vi.hoisted(() => ({
+  slidesOpen: vi.fn(),
+  slidesClose: vi.fn(),
+  slidesSections: vi.fn(),
+  slidesSlide: vi.fn(),
+  slidesRender: vi.fn(),
+  slidesThumbnail: vi.fn(),
+  slidesSearch: vi.fn(),
+  slidesCancel: vi.fn(),
+  slidesTryGpuAgain: vi.fn(),
+  docOpened: vi.fn(),
+  docClosed: vi.fn(),
+  on: vi.fn(),
+  entryOf: vi.fn(),
+  watchDir: vi.fn(),
+  unwatchDir: vi.fn(),
+  recentTouch: vi.fn(),
+  placeGet: vi.fn(),
+  placePut: vi.fn(),
+  slidesSave: vi.fn(),
+  slidesUndo: vi.fn(),
+  docOpenElsewhere: vi.fn(),
+  slidesEdit: vi.fn(),
+  slidesLayouts: vi.fn(),
+  slidesCopySlides: vi.fn(),
+}));
+vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
+vi.mock("./system-fonts", () => ({ ensureSlideFonts: () => Promise.resolve() }));
+
+import { useOps } from "../ops/useOps";
+import { useTabs } from "../store/tabs";
+import { useProcessorNotice } from "./notice-text";
+import { useSlideFind } from "./slide-find";
+import { slidesController } from "./slides-controller";
+import { useSlidesView } from "./slides-view";
+import { SlideViewer } from "./SlideViewer";
+
+const p = (v: string): WirePath => ({ k: "Utf8", v });
+const UNCHANGED = {
+  redrawn: [],
+  layers: [],
+  slides: null,
+  caret: null,
+  modified: false,
+  undo: null,
+  redo: null,
+};
+const ENTRY = { kind: "file", len: 10, modified_ms: 1000 } as WireEntry;
+const FILE = p("/home/a/talk.pptx");
+
+const GPU: Backend = { gpu: true, api: "vulkan", chip: "A chip" };
+
+/** A 16:9 slide of 13.333 by 7.5 inches, in points. */
+const SLIDE = { width: 960, height: 540 };
+
+const opened = (over: Partial<SlidesOpened> = {}): SlidesOpened => ({
+  handle: 7,
+  slides: [
+    { id: 256, name: "Title", hidden: false },
+    { id: 257, name: "Plan", hidden: false },
+    { id: 258, name: "", hidden: true },
+  ],
+  ...SLIDE,
+  readOnly: false,
+  replacedFonts: [],
+  problems: [],
+  backend: GPU,
+  ...over,
+});
+
+const layer = (over: Partial<SlideLayer> = {}): SlideLayer => ({
+  id: 2,
+  revision: 1,
+  rect: [0, 0, 100, 50],
+  bounds: [0, 0, 100, 50],
+  rotation: 0,
+  flip: [false, false],
+  kind: "shape",
+  name: "Box",
+  alt: "",
+  ...over,
+});
+
+const content = (layers: SlideLayer[], over: Partial<SlideContent> = {}): SlideContent => ({
+  background: null,
+  layers,
+  notes: "",
+  replacedFonts: [],
+  problems: [],
+  ...over,
+});
+
+const picture = (over: Partial<SlidePicture> = {}): SlidePicture => ({
+  width: 2,
+  height: 1,
+  left: 0,
+  top: 0,
+  backend: GPU,
+  pixels: new Uint8Array(8),
+  ...over,
+});
+
+const wireError = (kind: string, message = kind): WireError => ({
+  kind,
+  message,
+  path: null,
+  details: null,
+});
+
+let handlers: Record<string, (payload: unknown) => void>;
+
+/** The size the view of the slide has; jsdom measures nothing. */
+let view = { width: 1000, height: 700 };
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  handlers = {};
+  view = { width: 1000, height: 700 };
+  useOps.setState({ notice: null });
+  useProcessorNotice.setState({ said: false });
+  useSlidesView.setState({ byTab: {} });
+  useSlideFind.setState({ byTab: {} });
+  useTabs.setState({
+    tabs: [{ id: "t1", kind: "doc", path: FILE, dirty: false, format: "slides" }],
+    activeId: "t1",
+  });
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => view.width);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => view.height);
+  vi.stubGlobal(
+    "ImageData",
+    class {
+      constructor(
+        public data: Uint8ClampedArray,
+        public width: number,
+        public height: number
+      ) {}
+    }
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+    putImageData: vi.fn(),
+  } as unknown as CanvasRenderingContext2D);
+  ipc.slidesOpen.mockResolvedValue(opened());
+  ipc.slidesClose.mockResolvedValue({ closed: true });
+  ipc.slidesSections.mockResolvedValue([
+    { name: "Start", slides: [256, 257] },
+    { name: "End", slides: [258] },
+  ]);
+  ipc.slidesSlide.mockResolvedValue(content([layer()]));
+  ipc.slidesRender.mockResolvedValue(picture());
+  ipc.slidesThumbnail.mockResolvedValue(picture());
+  ipc.slidesCancel.mockResolvedValue({ running: true });
+  ipc.slidesSearch.mockResolvedValue({ matches: [] });
+  ipc.docOpened.mockResolvedValue(undefined);
+  ipc.docClosed.mockResolvedValue(undefined);
+  ipc.watchDir.mockResolvedValue(undefined);
+  ipc.unwatchDir.mockResolvedValue(undefined);
+  ipc.recentTouch.mockResolvedValue({ entries: [] });
+  ipc.placeGet.mockResolvedValue(null);
+  ipc.placePut.mockResolvedValue(undefined);
+  ipc.docOpenElsewhere.mockResolvedValue({ state: "free" });
+  ipc.slidesEdit.mockResolvedValue({ ...UNCHANGED, modified: true });
+  ipc.slidesCopySlides.mockResolvedValue({});
+  ipc.slidesLayouts.mockResolvedValue({
+    layouts: [
+      { id: "l1", name: "Title Slide", kind: "title" },
+      { id: "l2", name: "Title and Content", kind: "obj" },
+    ],
+  });
+  ipc.slidesSave.mockResolvedValue({ saved: true, asks: [], modified: false });
+  ipc.slidesUndo.mockResolvedValue({
+    redrawn: [],
+    layers: [],
+    slides: null,
+    caret: null,
+    modified: true,
+    undo: null,
+    redo: null,
+  });
+  // The deck's own file is there as it was opened; nothing is at any other path.
+  ipc.entryOf.mockImplementation(async (path: WirePath) => {
+    if (path.v !== FILE.v) throw wireError("NotFound");
+    return ENTRY;
+  });
+  ipc.on.mockImplementation(async (name: string, handler: (payload: unknown) => void) => {
+    handlers[name] = handler;
+    return () => {
+      delete handlers[name];
+    };
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const settled = () => act(async () => undefined);
+
+const ready = async () => {
+  render(<SlideViewer tabId="t1" path={FILE} active />);
+  await waitFor(() => expect(ipc.slidesSlide).toHaveBeenCalled());
+  await settled();
+};
+const thumb = (n: number) =>
+  screen.getByRole("button", { name: new RegExp(`^Slide ${n}(:| \\(|$)`) });
+const key = (n: number, init: KeyboardEventInit) =>
+  act(async () => void fireEvent.keyDown(thumb(n), init));
+const sent = () => ipc.slidesEdit.mock.calls.map((c) => c[1]);
+const op = (o: object) => [{ type: "slides", op: o }];
+
+test("delete_in_the_list_takes_the_slide_in_view_away", async () => {
+  await ready();
+  await key(1, { key: "Delete" });
+  expect(sent()).toEqual([op({ type: "delete", slides: [256] })]);
+});
+
+test("ctrl_with_an_arrow_moves_the_slide", async () => {
+  await ready();
+  await key(1, { key: "ArrowDown", code: "ArrowDown", ctrlKey: true });
+  expect(sent()).toEqual([op({ type: "move", slides: [256], to: 1 })]);
+});
+
+test("shift_click_chooses_a_run_of_slides_and_hide_acts_on_all", async () => {
+  await ready();
+  await act(async () => void fireEvent.click(thumb(2), { shiftKey: true }));
+  await act(async () => slidesController("t1")!.slide("hide"));
+  expect(sent()).toEqual([op({ type: "hide", slides: [256, 257], hidden: true })]);
+});
+
+test("a_new_slide_takes_the_layout_picked_and_follows_the_one_in_view", async () => {
+  await ready();
+  await act(async () => slidesController("t1")!.slide("new"));
+  await act(
+    async () =>
+      void fireEvent.click(await screen.findByRole("button", { name: "Title and Content" }))
+  );
+  expect(sent()).toEqual([op({ type: "add", at: 1, layout: "l2" })]);
+});
+
+test("sections_stand_over_their_first_slide_and_can_be_named_and_removed", async () => {
+  await ready();
+  expect(screen.getByText("End")).toBeTruthy();
+  await act(async () => slidesController("t1")!.slide("removeSection"));
+  expect(sent()).toEqual([op({ type: "setSection", at: 256, name: null })]);
+  await act(async () => slidesController("t1")!.slide("section"));
+  fireEvent.change(screen.getByLabelText("Name of the section"), { target: { value: "New" } });
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "OK" })));
+  expect(sent()[1]).toEqual(op({ type: "setSection", at: 256, name: "New" }));
+});
+
+test("copied_slides_paste_after_the_one_in_view", async () => {
+  await ready();
+  expect(slidesController("t1")!.canSlide("paste")).toBe(false);
+  await key(2, { key: "c", code: "KeyC", ctrlKey: true });
+  expect(ipc.slidesCopySlides).toHaveBeenCalledWith(7, [256]);
+  await act(async () => slidesController("t1")!.slide("paste"));
+  expect(sent()).toEqual([[{ type: "pasteSlides", at: 1, look: "target" }]]);
+});
+
+test("a_read_only_deck_changes_no_slides_and_can_still_copy_them", async () => {
+  ipc.slidesOpen.mockResolvedValue(opened({ readOnly: true }));
+  await ready();
+  await key(1, { key: "Delete" });
+  expect(sent()).toEqual([]);
+  expect(slidesController("t1")!.canSlide("copy")).toBe(true);
+});

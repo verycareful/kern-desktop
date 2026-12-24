@@ -233,6 +233,11 @@ export class TextSession {
 
   constructor(private readonly host: TextHost) {}
 
+  /** The deck this types in, as the engine names it. */
+  get handle(): SlidesHandle {
+    return this.host.handle;
+  }
+
   snapshot = (): TextView => this.view;
 
   subscribe = (listener: () => void): (() => void) => {
@@ -1075,6 +1080,19 @@ export class TextSession {
     const hit = await slidesHit(this.host.handle, s.target, ...toLayer(layer, at));
     if (samePos(hit.at, s.focus)) return;
     this.moveTo(hit.at, true, hit.upstream);
+  }
+
+  /**
+   * Changes slides as a whole; what was picked on the slide is let go first. A slide that the
+   * change makes is brought into view.
+   */
+  deck(edit: SlideEdit, slides: readonly number[]): void {
+    this.run(async () => {
+      this.select({ kind: "none" });
+      const answer = await this.edit([edit]);
+      const made = answer?.slides?.find((s) => !slides.includes(s.id));
+      if (made) this.host.show(made.id);
+    });
   }
 
   private refused(): boolean {

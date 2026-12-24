@@ -11,6 +11,7 @@ import {
 import { errorText } from "../ops/error-text";
 import { wantKey, PictureQueue } from "./picture-queue";
 import { paintSlidePixels } from "./pixels";
+import type { Section, SlideVerb } from "./slide-ops";
 
 /** The width of a thumbnail on screen, in CSS pixels. */
 const THUMB_WIDTH = 160;
@@ -35,6 +36,15 @@ export function SlideStrip(props: {
   /** How often each slide was changed; a slide not in it was not. */
   versions: ReadonlyMap<number, number>;
   onChoose(index: number): void;
+  /** The slides chosen to act on; the one in view among them. */
+  chosen: ReadonlySet<number>;
+  sections: readonly Section[];
+  /** A click with Ctrl adds or removes; with Shift, takes all from the one in view. */
+  onPick(index: number, how: "add" | "range"): void;
+  onSlide(verb: SlideVerb): void;
+  /** Puts the chosen slides before the slide at `index` (after all at the length). */
+  onDrop(index: number): void;
+  onMenu(x: number, y: number): void;
 }) {
   const { handle, opening, slides, current, versions, onChoose } = props;
   const list = useRef<HTMLOListElement>(null);
@@ -120,7 +130,60 @@ export function SlideStrip(props: {
     el?.scrollIntoView({ block: "nearest" });
   }, [current]);
 
+  // Keys that act on the chosen slides while the focus is in the list.
+  const act = (e: React.KeyboardEvent): boolean => {
+    const ctrl = e.ctrlKey && !e.altKey && !e.metaKey;
+    const plain = !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey;
+    const to = e.shiftKey ? (["top", "bottom"] as const) : (["up", "down"] as const);
+    const verb: SlideVerb | null =
+      plain && (e.key === "Delete" || e.key === "Backspace")
+        ? "delete"
+        : plain && e.key === "Enter"
+          ? "new"
+          : ctrl && e.key === "ArrowUp"
+            ? to[0]
+            : ctrl && e.key === "ArrowDown"
+              ? to[1]
+              : ctrl && !e.shiftKey && e.code === "KeyC"
+                ? "copy"
+                : ctrl && !e.shiftKey && e.code === "KeyX"
+                  ? "cut"
+                  : ctrl && !e.shiftKey && e.code === "KeyV"
+                    ? "paste"
+                    : null;
+    if (verb === null) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    props.onSlide(verb);
+    return true;
+  };
+  // The list keeps the keyboard while the slide in view changes under it.
+  const focusCurrent = useRef(false);
+  useEffect(() => {
+    if (!focusCurrent.current) return;
+    list.current?.querySelector<HTMLElement>(`[data-index="${current}"] button`)?.focus();
+  }, [current, slides]);
+
+  // A press dragged past a few pixels moves the chosen slides to where it is let go.
+  const press = useRef<{ y: number; index: number; dragging: boolean } | null>(null);
+  const [dropAt, setDropAt] = useState<number | null>(null);
+  const placeAt = (y: number) => {
+    const items = [...(list.current?.querySelectorAll<HTMLElement>("li[data-index]") ?? [])];
+    const after = items.find((el) => {
+      const box = el.getBoundingClientRect();
+      return y < box.top + box.height / 2;
+    });
+    return after ? Number(after.dataset.index) : slides.length;
+  };
+  const pointerUp = () => {
+    const held = press.current;
+    press.current = null;
+    if (held?.dragging && dropAt !== null) props.onDrop(dropAt);
+    setDropAt(null);
+  };
+
   const move = (e: React.KeyboardEvent, index: number) => {
+    if (act(e)) return;
     if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
     const to =
       e.key === "ArrowDown"
@@ -139,14 +202,47 @@ export function SlideStrip(props: {
   };
 
   return (
-    <ol ref={list} className="kern-slide-strip" aria-label="Slides" data-testid="slide-strip">
+    <ol
+      ref={list}
+      className="kern-slide-strip"
+      aria-label="Slides"
+      data-testid="slide-strip"
+      onFocus={() => (focusCurrent.current = true)}
+      onBlur={(e) => {
+        // A slide that goes takes its button's focus with it without the list being left.
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) {
+          focusCurrent.current = false;
+        }
+      }}
+      onPointerMove={(e) => {
+        const held = press.current;
+        if (!held) return;
+        if (!held.dragging && Math.abs(e.clientY - held.y) < DRAG_SLOP_PX) return;
+        held.dragging = true;
+        setDropAt(placeAt(e.clientY));
+      }}
+      onPointerUp={pointerUp}
+      onPointerLeave={() => {
+        press.current = null;
+        setDropAt(null);
+      }}
+    >
       {slides.map((slide, index) => {
+        const section = props.sections.find((s) => s.slides[0] === slide.id);
         const key = wantKey(wantOf(slide.id));
         const picture = drawn.get(slide.id)?.picture;
         const problem = failed.get(key);
         const name = slide.name ? `: ${slide.name}` : "";
         return (
-          <li key={slide.id} data-index={index} ref={(el) => observe(el, slide.id)}>
+          <li
+            key={slide.id}
+            data-index={index}
+            data-drop={dropAt === index ? "before" : undefined}
+            ref={(el) => observe(el, slide.id)}
+          >
+            {section && (
+              <span className="kern-slide-section">{section.name || "Untitled section"}</span>
+            )}
             <button
               type="button"
               className="kern-slide-thumb"
@@ -154,7 +250,22 @@ export function SlideStrip(props: {
               aria-label={`Slide ${index + 1}${name}${slide.hidden ? " (hidden)" : ""}`}
               title={problem}
               tabIndex={index === current ? 0 : -1}
-              onClick={() => onChoose(index)}
+              data-chosen={props.chosen.has(slide.id) ? "true" : undefined}
+              onPointerDown={(e) => {
+                if (e.button !== 0 || e.ctrlKey || e.shiftKey) return;
+                if (!props.chosen.has(slide.id)) onChoose(index);
+                press.current = { y: e.clientY, index, dragging: false };
+              }}
+              onClick={(e) => {
+                if (e.ctrlKey) props.onPick(index, "add");
+                else if (e.shiftKey) props.onPick(index, "range");
+                else onChoose(index);
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                if (!props.chosen.has(slide.id)) onChoose(index);
+                props.onMenu(e.clientX, e.clientY);
+              }}
               onKeyDown={(e) => move(e, index)}
             >
               <span className="kern-slide-number">{index + 1}</span>
@@ -174,6 +285,9 @@ export function SlideStrip(props: {
     </ol>
   );
 }
+
+/** How far a press moves before it drags, in CSS pixels. */
+const DRAG_SLOP_PX = 6;
 
 function ThumbCanvas({ picture }: { picture: SlidePicture }) {
   const canvas = useRef<HTMLCanvasElement>(null);

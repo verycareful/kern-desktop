@@ -16,6 +16,7 @@ import {
 const ipc = vi.hoisted(() => ({
   slidesOpen: vi.fn(),
   slidesClose: vi.fn(),
+  slidesSections: vi.fn(),
   slidesSlide: vi.fn(),
   slidesRender: vi.fn(),
   slidesThumbnail: vi.fn(),
@@ -142,6 +143,7 @@ beforeEach(() => {
   } as unknown as CanvasRenderingContext2D);
   ipc.slidesOpen.mockResolvedValue(opened());
   ipc.slidesClose.mockResolvedValue({ closed: true });
+  ipc.slidesSections.mockResolvedValue([]);
   ipc.slidesSlide.mockResolvedValue(content([layer()]));
   ipc.slidesRender.mockResolvedValue(picture());
   ipc.slidesThumbnail.mockResolvedValue(picture());

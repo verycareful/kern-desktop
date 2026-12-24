@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 
+import type { SlideVerb } from "./slide-ops";
 import type { TextSession } from "./text-session";
 
 // What the deck actions reach: the viewer of a deck tab registers its commands here under the
@@ -17,6 +18,10 @@ export interface SlidesController {
   /** Shows the slide after (`1`) or before (`-1`) the one in view; nothing past either end. */
   step(direction: 1 | -1): void;
   toggleStrip(): void;
+  /** Acts on the slides chosen in the list, or on the one in view. */
+  slide(verb: SlideVerb): void;
+  /** The verb has something to do now. */
+  canSlide(verb: SlideVerb): boolean;
   toggleNotes(): void;
   toggleGrid(): void;
   /** Reads the file again. */

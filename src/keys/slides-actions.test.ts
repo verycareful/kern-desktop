@@ -41,6 +41,8 @@ const controller = (): SlidesController => ({
   openTable: vi.fn(),
   togglePanel: vi.fn(),
   focusTool: vi.fn(),
+  slide: vi.fn(),
+  canSlide: vi.fn(() => true),
 });
 
 const IDS = [

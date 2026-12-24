@@ -9,7 +9,16 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { Location, SlideLayer, TextRange, WireError, WirePath } from "../ipc";
+import {
+  slidesCopySlides,
+  toWireError,
+  type Location,
+  type SlideLayer,
+  type SlideOp,
+  type TextRange,
+  type WireError,
+  type WirePath,
+} from "../ipc";
 import { registerDoc } from "../editor/doc-controller";
 import type { Settled } from "../pdf/PdfViewer";
 import { errorText } from "../ops/error-text";
@@ -20,7 +29,10 @@ import { currentPlace, notePlace, useFilePlace } from "../store/file-places";
 import { useOps } from "../ops/useOps";
 import { SlidePrompts } from "./SlidePrompts";
 import { FontsNotice, ProblemsNotice, ProcessorNotice } from "./DeckNotices";
+import { LayoutDialog } from "./LayoutDialog";
 import { LinkDialog } from "./LinkDialog";
+import { SectionDialog } from "./SectionDialog";
+import { movePlace, sectionOf, type SlideVerb } from "./slide-ops";
 import { ObjectPanel } from "./panels/ObjectPanel";
 import { ReplaceBar } from "./ReplaceBar";
 import { SaveQuestions } from "./SaveQuestions";
@@ -200,16 +212,36 @@ function DeckBody({
   const { handle, slides } = deck;
   // The deck opens at the slide and zoom it was left at, as far as it still has that slide.
   const [left] = useState(() => currentPlace(tabId).slides);
-  const [current, setCurrent] = useState(() =>
-    Math.max(
+  // The slide in view is kept by its id, so that it stays in view when slides are added, moved
+  // or taken away; where it was tells which slide takes its place.
+  const [place, setPlace] = useState(() => {
+    const index = Math.max(
       0,
       slides.findIndex((s) => s.id === left?.slide)
-    )
-  );
+    );
+    return { id: slides[index]?.id, index };
+  });
+  const found = slides.findIndex((s) => s.id === place.id);
+  const shown = found >= 0 ? found : Math.min(place.index, slides.length - 1);
+  if (place.index !== shown || place.id !== slides[shown]!.id) {
+    setPlace({ id: slides[shown]!.id, index: shown });
+  }
+  const slidesNow = useRef(slides);
+  useLayoutEffect(() => {
+    slidesNow.current = slides;
+  });
+  const setCurrent = useCallback((to: number | ((at: number) => number)) => {
+    setPlace((old) => {
+      const list = slidesNow.current;
+      const held = list.findIndex((s) => s.id === old.id);
+      const from = held >= 0 ? held : Math.min(old.index, list.length - 1);
+      const index = typeof to === "function" ? to(from) : to;
+      return { id: list[index]?.id, index };
+    });
+  }, []);
   const [zoom, setZoom] = useState<Zoom>(
     left?.zoom != null ? { fit: false, factor: clampZoom(left.zoom) } : FIT_WIDTH
   );
-  const shown = Math.min(current, slides.length - 1);
   const slide = slides[shown]!;
   const load = useSlideContent(deck, slide.id);
   const view = useSlidesView((s) => s.byTab[tabId] ?? SLIDES_VIEW_START);
@@ -223,6 +255,16 @@ function DeckBody({
   const [linking, setLinking] = useState(false);
   const [sizing, setSizing] = useState(false);
   const [panel, setPanel] = useState(false);
+  const [listMenu, setListMenu] = useState<{ x: number; y: number } | null>(null);
+  const [layoutFor, setLayoutFor] = useState<"new" | "layout" | null>(null);
+  const [naming, setNaming] = useState<"section" | "renameSection" | null>(null);
+  // Slides chosen with the one in view; it alone when the list was only clicked.
+  const [picked, setPicked] = useState<readonly number[]>([]);
+  const chosen = useMemo(() => {
+    const here = slides.filter((s) => picked.includes(s.id)).map((s) => s.id);
+    return new Set(here.includes(slide.id) ? here : [slide.id]);
+  }, [picked, slides, slide.id]);
+  const pasteReady = useRef(false);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   // A match of find and replace to select once its slide is read.
   const [showing, setShowing] = useState<TextRange | null>(null);
@@ -244,10 +286,8 @@ function DeckBody({
       layers: () => now.current.content?.layers ?? [],
       readOnly: () => now.current.deck.readOnly,
       say: (text) => useOps.getState().notify(text),
-      show: (id) => {
-        const at = now.current.deck.slides.findIndex((s) => s.id === id);
-        if (at >= 0) setCurrent(at);
-      },
+      // A slide just made is not in the list yet: its id is enough.
+      show: (id) => setPlace((old) => ({ ...old, id })),
       changed: (answer) => {
         now.current.deck.edited(answer);
         now.current.mark([...answer.redrawn, ...answer.layers.map((l) => l.slide)]);
@@ -287,9 +327,134 @@ function DeckBody({
   useEffect(() => () => clear(tabId), [clear, tabId]);
 
   const goTo = useCallback(
-    (index: number) => setCurrent(Math.max(0, Math.min(index, slides.length - 1))),
-    [slides.length]
+    (index: number) => {
+      setPicked([]);
+      setCurrent(Math.max(0, Math.min(index, slides.length - 1)));
+    },
+    [slides.length, setCurrent]
   );
+  const pick = (index: number, how: "add" | "range") => {
+    const id = slides[index]!.id;
+    if (how === "range") {
+      const [from, to] = [Math.min(shown, index), Math.max(shown, index)];
+      setPicked(slides.slice(from, to + 1).map((s) => s.id));
+    } else if (!chosen.has(id)) {
+      setPicked([...chosen, id]);
+      setCurrent(index);
+    } else if (chosen.size > 1) {
+      const rest = [...chosen].filter((c) => c !== id);
+      setPicked(rest);
+      setCurrent(slides.findIndex((s) => s.id === rest[rest.length - 1]));
+    }
+  };
+
+  const ids = () => slides.map((s) => s.id);
+  const canSlide = (verb: SlideVerb) => {
+    if (verb === "copy") return true;
+    if (deck.readOnly || session === null) return false;
+    const section = sectionOf(deck.sections, slide.id);
+    if (verb === "paste" || verb === "pasteSource") return pasteReady.current;
+    if (verb === "renameSection" || verb === "removeSection") return section !== undefined;
+    if (verb === "up" || verb === "down" || verb === "top" || verb === "bottom") {
+      return movePlace(ids(), chosen, verb) !== null;
+    }
+    return true;
+  };
+  const slideDo = (verb: SlideVerb) => {
+    if (!session || !canSlide(verb)) return;
+    const list = [...chosen];
+    const op = (o: SlideOp) => session.deck({ type: "slides", op: o }, ids());
+    const copy = () =>
+      slidesCopySlides(session.handle, list).then(
+        () => {
+          pasteReady.current = true;
+          return true;
+        },
+        (e: unknown) => {
+          useOps.getState().notify(`The slides were not copied: ${errorText(toWireError(e))}`);
+          return false;
+        }
+      );
+    switch (verb) {
+      case "new":
+        setLayoutFor("new");
+        break;
+      case "layout":
+        setLayoutFor("layout");
+        break;
+      case "duplicate":
+        op({ type: "duplicate", slides: list });
+        break;
+      case "delete":
+        setPicked([]);
+        op({ type: "delete", slides: list });
+        break;
+      case "up":
+      case "down":
+      case "top":
+      case "bottom":
+        setPicked(list);
+        op({ type: "move", slides: list, to: movePlace(ids(), chosen, verb)! });
+        break;
+      case "hide":
+        op({
+          type: "hide",
+          slides: list,
+          hidden: slides.some((s) => chosen.has(s.id) && !s.hidden),
+        });
+        break;
+      case "reset":
+        op({ type: "reset", slides: list });
+        break;
+      case "copy":
+        void copy();
+        break;
+      case "cut":
+        void copy().then((copied) => {
+          if (copied) op({ type: "delete", slides: list });
+        });
+        break;
+      case "paste":
+      case "pasteSource":
+        session.deck(
+          {
+            type: "pasteSlides",
+            at: shown + 1,
+            look: verb === "paste" ? "target" : "source",
+          },
+          ids()
+        );
+        break;
+      case "section":
+      case "renameSection":
+        setNaming(verb);
+        break;
+      case "removeSection":
+        op({
+          type: "setSection",
+          at: sectionOf(deck.sections, slide.id)!.slides[0]!,
+          name: null,
+        });
+        break;
+    }
+  };
+  const dropSlides = (index: number) => {
+    const rest = slides.slice(0, index).filter((s) => !chosen.has(s.id)).length;
+    const order = ids();
+    const kept = order.filter((id) => !chosen.has(id));
+    const made = [
+      ...kept.slice(0, rest),
+      ...order.filter((id) => chosen.has(id)),
+      ...kept.slice(rest),
+    ];
+    if (made.some((id, i) => id !== order[i])) {
+      session?.deck({ type: "slides", op: { type: "move", slides: [...chosen], to: rest } }, order);
+    }
+  };
+  const slideNow = useRef({ slideDo, canSlide });
+  useLayoutEffect(() => {
+    slideNow.current = { slideDo, canSlide };
+  });
   // A match on another slide brings that slide into view.
   const matchSlide = match?.slide;
   const matchAt = find?.current;
@@ -316,7 +481,7 @@ function DeckBody({
         const next = { next: c + 1, previous: c - 1, first: 0, last }[to];
         return Math.max(0, Math.min(next, last));
       }),
-    [slides.length]
+    [slides.length, setCurrent]
   );
 
   const deckNow = useRef(deck);
@@ -334,6 +499,8 @@ function DeckBody({
         toggleStrip: () =>
           patch(tabId, { strip: !(useSlidesView.getState().byTab[tabId]?.strip ?? true) }),
         toggleGrid: () => patch(tabId, { grid: !useSlidesView.getState().byTab[tabId]?.grid }),
+        slide: (verb) => slideNow.current.slideDo(verb),
+        canSlide: (verb) => slideNow.current.canSlide(verb),
         toggleNotes: () =>
           patch(tabId, { notes: !(useSlidesView.getState().byTab[tabId]?.notes ?? true) }),
         reload: () => deckNow.current.askReload(),
@@ -410,6 +577,12 @@ function DeckBody({
             current={shown}
             versions={thumbs.versions}
             onChoose={goTo}
+            chosen={chosen}
+            sections={deck.sections}
+            onPick={pick}
+            onSlide={slideDo}
+            onDrop={dropSlides}
+            onMenu={(x, y) => setListMenu({ x, y })}
           />
         )}
         <div className="kern-slides-centre">
@@ -479,6 +652,51 @@ function DeckBody({
         />
       )}
       {active && menuAt && <SlideMenu tabId={tabId} {...menuAt} onClose={() => setMenuAt(null)} />}
+      {active && listMenu && (
+        <SlideMenu tabId={tabId} {...listMenu} list onClose={() => setListMenu(null)} />
+      )}
+      {active && layoutFor && (
+        <LayoutDialog
+          handle={handle}
+          title={layoutFor === "new" ? "New slide" : "Change layout"}
+          onPick={(layout) =>
+            session.deck(
+              {
+                type: "slides",
+                op:
+                  layoutFor === "new"
+                    ? { type: "add", at: shown + 1, layout }
+                    : { type: "changeLayout", slides: [...chosen], layout },
+              },
+              ids()
+            )
+          }
+          onClose={() => setLayoutFor(null)}
+        />
+      )}
+      {active && naming && (
+        <SectionDialog
+          title={naming === "section" ? "Add section" : "Rename section"}
+          name={naming === "section" ? "" : (sectionOf(deck.sections, slide.id)?.name ?? "")}
+          onName={(name) =>
+            session.deck(
+              {
+                type: "slides",
+                op: {
+                  type: "setSection",
+                  at:
+                    naming === "section"
+                      ? slide.id
+                      : sectionOf(deck.sections, slide.id)!.slides[0]!,
+                  name,
+                },
+              },
+              ids()
+            )
+          }
+          onClose={() => setNaming(null)}
+        />
+      )}
       {active && sizing && (
         <TableDialog
           onInsert={(rows, columns) => session?.insertObject({ kind: "table", rows, columns })}

@@ -340,3 +340,32 @@
 .kern-slide-tools-gap {
   width: 8px;
 }
+
+.kern-slide-section {
+  display: block;
+  padding: 6px 4px 2px;
+  font-weight: 600;
+}
+
+.kern-slide-thumb[data-chosen="true"] {
+  background: var(--kern-accent-soft);
+}
+
+.kern-slide-strip li[data-drop="before"] {
+  box-shadow: 0 -2px 0 var(--kern-accent);
+}
+
+.kern-slide-layouts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.kern-slide-layouts button {
+  width: 100%;
+  text-align: start;
+}

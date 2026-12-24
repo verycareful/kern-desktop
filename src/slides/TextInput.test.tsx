@@ -7,6 +7,7 @@ import type { SlideContent, SlideLayer, SlidesChanged, TextRange, WirePath } fro
 const ipc = vi.hoisted(() => ({
   slidesOpen: vi.fn(),
   slidesClose: vi.fn(),
+  slidesSections: vi.fn(),
   slidesSlide: vi.fn(),
   slidesRender: vi.fn(),
   slidesThumbnail: vi.fn(),
@@ -141,6 +142,7 @@ beforeEach(() => {
     backend: { gpu: true, api: "vulkan", chip: "A chip" },
   });
   ipc.slidesClose.mockResolvedValue({ closed: true });
+  ipc.slidesSections.mockResolvedValue([]);
   ipc.slidesSlide.mockResolvedValue(content());
   ipc.slidesRender.mockResolvedValue({
     width: 2,

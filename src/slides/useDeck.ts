@@ -11,6 +11,7 @@ import {
   on,
   pathKey,
   slidesClose,
+  slidesSections,
   slidesOpen,
   slidesSave,
   slidesTryGpuAgain,
@@ -42,6 +43,7 @@ import { tabPlace } from "../editor/useTextDoc";
 import { useDocRegistration } from "../pdf/useDocRegistration";
 import { useTabs } from "../store/tabs";
 import { isDeckPath, DECK_KINDS_NOTE } from "./deck-kind";
+import type { Section } from "./slide-ops";
 import { ensureSlideFonts } from "./system-fonts";
 
 // One open deck. The hook owns the engine's handle for it: it opens on mount and closes the
@@ -76,6 +78,8 @@ export interface Deck {
   /** Counts each time the file is opened, so what was drawn of an earlier opening is dropped. */
   opening: number;
   slides: readonly SlideInfo[];
+  /** Empty for a deck without sections. */
+  sections: readonly Section[];
   /** The size of every slide, in points. */
   width: number;
   height: number;
@@ -140,6 +144,7 @@ type State = Pick<
   | "handle"
   | "opening"
   | "slides"
+  | "sections"
   | "width"
   | "height"
   | "replacedFonts"
@@ -161,6 +166,7 @@ const START: State = {
   phase: "opening",
   opening: 0,
   slides: [],
+  sections: [],
   width: 0,
   height: 0,
   replacedFonts: [],
@@ -188,6 +194,7 @@ const ready = (s: State, opened: SlidesOpened, opening: number): State => ({
   handle: opened.handle,
   opening,
   slides: opened.slides,
+  sections: [],
   width: opened.width,
   height: opened.height,
   replacedFonts: opened.replacedFonts,
@@ -256,6 +263,13 @@ export function useDeck(tabId: string, path: WirePath, opts: DeckOptions = {}): 
       else void recordRecent(at);
       entry.current = before;
       setState((s) => ready(s, opened, mine));
+      slidesSections(opened.handle).then(
+        (sections) => {
+          if (mine === generation.current) setState((s) => ({ ...s, sections }));
+        },
+        (e: unknown) =>
+          say(`The sections of ${baseName(at)} could not be read: ${errorText(toWireError(e))}`)
+      );
     } catch (e) {
       if (mine !== generation.current) return;
       const error = toWireError(e);
@@ -390,6 +404,9 @@ export function useDeck(tabId: string, path: WirePath, opts: DeckOptions = {}): 
     setState((s) => ({
       ...s,
       slides: answer.slides ?? s.slides,
+      sections: answer.sections ?? s.sections,
+      width: answer.width ?? s.width,
+      height: answer.height ?? s.height,
       modified: answer.modified,
       edits: s.edits + 1,
       undoName: answer.undo,

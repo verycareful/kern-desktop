@@ -321,7 +321,29 @@ export type ObjectOp =
   /** Degrees clockwise, about each object's own middle. */
   | { type: "rotate"; shapes: number[]; by: number };
 
+export interface SlideLayout {
+  id: string;
+  name: string;
+  kind: string;
+}
+
+/** A change to the list of slides, or to slides as a whole. */
+export type SlideOp =
+  | { type: "add"; at: number; layout: string }
+  | { type: "duplicate"; slides: number[] }
+  | { type: "delete"; slides: number[] }
+  /** Puts the slides at place `to` among those that stay. */
+  | { type: "move"; slides: number[]; to: number }
+  | { type: "hide"; slides: number[]; hidden: boolean }
+  | { type: "changeLayout"; slides: number[]; layout: string }
+  | { type: "reset"; slides: number[] }
+  /** Names the section that starts at this slide; null takes it into the one before. */
+  | { type: "setSection"; at: number; name: string | null };
+
 export type SlideEdit =
+  | { type: "slides"; op: SlideOp }
+  /** Puts the slides last copied at place `at`, keeping their look or taking this deck's. */
+  | { type: "pasteSlides"; at: number; look: "source" | "target" }
   | { type: "object"; slide: number; op: ObjectOp }
   /** Puts the objects last copied on a slide. */
   | { type: "paste"; slide: number }
@@ -346,6 +368,10 @@ export interface SlidesChanged {
   /** What undo and redo would take back and make again; null when there is nothing. */
   undo: string | null;
   redo: string | null;
+  /** The size of a slide and the deck's sections, as they stand now. */
+  width?: number;
+  height?: number;
+  sections?: { name: string; slides: number[] }[];
 }
 
 export interface SlidesComposed extends SlidesChanged {
@@ -425,6 +451,19 @@ export interface Guide {
 /** The lines the objects of `moving` can snap to. */
 export const slidesGuides = (handle: SlidesHandle, slide: number, moving: number[]) =>
   invoke<{ guides: Guide[] }>(cmd("slides_guides"), { request: { handle, slide, moving } });
+
+export const slidesLayouts = (handle: SlidesHandle) =>
+  invoke<{ layouts: SlideLayout[] }>(cmd("slides_layouts"), { request: { handle } });
+
+/** Holds whole slides for a later `pasteSlides` edit, in this deck or another. */
+export const slidesCopySlides = (handle: SlidesHandle, slides: number[]) =>
+  invoke<Record<string, never>>(cmd("slides_copy"), {
+    request: { handle, slide: null, slides },
+  });
+
+/** The deck's sections: `slides_open` names none, and a change of nothing answers them. */
+export const slidesSections = async (handle: SlidesHandle) =>
+  (await slidesEdit(handle, [])).sections ?? [];
 
 export const slidesUndo = (handle: SlidesHandle) =>
   invoke<SlidesChanged>(cmd("slides_undo"), { request: { handle } });

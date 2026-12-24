@@ -54,6 +54,7 @@ import { pdfController } from "../pdf/pdf-controller";
 import { onSlideText } from "./file-keys";
 import { slidesController, type SlidesController } from "../slides/slides-controller";
 import type { TextSession } from "../slides/text-session";
+import type { SlideVerb } from "../slides/slide-ops";
 import { moveTabToWindow } from "../shell/move-doc";
 import { closeTab } from "../shell/useCloseGuard";
 import { openAsEditor } from "../shell/layout-switch";
@@ -2170,11 +2171,59 @@ const STEP_NAMES: Record<string, string> = {
   link: "link",
   replaceAll: "replace all",
   formatPainter: "format painter",
+  newSlide: "new slide",
+  duplicateSlide: "duplicating",
+  deleteSlide: "deleting slides",
+  moveSlide: "moving slides",
+  hideSlide: "hiding slides",
+  layout: "layout",
+  resetSlide: "resetting",
+  section: "section",
+  pasteSlides: "pasting slides",
 };
+
+// What is done to slides as a whole: in the menu and on a right click in the slide list, where
+// Delete, Ctrl+C, Ctrl+X, Ctrl+V and Ctrl with the arrows do the same.
+function slideWhole(verb: SlideVerb, label: string, keys: string[] = []): Action {
+  return {
+    id: `slides.slide.${verb}`,
+    label,
+    area: verb === "new" ? "Insert" : "Edit",
+    keys,
+    when: "doc",
+    docKind: "slides",
+    inEditable: true,
+    scope: "slide",
+    enabled: (c) => slidesOf(c)?.canSlide(verb) ?? false,
+    refusal: (c) => {
+      const deck = slidesOf(c);
+      if (!deck || verb !== "new") return null;
+      return deck.canEdit() ? null : "This presentation is read-only.";
+    },
+    run: (c) => slidesOf(c)?.slide(verb),
+  };
+}
 
 const slideTextActions: Action[] = [
   slideHistory("undo", "Undo", ["Ctrl+Z"], (d) => d.undoName()),
   slideHistory("redo", "Redo", ["Ctrl+Y", "Ctrl+Shift+Z"], (d) => d.redoName()),
+  slideWhole("new", "New slide…", ["Ctrl+M"]),
+  slideWhole("duplicate", "Duplicate slide"),
+  slideWhole("delete", "Delete slide"),
+  slideWhole("up", "Move slide up"),
+  slideWhole("down", "Move slide down"),
+  slideWhole("top", "Move slide to the start"),
+  slideWhole("bottom", "Move slide to the end"),
+  slideWhole("hide", "Hide or show slide"),
+  slideWhole("layout", "Change layout…"),
+  slideWhole("reset", "Reset slide"),
+  slideWhole("copy", "Copy slide"),
+  slideWhole("cut", "Cut slide"),
+  slideWhole("paste", "Paste slides"),
+  slideWhole("pasteSource", "Paste slides with their look"),
+  slideWhole("section", "Add section here…"),
+  slideWhole("renameSection", "Rename section…"),
+  slideWhole("removeSection", "Remove section"),
   slideObject("front", "Bring to front", (s) => s.order("front")),
   slideObject("forward", "Bring forward", (s) => s.order("forward")),
   slideObject("backward", "Send backward", (s) => s.order("backward")),
