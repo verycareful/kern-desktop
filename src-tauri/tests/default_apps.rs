@@ -133,6 +133,12 @@ fn the_handled_types_of_this_machine() {
         handled_types(&e.db()),
         [
             "application/pdf",
+            "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
+            "application/vnd.ms-powerpoint.slideshow.macroEnabled.12",
+            "application/vnd.ms-powerpoint.template.macroEnabled.12",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
+            "application/vnd.openxmlformats-officedocument.presentationml.template",
             "inode/directory",
             "text/plain",
             "text/rust"
@@ -284,6 +290,19 @@ fn choosing_another_app_for_text_takes_plain_text_and_what_it_declares() {
         targets(&e.base, Group::Folders, KERN).unwrap(),
         ["inode/directory"]
     );
+    // Kern takes the six PowerPoint types and no legacy one; another application takes `.pptx`
+    // and what it declares.
+    let kerns = targets(&e.base, Group::Slides, KERN).unwrap();
+    assert_eq!(kerns.len(), 6);
+    assert!(!kerns.iter().any(|m| m == "application/vnd.ms-powerpoint"));
+    assert_eq!(
+        targets(&e.base, Group::Slides, "pad.desktop").unwrap(),
+        ["application/vnd.openxmlformats-officedocument.presentationml.presentation"]
+    );
+    assert!(targets(&e.base, Group::Text, KERN)
+        .unwrap()
+        .iter()
+        .all(|m| !kerns.contains(m)));
 }
 
 #[test]
@@ -318,16 +337,28 @@ fn every_text_type_and_pdf_is_listed_with_kern_always_a_choice() {
     let mimes: Vec<&str> = t.rows.iter().map(|r| r.mime.as_str()).collect();
     assert_eq!(
         mimes,
-        ["application/pdf", "text/html", "text/plain", "text/rust"]
+        [
+            "application/pdf",
+            "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
+            "application/vnd.ms-powerpoint.slideshow.macroEnabled.12",
+            "application/vnd.ms-powerpoint.template.macroEnabled.12",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
+            "application/vnd.openxmlformats-officedocument.presentationml.template",
+            "text/html",
+            "text/plain",
+            "text/rust"
+        ]
     );
-    let html = &t.rows[1];
+    let row = |mime: &str| t.rows.iter().find(|r| r.mime == mime).unwrap();
+    let html = row("text/html");
     assert!(!html.handled);
     assert!(
         html.choices.contains(&KERN.to_owned()),
         "{:?}",
         html.choices
     );
-    assert!(t.rows[2].handled);
+    assert!(row("text/plain").handled);
     assert!(t.apps.iter().any(|a| a.id == "pad.desktop"));
 }
 

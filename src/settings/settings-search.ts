@@ -197,6 +197,12 @@ export const ROWS = {
     label: "PDF documents",
     words: "default application viewer reader open with",
   },
+  default_slides: {
+    category: "files",
+    group: "Default apps",
+    label: "Presentations",
+    words: "default application powerpoint pptx slides deck open with",
+  },
   default_text: {
     category: "files",
     group: "Default apps",

@@ -23,8 +23,8 @@ import { Modal } from "../ops/Modal";
 import { AT_ONCE } from "./at-once";
 import { Group, Row, RowButton } from "./settings-ui";
 
-// Files, Default apps: which application opens folders, PDFs, text and code files, and any
-// single type (default_apps.rs). A choice is a change to the system's defaults, not a setting:
+// Files, Default apps: which application opens folders, PDFs, presentations, text and code
+// files, and any single type (default_apps.rs). A choice is a change to the system's defaults, not a setting:
 // it happens when it is made, not at Save.
 
 const MIXED = "mixed";
@@ -54,7 +54,7 @@ function Unread(props: { lists: readonly UnreadableList[] | undefined }) {
 
 const GROUPS: readonly {
   group: DefaultAppsGroup;
-  row: "default_folders" | "default_pdf" | "default_text";
+  row: "default_folders" | "default_pdf" | "default_slides" | "default_text";
   label: string;
   note: string;
 }[] = [
@@ -65,6 +65,12 @@ const GROUPS: readonly {
     note: "What opens a folder. With Kern chosen, other programs can start Kern to show a folder.",
   },
   { group: "pdf", row: "default_pdf", label: "PDF documents", note: "What opens a PDF." },
+  {
+    group: "slides",
+    row: "default_slides",
+    label: "Presentations",
+    note: "What opens a PowerPoint presentation, show or template.",
+  },
   {
     group: "text",
     row: "default_text",
@@ -256,9 +262,10 @@ export function DefaultApps() {
     }
   };
 
-  // Text is many types at once, so choices it would replace are asked about first.
+  // Text and presentations are many types at once, so choices a change would replace are asked
+  // about first.
   const choose = async (group: DefaultAppsGroup, id: string) => {
-    if (group !== "text") return apply(group, id);
+    if (group !== "text" && group !== "slides") return apply(group, id);
     setError(null);
     try {
       const count = await defaultAppsReplaced(group, id);
@@ -272,7 +279,10 @@ export function DefaultApps() {
   return (
     <>
       <Unread lists={overview?.unreadable} />
-      <Group rows={["default_folders", "default_pdf", "default_text", "default_types"]} atOnce>
+      <Group
+        rows={["default_folders", "default_pdf", "default_slides", "default_text", "default_types"]}
+        atOnce
+      >
         {GROUPS.map(({ group, row, label, note }) => (
           <Row
             key={row}

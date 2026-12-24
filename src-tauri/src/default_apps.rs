@@ -30,7 +30,7 @@ use crate::fm_service;
 use crate::handled::{
     is_handled, is_usually_another_app_s, DIRECTORY_MIME, KERN_DESKTOP_ID as KERN,
 };
-use crate::open::PDF_MIME;
+use crate::open::{DECK_MIMES, PDF_MIME};
 use crate::store::{CorruptReport, Store};
 use crate::store_cmds::{announce_corrupt, blocking, StoreState};
 use crate::windows::wire_error;
@@ -47,6 +47,7 @@ pub const PLAIN_TEXT: &str = "text/plain";
 pub enum Group {
     Folders,
     Pdf,
+    Slides,
     Text,
 }
 
@@ -268,6 +269,7 @@ pub fn handled_types(db: &MimeDb) -> Vec<String> {
         .filter(|mime| is_handled(db, mime))
         .map(str::to_owned)
         .chain([DIRECTORY_MIME.to_owned(), PDF_MIME.to_owned()])
+        .chain(DECK_MIMES.map(str::to_owned))
         .collect();
     types.sort_unstable();
     types.dedup();
@@ -277,28 +279,44 @@ pub fn handled_types(db: &MimeDb) -> Vec<String> {
 fn text_types(db: &MimeDb) -> Vec<String> {
     handled_types(db)
         .into_iter()
-        .filter(|mime| mime != DIRECTORY_MIME && mime != PDF_MIME)
+        .filter(|mime| {
+            mime != DIRECTORY_MIME && mime != PDF_MIME && !DECK_MIMES.contains(&mime.as_str())
+        })
         .collect()
 }
 
-/// The types choosing `id` for `group` changes. For text, Kern takes every text type it
-/// handles; another application takes plain text and those of them it declares.
+/// Of `all`, what choosing `id` changes: every one for Kern, else `own` and those it declares.
+fn declared_of(
+    base: &BaseDirs,
+    id: &str,
+    all: Vec<String>,
+    own: &str,
+) -> Result<Vec<String>, WireError> {
+    if id == KERN {
+        return Ok(all);
+    }
+    let registry = registry(base)?;
+    let declared = registry.get(id).map(|app| &app.mime_types);
+    Ok(all
+        .into_iter()
+        .filter(|mime| mime == own || declared.is_some_and(|d| d.contains(mime)))
+        .collect())
+}
+
+/// The types choosing `id` for `group` changes. For presentations and for text, Kern takes
+/// every one of the group it handles; another application takes the group's own type
+/// (`.pptx`, plain text) and those of the others it declares.
 pub fn targets(base: &BaseDirs, group: Group, id: &str) -> Result<Vec<String>, WireError> {
     Ok(match group {
         Group::Folders => vec![DIRECTORY_MIME.to_owned()],
         Group::Pdf => vec![PDF_MIME.to_owned()],
-        Group::Text => {
-            let all = text_types(&mime_db(base)?);
-            if id == KERN {
-                all
-            } else {
-                let registry = registry(base)?;
-                let declared = registry.get(id).map(|app| &app.mime_types);
-                all.into_iter()
-                    .filter(|mime| mime == PLAIN_TEXT || declared.is_some_and(|d| d.contains(mime)))
-                    .collect()
-            }
-        }
+        Group::Slides => declared_of(
+            base,
+            id,
+            DECK_MIMES.map(str::to_owned).to_vec(),
+            DECK_MIMES[0],
+        )?,
+        Group::Text => declared_of(base, id, text_types(&mime_db(base)?), PLAIN_TEXT)?,
     })
 }
 
@@ -553,6 +571,7 @@ pub struct Slot {
 pub struct Overview {
     pub folders: Slot,
     pub pdf: Slot,
+    pub slides: Slot,
     pub text: Slot,
     /// What the slots leave out.
     pub unreadable: Vec<Unreadable>,
@@ -611,24 +630,31 @@ fn slot(registry: &AppRegistry, db: &MimeDb, mime: &str, mimes: &[String]) -> Sl
     }
 }
 
-/// What opens folders, PDFs and Kern's text types.
+/// What opens folders, PDFs, presentations and Kern's text types.
 pub fn overview(base: &BaseDirs) -> Result<Overview, WireError> {
     let db = mime_db(base)?;
     let registry = registry(base)?;
     Ok(Overview {
         folders: slot(&registry, &db, DIRECTORY_MIME, &[]),
         pdf: slot(&registry, &db, PDF_MIME, &[]),
+        slides: slot(
+            &registry,
+            &db,
+            DECK_MIMES[0],
+            &DECK_MIMES.map(str::to_owned),
+        ),
         text: slot(&registry, &db, PLAIN_TEXT, &text_types(&db)),
         unreadable: unreadable_lists(base, &registry),
     })
 }
 
-/// Every text type of this machine, and PDF.
+/// Every text type of this machine, PDF and the PowerPoint types.
 pub fn types(base: &BaseDirs) -> Result<Types, WireError> {
     let db = mime_db(base)?;
     let registry = registry(base)?;
     let mut mimes: Vec<&str> = db.types().into_iter().filter(|m| db.is_text(m)).collect();
     mimes.push(PDF_MIME);
+    mimes.extend(DECK_MIMES);
     mimes.sort_unstable();
     mimes.dedup();
     let mut apps: BTreeMap<String, AppRef> = BTreeMap::new();

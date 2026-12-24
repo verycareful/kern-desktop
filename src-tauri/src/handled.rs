@@ -4,13 +4,13 @@
 //! The types Kern takes when asked to be the default for everything, and the ones its desktop
 //! entry claims (examples/desktop_mime_types.rs).
 //!
-//! Kern opens a folder, a PDF, and any file kernkraft's MIME database says is text. Many text
+//! Kern opens a folder, a PDF, a PowerPoint deck, and any file kernkraft's MIME database says is text. Many text
 //! types are files another kind of application is for (a web page is for a browser, a calendar
 //! invite for a calendar); Kern leaves those to it. Kern still opens one when asked to.
 
 use kernkraft_xdg_apps::MimeDb;
 
-use crate::open::PDF_MIME;
+use crate::open::{DECK_MIMES, PDF_MIME};
 
 /// Kern's desktop file ID (the desktop entry is installed under this name).
 pub const KERN_DESKTOP_ID: &str = "io.github.verycareful.kern.desktop";
@@ -98,10 +98,11 @@ pub fn is_usually_another_app_s(mime: &str) -> bool {
     OTHER_APPS_CLASSES.contains(&class) || OTHER_APPS_TYPES.contains(&mime)
 }
 
-/// Whether the type is one of Kern's: a folder, a PDF, or text no other kind of application
-/// is for.
+/// Whether the type is one of Kern's: a folder, a PDF, a PowerPoint deck, or text no other
+/// kind of application is for.
 pub fn is_handled(db: &MimeDb, mime: &str) -> bool {
     mime == DIRECTORY_MIME
         || mime == PDF_MIME
+        || DECK_MIMES.contains(&mime)
         || (db.is_text(mime) && !is_usually_another_app_s(mime))
 }

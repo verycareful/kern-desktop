@@ -482,7 +482,7 @@ export const fm1Status = () => invoke<Fm1Status>("fm1_status");
 export const showInFolder = (paths: WirePath[]) => invoke<WireError[]>("show_in_folder", { paths });
 // ---- default applications (default_apps.rs) ----
 
-export type DefaultAppsGroup = "folders" | "pdf" | "text";
+export type DefaultAppsGroup = "folders" | "pdf" | "slides" | "text";
 export interface DefaultApp {
   /** The desktop file ID. */
   id: string;

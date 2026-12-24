@@ -3,7 +3,7 @@
 
 //! Prints the `MimeType=` line of Kern's desktop entry.
 //!
-//! The entry claims the types Kern takes: `inode/directory`, [`PDF_MIME`], and
+//! The entry claims the types Kern takes: `inode/directory`, [`PDF_MIME`], [`DECK_MIMES`], and
 //! every type in the database's `mime/types` list that is text and that
 //! [`is_usually_another_app_s`] does not leave to another application. Kern
 //! opens more than it claims: a web page opens in the editor when asked for.
@@ -19,7 +19,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use kern_lib::handled::{is_usually_another_app_s, DIRECTORY_MIME};
-use kern_lib::open::PDF_MIME;
+use kern_lib::open::{DECK_MIMES, PDF_MIME};
 use kernkraft_xdg_apps::MimeDb;
 
 const DEFAULT_DATA_DIR: &str = "/usr/share";
@@ -57,6 +57,7 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     text.push(PDF_MIME);
+    text.extend(DECK_MIMES);
     text.sort_unstable();
     text.dedup();
     let mut line = format!("MimeType={DIRECTORY_MIME};");
