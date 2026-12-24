@@ -1023,3 +1023,21 @@ test("the_panel_changes_a_picture_and_lists_the_objects_front_first", async () =
   await waitFor(() => expect(screen.getByTestId("slide-picked")).toHaveAttribute("x", "300"));
   unmount();
 });
+
+test("borders_name_their_sides_as_the_engine_reads_them", async () => {
+  const { unmount } = await intoCell([0, 0]);
+  await waitFor(() =>
+    expect(isEnabled(getAction("slides.table.borders"), currentContext())).toBe(true)
+  );
+  act(() => void runAction(getAction("slides.table.borders"), currentContext()));
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
+  expect(Object.keys((tableOps()[0] as { sides: object }).sides).sort()).toEqual([
+    "bottom",
+    "insideAcross",
+    "insideDown",
+    "left",
+    "right",
+    "top",
+  ]);
+  unmount();
+});

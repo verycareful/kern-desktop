@@ -25,8 +25,8 @@ const EVERY_SIDE = {
   right: true,
   top: true,
   bottom: true,
-  inside_across: true,
-  inside_down: true,
+  insideAcross: true,
+  insideDown: true,
 };
 
 /** The block with these two cells at opposite corners. */

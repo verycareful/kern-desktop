@@ -132,6 +132,36 @@ describe("slides objects", function () {
     });
     await browser.keys(["Tab"]);
     await browser.keys("new row");
+    // What the engine is asked for has to be what it reads: a refusal is said in the window.
+    const refused = async () => /could not be done[^\n]*/.exec(String(await said()))?.[0] ?? "";
+    for (const entry of ["All borders", "No borders", "Insert column right", "No cell fill"]) {
+      await pressSlide(550, 314);
+      await until("no caret in a cell", async () => {
+        return (await count('[data-testid="slide-caret"]')) === 1;
+      });
+      await menu([680, 500], entry);
+      await browser.pause(500);
+      expect(`${entry}: ${await refused()}`).toBe(`${entry}: `);
+    }
+
+    await menu([680, 500], "Objects and format panel");
+    await (await browser.$("(//aside//ul/li/button)[2]")).click();
+    for (const [form, button] of [
+      ["Fill", "Gradient"],
+      ["Fill", "Apply"],
+      ["Line", "Apply"],
+      ["Effects", "Apply"],
+      ["Name", "Apply"],
+      ["Alt text", "Apply"],
+    ]) {
+      const pressed = await browser.$(
+        `//form[@aria-label="${form}"]//button[contains(., "${button}")]`
+      );
+      await pressed.scrollIntoView();
+      await pressed.click();
+      await browser.pause(500);
+      expect(`${form} ${button}: ${await refused()}`).toBe(`${form} ${button}: `);
+    }
 
     await browser.keys(["Control", "s"]);
     await until("the file was not written", async () => !readFileSync(file).equals(before));

@@ -289,7 +289,7 @@ export type TableOp =
   | {
       type: "setBorders";
       cells: CellBlock;
-      sides: Record<"left" | "right" | "top" | "bottom" | "inside_across" | "inside_down", boolean>;
+      sides: Record<"left" | "right" | "top" | "bottom" | "insideAcross" | "insideDown", boolean>;
       line: LineChange;
     }
   | { type: "setCellFill"; cells: CellBlock; fill: CellFill }
