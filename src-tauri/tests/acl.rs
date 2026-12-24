@@ -1498,6 +1498,9 @@ const SLIDES_TEXT_COMMANDS: [&str; 15] = [
 /// lines a dragged object snaps to.
 const SLIDES_OBJECT_COMMANDS: [&str; 3] = ["slides_copy", "slides_insert_picture", "slides_guides"];
 
+/// What the slide list adds: the layouts a slide can be given.
+const SLIDES_LIST_COMMANDS: [&str; 1] = ["slides_layouts"];
+
 #[test]
 fn every_window_that_shows_documents_may_open_and_edit_a_deck() {
     for (file, windows, label) in [
@@ -1511,6 +1514,7 @@ fn every_window_that_shows_documents_may_open_and_edit_a_deck() {
                 .into_iter()
                 .chain(SLIDES_TEXT_COMMANDS)
                 .chain(SLIDES_OBJECT_COMMANDS)
+                .chain(SLIDES_LIST_COMMANDS)
             {
                 assert!(kernkraft_cmds.iter().any(|c| c == cmd), "{file}: {cmd}");
             }
