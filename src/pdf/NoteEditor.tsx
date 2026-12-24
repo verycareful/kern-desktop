@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { useEffect, useRef, useState } from "react";
+import { SpelledTextarea } from "../spell/SpelledTextarea";
 import { percent } from "./percent";
 
 // Where the editor may stand, as fractions of the page, so it stays on the page.
@@ -55,13 +56,13 @@ export function NoteEditor(props: {
         }
       }}
     >
-      <textarea
-        ref={field}
+      <SpelledTextarea
+        field={field}
         className="kern-modal-input kern-pdf-note-input"
         aria-label="Text of the note"
         rows={4}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onValue={setText}
       />
       <div className="kern-pdf-note-buttons">
         <button type="button" className="kern-button" onClick={onCancel}>

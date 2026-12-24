@@ -18,7 +18,12 @@ export function SpellMenu(props: { at: SpellMenuAt; onClose(): void }) {
   return createPortal(
     <div
       {...{ [SPELL_MENU_ATTR]: true }}
+      // React carries a press or a click on to whatever the menu was opened from.
       onPointerDown={(e) => e.stopPropagation()}
+      onPointerUp={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      onContextMenu={(e) => e.preventDefault()}
       onKeyDown={(e) => {
         if (e.key !== "Escape") return;
         e.preventDefault();
