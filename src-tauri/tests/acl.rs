@@ -1573,7 +1573,8 @@ const SLIDES_TEXT_COMMANDS: [&str; 15] = [
 const SLIDES_OBJECT_COMMANDS: [&str; 3] = ["slides_copy", "slides_insert_picture", "slides_guides"];
 
 /// What the slide list adds: the layouts a slide can be given.
-const SLIDES_LIST_COMMANDS: [&str; 1] = ["slides_layouts"];
+const SLIDES_LIST_COMMANDS: [&str; 3] =
+    ["slides_layouts", "slides_objects", "slides_object_details"];
 
 /// What New presentation in a folder calls.
 const SLIDES_NEW_COMMANDS: [&str; 2] = ["slides_themes", "slides_new"];

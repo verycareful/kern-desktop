@@ -341,7 +341,7 @@
   width: 8px;
 }
 
-.kern-slide-section {
+.kern-slide-strip-section {
   display: block;
   padding: 6px 4px 2px;
   font-weight: 600;
@@ -368,4 +368,17 @@
 .kern-slide-layouts button {
   width: 100%;
   text-align: start;
+}
+
+.kern-slide-panel li {
+  display: flex;
+  gap: 4px;
+}
+
+.kern-slide-panel li .kern-slide-object {
+  flex: 1;
+}
+
+.kern-slide-panel li[data-grouped="true"] {
+  padding-inline-start: 16px;
 }

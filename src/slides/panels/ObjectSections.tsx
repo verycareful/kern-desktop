@@ -51,8 +51,6 @@ export function SizeSection(props: { layer: SlideLayer; onChange(ops: ObjectOp[]
   );
 }
 
-// Alt text has no section: the engine takes a title and a description together and reports only
-// the description, so writing here would drop a title the file holds.
 export function NameSection(props: { layer: SlideLayer; onChange(ops: ObjectOp[]): void }) {
   const [name, setName] = useState(props.layer.name);
   const shape = shapeOf(props.layer.id);

@@ -630,6 +630,7 @@ function DeckBody({
           <ObjectPanel
             session={session}
             view={textView}
+            slide={slide.id}
             layers={load.content?.layers ?? []}
             onClose={() => setPanel(false)}
           />

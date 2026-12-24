@@ -303,6 +303,11 @@ export type ObjectOp =
   | { type: "setEffects"; shapes: number[]; effects: ShapeEffects }
   | { type: "setPicture"; shape: number; change: PictureChange }
   | { type: "rename"; shape: number; name: string }
+  | { type: "setAlt"; shape: number; title: string; description: string }
+  | { type: "setHidden"; shapes: number[]; hidden: boolean }
+  | { type: "setTextBox"; shapes: number[]; change: TextBoxChange }
+  /** Sets one adjustment of a preset shape, by its guide's name. */
+  | { type: "setAdjust"; shape: number; guide: string; value: number }
   | { type: "table"; shape: number; op: TableOp }
   | { type: "insertShape"; geometry: { preset: string }; at: SlideBox }
   | { type: "insertTextBox"; at: SlideBox }
@@ -477,6 +482,78 @@ export const slidesThemes = () => invoke<{ themes: SlideTheme[] }>(cmd("slides_t
 /** Writes a new deck at `path`, where nothing may be yet. Width and height in points. */
 export const slidesNew = (path: WirePath, theme: string, width: number, height: number) =>
   invoke<Record<string, never>>(cmd("slides_new"), { path, theme, width, height });
+
+export type TextAnchor = "top" | "middle" | "bottom";
+export type TextDirection = "horizontal" | "vertical" | "vertical270" | "stacked";
+export type TextFit = "none" | "shrink" | "grow";
+
+/** A text box's settings; lengths in points, insets left, top, right, bottom. */
+export interface TextBox {
+  insets: [number, number, number, number];
+  anchor: TextAnchor;
+  wrap: boolean;
+  direction: TextDirection;
+  columns: number;
+  columnSpacing: number;
+  fit: TextFit;
+}
+
+/** Changes to a text box; what is left out stays. */
+export type TextBoxChange = Partial<TextBox>;
+
+/** An object of a slide, hidden ones and those inside groups included. */
+export interface SlideObject {
+  shape: number;
+  kind: string;
+  name: string;
+  hidden: boolean;
+  /** The group that holds it, if one does. */
+  group: number | null;
+}
+
+/** A colour as the object shows it: `rgb` is a number. */
+export interface ShownColour {
+  rgb: number;
+  theme: string | null;
+  transparency: number;
+}
+
+export type ShownPaint =
+  | { kind: "none" | "picture" | "group" }
+  | { kind: "solid"; colour: ShownColour }
+  | { kind: "gradient"; stops: { at: number; colour: ShownColour }[]; angle: number | null }
+  | { kind: "pattern"; foreground: ShownColour; background: ShownColour };
+
+/** What one object shows now. */
+export interface ObjectDetails {
+  shape: number;
+  title: string;
+  description: string;
+  fill: { own: boolean; paint: ShownPaint } | null;
+  line: {
+    own: boolean;
+    paint: ShownPaint;
+    width: number;
+    dash: string;
+    start: string;
+    end: string;
+  } | null;
+  effects: {
+    own: boolean;
+    shadow: { colour: ShownColour } | null;
+    glow: { colour: ShownColour; radius: number } | null;
+    softEdge: number | null;
+    reflection: boolean;
+  } | null;
+  textBox: TextBox | null;
+  adjustments: { name: string; value: number }[];
+}
+
+export const slidesObjects = (handle: SlidesHandle, slide: number) =>
+  invoke<{ objects: SlideObject[] }>(cmd("slides_objects"), { request: { handle, slide } });
+
+export const slidesObjectDetails = (handle: SlidesHandle, slide: number, shape: number) =>
+  invoke<ObjectDetails>(cmd("slides_object_details"), { request: { handle, slide, shape } });
 
 export const slidesUndo = (handle: SlidesHandle) =>
   invoke<SlidesChanged>(cmd("slides_undo"), { request: { handle } });

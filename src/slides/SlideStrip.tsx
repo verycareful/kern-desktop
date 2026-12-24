@@ -241,7 +241,7 @@ export function SlideStrip(props: {
             ref={(el) => observe(el, slide.id)}
           >
             {section && (
-              <span className="kern-slide-section">{section.name || "Untitled section"}</span>
+              <span className="kern-slide-strip-section">{section.name || "Untitled section"}</span>
             )}
             <button
               type="button"

@@ -1,28 +1,59 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import type { ObjectOp, SlideLayer } from "../../ipc";
+import { useEffect, useState } from "react";
+import {
+  slidesObjectDetails,
+  slidesObjects,
+  toWireError,
+  type ObjectDetails,
+  type ObjectOp,
+  type SlideLayer,
+  type SlideObject,
+} from "../../ipc";
+import { errorText } from "../../ops/error-text";
+import { useOps } from "../../ops/useOps";
 import { heldIds } from "../object-model";
 import { isOwnLayer, shapeOf } from "../text-model";
 import type { TextSession, TextView } from "../text-session";
+import { AdjustSection, AltTextSection, TextBoxSection } from "./DetailSections";
 import { NameSection, PictureSection, SizeSection } from "./ObjectSections";
 import { EffectsSection, FillSection, LineSection } from "./StyleSections";
 
-// The panel beside a slide: the list of its objects, front most first, and the settings of what
-// is picked.
+// The panel beside a slide: the list of its objects, front most first, hidden and grouped ones
+// included, and the settings of what is picked.
 export function ObjectPanel(props: {
   session: TextSession;
   view: TextView;
+  slide: number;
   layers: readonly SlideLayer[];
   onClose(): void;
 }) {
-  const { session, view } = props;
-  const own = props.layers.filter((l) => isOwnLayer(l.id));
+  const { session, view, slide, layers } = props;
+  const own = layers.filter((l) => isOwnLayer(l.id));
   const held = heldIds(view.selection);
   const chosen = view.selection.kind === "object" ? own.filter((l) => held.includes(l.id)) : [];
   const one = chosen.length === 1 ? chosen[0] : undefined;
   const cells = session.cellsInHand();
   const shapes = chosen.map((l) => shapeOf(l.id));
   const change = (ops: ObjectOp[]) => session.changeObjects(ops);
+  // The layers are read again after every change, and so is what the panel shows of them.
+  const objects = useAsked<readonly SlideObject[]>(
+    () => slidesObjects(session.handle, slide).then((a) => a.objects),
+    [session, slide, layers],
+    "The objects could not be listed"
+  );
+  const asked = one ? shapeOf(one.id) : undefined;
+  const details = useAsked<ObjectDetails>(
+    asked === undefined ? null : () => slidesObjectDetails(session.handle, slide, asked),
+    [session, slide, asked, one?.revision],
+    "The object's settings could not be read"
+  );
+  // An answer about the object picked before is not this one's.
+  const now = details?.shape === asked ? details : undefined;
+  const layerOfShape = (shape: number) => own.find((l) => shapeOf(l.id) === shape);
+  // A section starts over when what it was filled from is another thing, and only then.
+  const from = (part: string, value: unknown) =>
+    `${part}/${one?.id ?? "many"}/${JSON.stringify(value ?? null)}`;
   return (
     <aside className="kern-slide-panel" aria-label="Objects" data-testid="slide-panel">
       <div className="kern-slide-panel-head">
@@ -32,18 +63,32 @@ export function ObjectPanel(props: {
         </button>
       </div>
       <ul aria-label="Objects of this slide, front most first">
-        {[...own].reverse().map((l) => (
-          <li key={l.id}>
-            <button
-              type="button"
-              className="kern-slide-object"
-              aria-pressed={held.includes(l.id)}
-              onClick={(e) => session.pickLayer(l.id, e.ctrlKey || e.shiftKey)}
-            >
-              {l.name || l.kind}
-            </button>
-          </li>
-        ))}
+        {frontFirst(objects ?? []).map((o) => {
+          const layer = o.group === null ? layerOfShape(o.shape) : undefined;
+          return (
+            <li key={o.shape} data-grouped={o.group !== null ? "true" : undefined}>
+              <button
+                type="button"
+                className="kern-slide-object"
+                aria-pressed={layer ? held.includes(layer.id) : false}
+                disabled={!layer}
+                onClick={(e) => layer && session.pickLayer(layer.id, e.ctrlKey || e.shiftKey)}
+              >
+                {o.name || o.kind}
+              </button>
+              <button
+                type="button"
+                className="kern-button"
+                aria-label={`${o.hidden ? "Show" : "Hide"} ${o.name || o.kind}`}
+                onClick={() =>
+                  change([{ type: "setHidden", shapes: [o.shape], hidden: !o.hidden }])
+                }
+              >
+                {o.hidden ? "Show" : "Hide"}
+              </button>
+            </li>
+          );
+        })}
       </ul>
       {chosen.length > 0 && (
         <div className="kern-slide-section-actions">
@@ -62,9 +107,19 @@ export function ObjectPanel(props: {
       )}
       {chosen.length > 0 && (
         <>
-          <FillSection onFill={(fill) => change([{ type: "setFill", shapes, fill }])} />
-          <LineSection onLine={(line) => change([{ type: "setLine", shapes, line }])} />
+          <FillSection
+            key={from("fill", now?.fill)}
+            now={now?.fill}
+            onFill={(fill) => change([{ type: "setFill", shapes, fill }])}
+          />
+          <LineSection
+            key={from("line", now?.line)}
+            now={now?.line}
+            onLine={(line) => change([{ type: "setLine", shapes, line }])}
+          />
           <EffectsSection
+            key={from("effects", now?.effects)}
+            now={now?.effects}
             onEffects={(effects) => change([{ type: "setEffects", shapes, effects }])}
           />
         </>
@@ -76,6 +131,53 @@ export function ObjectPanel(props: {
           <NameSection layer={one} onChange={change} />
         </div>
       )}
+      {now?.textBox && (
+        <TextBoxSection
+          key={from("box", now.textBox)}
+          box={now.textBox}
+          shapes={shapes}
+          onChange={change}
+        />
+      )}
+      {now && now.adjustments.length > 0 && (
+        <AdjustSection key={from("adjust", now.adjustments)} details={now} onChange={change} />
+      )}
+      {now && (
+        <AltTextSection
+          key={from("alt", [now.title, now.description])}
+          details={now}
+          onChange={change}
+        />
+      )}
     </aside>
   );
+}
+
+/** Front most first, with what a group holds listed under it. */
+function frontFirst(objects: readonly SlideObject[], group: number | null = null): SlideObject[] {
+  return objects
+    .filter((o) => o.group === group)
+    .reverse()
+    .flatMap((o) => [o, ...frontFirst(objects, o.shape)]);
+}
+
+/** The last answer of `ask`, asked again when what it is about changes; null asks nothing. */
+function useAsked<T>(
+  ask: (() => Promise<T>) | null,
+  about: readonly unknown[],
+  failed: string
+): T | undefined {
+  const [answer, setAnswer] = useState<T>();
+  useEffect(() => {
+    if (!ask) return;
+    let live = true;
+    ask().then(
+      (a) => live && setAnswer(() => a),
+      (e: unknown) => useOps.getState().notify(`${failed}: ${errorText(toWireError(e))}`)
+    );
+    return () => {
+      live = false;
+    };
+  }, about); // eslint-disable-line react-hooks/exhaustive-deps
+  return answer;
 }

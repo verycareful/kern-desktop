@@ -31,6 +31,8 @@ const ipc = vi.hoisted(() => ({
   slidesSelection: vi.fn(),
   slidesMoveCaret: vi.fn(),
   slidesSelectionStyle: vi.fn(),
+  slidesObjects: vi.fn(),
+  slidesObjectDetails: vi.fn(),
   slidesSave: vi.fn(),
   slidesFind: vi.fn(),
   docOpened: vi.fn(),
@@ -206,6 +208,8 @@ beforeEach(() => {
   ipc.placeGet.mockResolvedValue(null);
   ipc.placePut.mockResolvedValue(undefined);
   ipc.on.mockResolvedValue(() => undefined);
+  ipc.slidesObjects.mockResolvedValue({ objects: [] });
+  ipc.slidesObjectDetails.mockResolvedValue({ shape: -1, adjustments: [] });
 });
 
 afterEach(() => {
@@ -1001,6 +1005,24 @@ test("the_panel_sets_size_turn_and_name", async () => {
 
 test("the_panel_changes_a_picture_and_lists_the_objects_front_first", async () => {
   picture();
+  const listedAs = (shape: number, name: string) => ({
+    shape,
+    name,
+    kind: "picture",
+    hidden: false,
+    group: null,
+  });
+  ipc.slidesObjects.mockResolvedValue({ objects: [listedAs(2, "Back"), listedAs(3, "Front")] });
+  ipc.slidesObjectDetails.mockResolvedValue({
+    shape: 2,
+    title: "",
+    description: "",
+    fill: null,
+    line: null,
+    effects: null,
+    textBox: null,
+    adjustments: [],
+  });
   ipc.slidesSlide.mockResolvedValue(
     content([
       layer({ kind: "picture", name: "Back" }),
@@ -1016,7 +1038,9 @@ test("the_panel_changes_a_picture_and_lists_the_objects_front_first", async () =
     shape: 2,
     change: { crop: { left: 0.1, top: 0, right: 0, bottom: 0 } },
   });
-  const listed = screen.getByRole("list", { name: /front most first/ }).querySelectorAll("button");
+  const listed = screen
+    .getByRole("list", { name: /front most first/ })
+    .querySelectorAll(".kern-slide-object");
   expect(Array.from(listed, (b) => b.textContent)).toEqual(["Front", "Back"]);
   fireEvent.click(listed[0]!);
   await waitFor(() => expect(screen.getByTestId("slide-picked")).toHaveAttribute("x", "300"));

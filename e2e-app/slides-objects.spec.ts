@@ -146,13 +146,25 @@ describe("slides objects", function () {
     }
 
     await menu([680, 500], "Objects and format panel");
-    await (await browser.$("(//aside//ul/li/button)[2]")).click();
+    // The second object from the front is the text box.
+    const listed = (at: number) =>
+      browser.$(`(//aside//ul/li/button[contains(@class, "kern-slide-object")])[${at}]`);
+    await (await listed(2)).click();
+    const description = () => browser.$('//form[@aria-label="Alt text"]//textarea');
+    await (await description()).waitForExist({ timeout: SHOWS_WITHIN_MS });
+    await (await description()).setValue("what it says");
+    const sits = await browser.$(
+      '//form[@aria-label="Text box"]//label[contains(., "Text sits")]//select'
+    );
+    await sits.selectByAttribute("value", "bottom");
     for (const [form, button] of [
       ["Fill", "Gradient"],
       ["Fill", "Apply"],
       ["Line", "Apply"],
       ["Effects", "Apply"],
       ["Name", "Apply"],
+      ["Text box", "Apply"],
+      ["Alt text", "Apply"],
     ]) {
       const pressed = await browser.$(
         `//form[@aria-label="${form}"]//button[contains(., "${button}")]`
@@ -162,6 +174,21 @@ describe("slides objects", function () {
       await browser.pause(500);
       expect(`${form} ${button}: ${await refused()}`).toBe(`${form} ${button}: `);
     }
+
+    // What was written is what the engine then reports: the object is picked again.
+    await (await listed(1)).click();
+    await (await listed(2)).click();
+    await until("the description did not stay", async () => {
+      const field = await description();
+      return (await field.isExisting()) && (await field.getValue()) === "what it says";
+    });
+
+    const layers = await count(LAYERS);
+    await (await browser.$('(//aside//ul/li/button[starts-with(@aria-label, "Hide")])[1]')).click();
+    await until("the object was not hidden", async () => (await count(LAYERS)) === layers - 1);
+    await (await browser.$('//aside//ul/li/button[starts-with(@aria-label, "Show")]')).click();
+    await until("the object was not shown again", async () => (await count(LAYERS)) === layers);
+    expect(await refused()).toBe("");
 
     await browser.keys(["Control", "s"]);
     await until("the file was not written", async () => !readFileSync(file).equals(before));

@@ -7,5 +7,8 @@ export const numberIn = (text: string, none: number): number =>
 /** A colour input's `#rrggbb` as the engine takes it. */
 export const rgb = (value: string) => ({ rgb: value.slice(1).toUpperCase() });
 
+/** The engine's number for a colour as a colour input takes it. */
+export const hex = (value: number) => `#${value.toString(16).padStart(6, "0")}`;
+
 /** A field filled in per cent, as a share of one. */
 export const share = (percent: string) => numberIn(percent, 0) / 100;

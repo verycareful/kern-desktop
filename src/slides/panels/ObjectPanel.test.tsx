@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, expect, test, vi } from "vitest";
+import type { ObjectDetails, SlideLayer, SlideObject } from "../../ipc";
+import { holding } from "../object-model";
+import type { TextSession, TextView } from "../text-session";
+import { ObjectPanel } from "./ObjectPanel";
+
+const ipc = vi.hoisted(() => ({
+  slidesObjects: vi.fn(),
+  slidesObjectDetails: vi.fn(),
+}));
+
+vi.mock("../../ipc", async (orig) => ({
+  ...(await orig<typeof import("../../ipc")>()),
+  ...ipc,
+}));
+
+const BOX = 3 * 2 ** 32 + 2;
+
+const layer: SlideLayer = {
+  id: BOX,
+  revision: 1,
+  rect: [0, 0, 100, 50],
+  bounds: [0, 0, 100, 50],
+  rotation: 0,
+  flip: [false, false],
+  kind: "shape",
+  name: "Box",
+  alt: "",
+};
+
+const object = (over: Partial<SlideObject>): SlideObject => ({
+  shape: 2,
+  kind: "shape",
+  name: "Box",
+  hidden: false,
+  group: null,
+  ...over,
+});
+
+const details: ObjectDetails = {
+  shape: 2,
+  title: "A box",
+  description: "Red, with a label",
+  fill: {
+    own: true,
+    paint: { kind: "solid", colour: { rgb: 0x00ff00, theme: null, transparency: 0.25 } },
+  },
+  line: null,
+  effects: null,
+  textBox: {
+    insets: [7.2, 3.6, 7.2, 3.6],
+    anchor: "top",
+    wrap: true,
+    direction: "horizontal",
+    columns: 1,
+    columnSpacing: 0,
+    fit: "none",
+  },
+  adjustments: [{ name: "adj", value: 16667 }],
+};
+
+const session = {
+  handle: 7,
+  cellsInHand: () => null,
+  changeObjects: vi.fn(),
+  pickLayer: vi.fn(),
+};
+
+const panel = () =>
+  render(
+    <ObjectPanel
+      session={session as unknown as TextSession}
+      view={{ selection: holding([BOX]) } as unknown as TextView}
+      slide={256}
+      layers={[layer]}
+      onClose={() => undefined}
+    />
+  );
+
+const section = (title: string) => within(screen.getByRole("form", { name: title }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  ipc.slidesObjects.mockResolvedValue({
+    objects: [
+      object({}),
+      object({ shape: 3, name: "Group", kind: "group" }),
+      object({ shape: 4, name: "Inside", group: 3 }),
+      object({ shape: 5, name: "Away", hidden: true }),
+    ],
+  });
+  ipc.slidesObjectDetails.mockResolvedValue(details);
+});
+
+test("hidden_and_grouped_objects_are_listed_front_most_first", async () => {
+  panel();
+  const list = await screen.findByRole("list", { name: /Objects of this slide/ });
+  await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(4));
+  expect(
+    within(list)
+      .getAllByRole("listitem")
+      .map((li) => li.textContent)
+  ).toEqual(["AwayShow", "GroupHide", "InsideHide", "BoxHide"]);
+  expect(within(list).getByRole("button", { name: "Inside" })).toBeDisabled();
+  expect(ipc.slidesObjects).toHaveBeenCalledWith(7, 256);
+});
+
+test("an_object_is_hidden_and_shown_from_the_list", async () => {
+  panel();
+  fireEvent.click(await screen.findByRole("button", { name: "Show Away" }));
+  expect(session.changeObjects).toHaveBeenCalledWith([
+    { type: "setHidden", shapes: [5], hidden: false },
+  ]);
+  fireEvent.click(screen.getByRole("button", { name: "Hide Box" }));
+  expect(session.changeObjects).toHaveBeenLastCalledWith([
+    { type: "setHidden", shapes: [2], hidden: true },
+  ]);
+});
+
+test("the_sections_start_from_what_the_object_shows", async () => {
+  panel();
+  expect(await screen.findByDisplayValue("A box")).toBeInTheDocument();
+  expect(screen.getByDisplayValue("Red, with a label")).toBeInTheDocument();
+  expect(screen.getByDisplayValue("#00ff00")).toBeInTheDocument();
+  expect(screen.getByDisplayValue("16667")).toBeInTheDocument();
+  expect(ipc.slidesObjectDetails).toHaveBeenCalledWith(7, 256, 2);
+});
+
+test("alt_text_writes_the_title_and_the_description_together", async () => {
+  panel();
+  fireEvent.change(await screen.findByDisplayValue("A box"), { target: { value: "A red box" } });
+  fireEvent.click(section("Alt text").getByRole("button", { name: "Apply" }));
+  expect(session.changeObjects).toHaveBeenCalledWith([
+    { type: "setAlt", shape: 2, title: "A red box", description: "Red, with a label" },
+  ]);
+});
+
+test("a_text_box_writes_only_what_was_changed", async () => {
+  panel();
+  await screen.findByDisplayValue("A box");
+  const box = section("Text box");
+  fireEvent.click(box.getByRole("button", { name: "Apply" }));
+  expect(session.changeObjects).not.toHaveBeenCalled();
+  fireEvent.change(box.getByLabelText("Text sits"), { target: { value: "bottom" } });
+  fireEvent.change(box.getByLabelText("Left margin (pt)"), { target: { value: "10" } });
+  fireEvent.click(box.getByRole("button", { name: "Apply" }));
+  expect(session.changeObjects).toHaveBeenCalledWith([
+    {
+      type: "setTextBox",
+      shapes: [2],
+      change: { insets: [10, 3.6, 7.2, 3.6], anchor: "bottom" },
+    },
+  ]);
+});
+
+test("an_adjustment_is_set_by_its_name", async () => {
+  panel();
+  fireEvent.change(await screen.findByDisplayValue("16667"), { target: { value: "25000" } });
+  fireEvent.click(section("Shape adjustments").getByRole("button", { name: "Apply" }));
+  expect(session.changeObjects).toHaveBeenCalledWith([
+    { type: "setAdjust", shape: 2, guide: "adj", value: 25000 },
+  ]);
+});

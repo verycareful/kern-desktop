@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { useState } from "react";
-import type { CellFill, ShapeFill, LineChange, ShapeEffects } from "../../ipc";
+import type {
+  CellFill,
+  LineChange,
+  ObjectDetails,
+  ShapeEffects,
+  ShapeFill,
+  ShownPaint,
+} from "../../ipc";
 import { ColourField, NumberField, Section, SelectField } from "./fields";
-import { numberIn, rgb, share } from "./values";
+import { hex, numberIn, rgb, share } from "./values";
 
-// Fill, line and effects. The engine does not report what an object has now, so each section
-// starts at the same values and sets what it shows.
+// Fill, line and effects. A section starts from what the object shows where one object is
+// picked, else from the same values, and sets what it shows.
 
 /** A field left like this changes nothing. */
 const AS_IT_IS = ["", "As it is"] as const;
@@ -35,11 +42,13 @@ export function FillSection(props: {
   /** Cells of a table take a plain fill only. */
   onCells?: (fill: CellFill) => void;
   onFill?: (fill: ShapeFill) => void;
+  now?: ObjectDetails["fill"];
 }) {
-  const [colour, setColour] = useState("#4472c4");
-  const [to, setTo] = useState("#ffffff");
-  const [angle, setAngle] = useState("90");
-  const [transparency, setTransparency] = useState("0");
+  const first = shownColours(props.now?.paint);
+  const [colour, setColour] = useState(first.colour ?? "#4472c4");
+  const [to, setTo] = useState(first.to ?? "#ffffff");
+  const [angle, setAngle] = useState(first.angle ?? "90");
+  const [transparency, setTransparency] = useState(first.transparency ?? "0");
   const solid = { solid: { colour: rgb(colour), transparency: share(transparency) } };
   const send = (fill: CellFill) => (props.onFill ?? props.onCells)?.(fill);
   const { onFill } = props;
@@ -95,12 +104,16 @@ export function FillSection(props: {
   );
 }
 
-export function LineSection(props: { onLine(line: LineChange): void }) {
-  const [colour, setColour] = useState("#000000");
-  const [width, setWidth] = useState("");
-  const [dash, setDash] = useState("");
-  const [start, setStart] = useState("");
-  const [end, setEnd] = useState("");
+export function LineSection(props: {
+  onLine(line: LineChange): void;
+  now?: ObjectDetails["line"];
+}) {
+  const now = props.now;
+  const [colour, setColour] = useState(shownColours(now?.paint).colour ?? "#000000");
+  const [width, setWidth] = useState(now ? String(now.width) : "");
+  const [dash, setDash] = useState(now?.dash ?? "");
+  const [start, setStart] = useState(now?.start ?? "");
+  const [end, setEnd] = useState(now?.end ?? "");
   return (
     <Section
       title="Line"
@@ -132,12 +145,16 @@ export function LineSection(props: { onLine(line: LineChange): void }) {
   );
 }
 
-export function EffectsSection(props: { onEffects(effects: ShapeEffects): void }) {
-  const [shadow, setShadow] = useState(false);
-  const [reflection, setReflection] = useState(false);
-  const [glow, setGlow] = useState("0");
-  const [glowColour, setGlowColour] = useState("#ffc000");
-  const [soft, setSoft] = useState("0");
+export function EffectsSection(props: {
+  onEffects(effects: ShapeEffects): void;
+  now?: ObjectDetails["effects"];
+}) {
+  const now = props.now;
+  const [shadow, setShadow] = useState(!!now?.shadow);
+  const [reflection, setReflection] = useState(now?.reflection ?? false);
+  const [glow, setGlow] = useState(String(now?.glow?.radius ?? 0));
+  const [glowColour, setGlowColour] = useState(now?.glow ? hex(now.glow.colour.rgb) : "#ffc000");
+  const [soft, setSoft] = useState(String(now?.softEdge ?? 0));
   const check = (label: string, on: boolean, set: (on: boolean) => void) => (
     <label>
       {label}
@@ -164,4 +181,22 @@ export function EffectsSection(props: { onEffects(effects: ShapeEffects): void }
       <NumberField label="Soft edges (pt)" value={soft} onChange={setSoft} min={0} />
     </Section>
   );
+}
+
+/** The fields a fill or line paint fills in, where it is a colour or a gradient. */
+function shownColours(paint: ShownPaint | undefined) {
+  const per = (share: number) => String(Math.round(share * 100));
+  if (paint?.kind === "solid") {
+    return { colour: hex(paint.colour.rgb), transparency: per(paint.colour.transparency) };
+  }
+  if (paint?.kind === "gradient" && paint.stops.length > 0) {
+    const [from, to] = [paint.stops[0]!, paint.stops[paint.stops.length - 1]!];
+    return {
+      colour: hex(from.colour.rgb),
+      to: hex(to.colour.rgb),
+      angle: paint.angle === null ? undefined : String(paint.angle),
+      transparency: per(from.colour.transparency),
+    };
+  }
+  return {};
 }

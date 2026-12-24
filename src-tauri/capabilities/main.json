@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "Capability for the main window; the themes of a new PowerPoint presentation and writing one where nothing is (slides_themes, slides_new); for a deck, the clipboard's picture held in Kern's private staging folder while it is put on a slide and then removed (paste_picture_stage, paste_picture_discard), and the size of a picture dropped on a slide (picture_size)",
+  "description": "Capability for the main window; the themes of a new PowerPoint presentation and writing one where nothing is (slides_themes, slides_new); listing the objects of a slide and reading what one shows (slides_objects, slides_object_details); for a deck, the clipboard's picture held in Kern's private staging folder while it is put on a slide and then removed (paste_picture_stage, paste_picture_discard), and the size of a picture dropped on a slide (picture_size)",
   "windows": ["main"],
   "permissions": [
     "allow-paste-picture-stage",
@@ -9,6 +9,8 @@
     "allow-picture-size",
     "kernkraft-tauri:allow-slides-themes",
     "kernkraft-tauri:allow-slides-new",
+    "kernkraft-tauri:allow-slides-objects",
+    "kernkraft-tauri:allow-slides-object-details",
     "core:default",
     "kernkraft-tauri:default",
     "allow-settings-get",
