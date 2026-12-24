@@ -13,7 +13,6 @@ import {
   slidesCopySlides,
   toWireError,
   type Location,
-  type SlideLayer,
   type SlideOp,
   type TextRange,
   type WireError,
@@ -41,11 +40,19 @@ import { useSlideFind } from "./slide-find";
 import { SlideFindBar } from "./SlideFindBar";
 import { TableDialog } from "./TableDialog";
 import { SlideMenu } from "./SlideMenu";
+import {
+  layerOfShape,
+  markAtCaret,
+  markAtPoint,
+  useSlideSpelling,
+  type SlideMark,
+} from "./useSlideSpelling";
+import type { MenuSection } from "../keys/ActionMenu";
+import { spellSections } from "../spell/spelling";
 import { SlideStrip } from "./SlideStrip";
 import { registerSlides } from "./slides-controller";
 import { SLIDES_VIEW_START, useSlidesView } from "./slides-view";
 import { useDeck, type Deck } from "./useDeck";
-import { isOwnLayer, shapeOf } from "./text-model";
 import { NO_TEXT_VIEW, TextSession } from "./text-session";
 import { TextToolbar } from "./TextToolbar";
 import { toolId } from "./tool-id";
@@ -266,7 +273,9 @@ function DeckBody({
     return new Set(here.includes(slide.id) ? here : [slide.id]);
   }, [picked, slides, slide.id]);
   const pasteReady = useRef(false);
-  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number; first?: MenuSection[] } | null>(
+    null
+  );
   // A match of find and replace to select once its slide is read.
   const [showing, setShowing] = useState<TextRange | null>(null);
 
@@ -312,10 +321,28 @@ function DeckBody({
     session ? session.snapshot : noText
   );
   useEffect(() => session?.leave(), [session, slide.id]);
+  const marks = useSlideSpelling(handle, slide.id, load.content, tabId, textView.selection);
+  /** The menu at a place of the window, over `mark` where it is one. */
+  const openMenu = (x: number, y: number, mark?: SlideMark) => {
+    if (!mark) {
+      setMenuAt({ x, y });
+      return;
+    }
+    const { target, from, to, word, language } = mark;
+    void spellSections({
+      word,
+      language,
+      document: tabId,
+      replace:
+        session && !deck.readOnly
+          ? (text) => session.replace({ target, from, to }, text)
+          : undefined,
+    }).then((first) => setMenuAt({ x, y, first }));
+  };
   useSlideDrop(tabId, deck.readOnly ? null : session, deck);
   useEffect(() => {
     if (!session || !showing || showing.target.slide !== slide.id || !load.content) return;
-    const layer = layerOf(load.content.layers, showing.target.shape);
+    const layer = layerOfShape(load.content.layers, showing.target.shape);
     if (layer !== undefined) session.show(showing, layer);
     setShowing(null);
   }, [session, showing, slide.id, load.content]);
@@ -567,7 +594,20 @@ function DeckBody({
           onClose={() => setReplacing(0)}
         />
       )}
-      <div className="kern-slides-body">
+      <div
+        className="kern-slides-body"
+        // The menu key over an unknown word at the caret, ahead of what else takes the key.
+        onKeyDownCapture={(e) => {
+          if (e.key !== "ContextMenu" && !(e.key === "F10" && e.shiftKey)) return;
+          const mark = markAtCaret(marks, textView.selection);
+          if (!mark) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const drawn = e.currentTarget.querySelector(`[data-mark="${marks.indexOf(mark)}"]`);
+          const box = drawn?.getBoundingClientRect();
+          openMenu(box?.left ?? 0, box?.bottom ?? 0, mark);
+        }}
+      >
         {view.strip && (
           <SlideStrip
             key={deck.opening}
@@ -601,7 +641,10 @@ function DeckBody({
             onZoomBy={zoomBy}
             onStep={step}
             onBackend={backend}
-            onMenu={(x, y) => setMenuAt({ x, y })}
+            marks={marks}
+            onMenu={(x, y, at) =>
+              openMenu(x, y, at ? markAtPoint(marks, load.content?.layers ?? [], at) : undefined)
+            }
             grid={view.grid}
             onOutdated={load.refresh}
             highlight={match && match.slide === slide.id ? match.layer : undefined}
@@ -798,12 +841,6 @@ function useChangedSlides() {
     }, THUMBNAIL_REST_MS);
   }, []);
   return { versions, mark };
-}
-
-/** The layer that draws a shape of the slide: its own, else the first group, which holds it. */
-function layerOf(layers: readonly SlideLayer[], shape: number): number | undefined {
-  const own = layers.find((l) => isOwnLayer(l.id) && shapeOf(l.id) === shape);
-  return (own ?? layers.find((l) => isOwnLayer(l.id) && l.kind === "group"))?.id;
 }
 
 const subscribeNothing = () => () => undefined;

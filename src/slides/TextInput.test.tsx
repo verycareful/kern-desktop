@@ -44,12 +44,15 @@ const ipc = vi.hoisted(() => ({
   recentTouch: vi.fn(),
   placeGet: vi.fn(),
   placePut: vi.fn(),
+  slidesSpelling: vi.fn(),
+  spellSuggest: vi.fn(),
 }));
 vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
 vi.mock("./system-fonts", () => ({ ensureSlideFonts: () => Promise.resolve() }));
 
 import { docController } from "../editor/doc-controller";
 import { currentContext, getAction, isEnabled, runAction } from "../keys/actions";
+import { useViewSettings } from "../files/view-settings";
 import { useShortcuts } from "../keys/useShortcuts";
 import { useOps } from "../ops/useOps";
 import { useTabs } from "../store/tabs";
@@ -208,6 +211,9 @@ beforeEach(() => {
   ipc.placeGet.mockResolvedValue(null);
   ipc.placePut.mockResolvedValue(undefined);
   ipc.on.mockResolvedValue(() => undefined);
+  useViewSettings.setState({ loaded: false, spelling: true, spellingLanguage: "en-US" });
+  ipc.slidesSpelling.mockResolvedValue({ marks: [], missing: [] });
+  ipc.spellSuggest.mockResolvedValue(["Hallo"]);
   ipc.slidesObjects.mockResolvedValue({ objects: [] });
   ipc.slidesObjectDetails.mockResolvedValue({ shape: -1, adjustments: [] });
 });
@@ -1140,4 +1146,42 @@ test("a_paste_with_no_text_puts_the_clipboards_picture_on_the_slide_and_drops_th
   // 96 pixels at 96 to the inch are 72 points, in the middle of the 960 by 540 point slide.
   expect(ipc.slidesInsertPicture).toHaveBeenCalledWith(7, 256, staged, [444, 234, 72, 72]);
   unmount();
+});
+
+/** The first word of the box is unknown to the dictionary of the deck's language. */
+const unknownHello = () => {
+  useViewSettings.setState({ loaded: true });
+  ipc.slidesSpelling.mockResolvedValue({
+    marks: [
+      {
+        target: TARGET,
+        from: { paragraph: 0, offset: 0 },
+        to: { paragraph: 0, offset: 5 },
+        word: "Hello",
+        language: "de-DE",
+      },
+    ],
+    missing: [],
+  });
+};
+
+test("an unknown word of a slide is underlined and replaced from the right click menu", async () => {
+  unknownHello();
+  render(<Window />);
+  const mark = await screen.findByTestId("slide-misspelled", {}, { timeout: 5000 });
+  expect(mark).toHaveAttribute("data-word", "Hello");
+  expect(ipc.slidesSpelling).toHaveBeenLastCalledWith(7, 256, "en-US");
+  fireEvent.contextMenu(screen.getByTestId("slide-scroll"), { clientX: 25, clientY: 18 });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Hallo" }));
+  expect(ipc.spellSuggest).toHaveBeenCalledWith("Hello", "de-DE", expect.any(Number));
+  await waitFor(() => expect(text).toEqual(["Hallo world"]));
+});
+
+test("the menu key over an unknown word at the caret offers its spelling", async () => {
+  unknownHello();
+  const { input } = await intoText();
+  await screen.findByTestId("slide-misspelled", {}, { timeout: 5000 });
+  fireEvent.keyDown(input, { key: "F10", code: "F10", shiftKey: true });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Ignore" }));
+  expect(screen.queryByTestId("slide-misspelled")).toBeNull();
 });

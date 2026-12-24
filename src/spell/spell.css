@@ -20,3 +20,11 @@
   overflow-wrap: break-word;
   pointer-events: none;
 }
+
+/* The same under a word on a slide, drawn as a path over its box. */
+.kern-slide-misspelled {
+  fill: none;
+  stroke: var(--kern-code-tag);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}

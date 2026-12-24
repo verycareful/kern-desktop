@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { menuSections } from "../keys/actions";
-import { ActionMenu } from "../keys/ActionMenu";
+import { ActionMenu, type MenuSection } from "../keys/ActionMenu";
 import { useTabs } from "../store/tabs";
 
 /** The actions a right click on a slide offers: what acts on objects and table cells, and what inserts. */
@@ -15,6 +15,8 @@ export function SlideMenu(props: {
   y: number;
   /** Opened on the slide list. */
   list?: boolean;
+  /** What is listed first: the spelling of the word the menu was opened on. */
+  first?: readonly MenuSection[];
   onClose(): void;
 }) {
   const offered = props.list ? ["slides.slide."] : OFFERED;
@@ -25,5 +27,12 @@ export function SlideMenu(props: {
       actions: section.actions.filter((a) => offered.some((prefix) => a.id.startsWith(prefix))),
     }))
     .filter((section) => section.actions.length > 0);
-  return <ActionMenu sections={sections} x={props.x} y={props.y} onClose={props.onClose} />;
+  return (
+    <ActionMenu
+      sections={[...(props.first ?? []), ...sections]}
+      x={props.x}
+      y={props.y}
+      onClose={props.onClose}
+    />
+  );
 }

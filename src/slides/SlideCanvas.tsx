@@ -22,7 +22,9 @@ import type { TextSession, TextView } from "./text-session";
 import { heldIds, moveOf } from "./object-model";
 import { SlideGrid } from "./SlideGrid";
 import { TextInput } from "./TextInput";
+import { SlideSpellMarks } from "./SlideSpellMarks";
 import { TextOverlay } from "./TextOverlay";
+import type { SlideMark } from "./useSlideSpelling";
 import { PictureQueue, wantKey } from "./picture-queue";
 import { paintSlidePixels } from "./pixels";
 
@@ -65,10 +67,12 @@ export function SlideCanvas(props: {
   /** The next or previous slide, asked by a key. */
   onStep(to: "next" | "previous" | "first" | "last"): void;
   onBackend(backend: Backend): void;
-  /** A right click, at this place of the window. */
   /** Set when pictures may be dropped on the slide: the tab it is shown in. */
   dropTab?: string;
-  onMenu(x: number, y: number): void;
+  /** A right click, at this place of the window and, where it was on the slide, of the slide. */
+  onMenu(x: number, y: number, at: Point | null): void;
+  /** The unknown words of the slide. */
+  marks: readonly SlideMark[];
   /** The grid shows over the slide. */
   grid: boolean;
   /** A picture was refused as out of date: the slide is to be read again. */
@@ -296,7 +300,7 @@ export function SlideCanvas(props: {
         e.preventDefault();
         const at = slidePoint(e);
         if (at) session?.pickAt(at);
-        props.onMenu(e.clientX, e.clientY);
+        props.onMenu(e.clientX, e.clientY, at);
       }}
     >
       {props.error && (
@@ -335,6 +339,12 @@ export function SlideCanvas(props: {
                 />
               ))}
             {props.grid && <SlideGrid width={width} height={height} />}
+            <SlideSpellMarks
+              marks={props.marks}
+              layers={layers.map((l) => turnedLayer(l, props.view))}
+              width={width}
+              height={height}
+            />
             <TextOverlay
               view={props.view}
               layers={layers.map((l) => turnedLayer(l, props.view))}
