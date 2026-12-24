@@ -2028,8 +2028,16 @@ function slideText(
   };
 }
 
-// What is done to an object picked whole; each is in the menu.
-function slideObject(id: string, label: string, call: (session: TextSession) => void): Action {
+/** The fewest objects whose gaps can be made equal. */
+const DISTRIBUTED_LEAST = 3;
+
+// What is done to objects picked whole; each is in the menu.
+function slideObject(
+  id: string,
+  label: string,
+  call: (session: TextSession) => void,
+  holds: (session: TextSession) => boolean = (s) => s.chosenCount() > 0
+): Action {
   return {
     id: `slides.object.${id}`,
     label,
@@ -2041,7 +2049,8 @@ function slideObject(id: string, label: string, call: (session: TextSession) => 
     scope: "slide",
     enabled: (c) => {
       const deck = slidesOf(c);
-      return deck !== undefined && deck.canEdit() && deck.text()?.holdsObject() === true;
+      const session = deck?.canEdit() ? deck.text() : null;
+      return !!session && holds(session);
     },
     refusal: (c) => {
       const deck = slidesOf(c);
@@ -2108,6 +2117,47 @@ const slideTextActions: Action[] = [
   slideObject("back", "Send to back", (s) => s.order("back")),
   slideObject("flipHorizontal", "Flip horizontally", (s) => s.flip(true)),
   slideObject("flipVertical", "Flip vertically", (s) => s.flip(false)),
+  ...(
+    [
+      ["left", "Align objects left"],
+      ["centre", "Align objects center"],
+      ["right", "Align objects right"],
+      ["top", "Align objects top"],
+      ["middle", "Align objects middle"],
+      ["bottom", "Align objects bottom"],
+    ] as const
+  ).map(([edge, label]) => slideObject(`align.${edge}`, label, (s) => s.align(edge))),
+  ...(
+    [
+      ["across", "Distribute horizontally", true],
+      ["down", "Distribute vertically", false],
+    ] as const
+  ).map(([id, label, across]) =>
+    slideObject(
+      `distribute.${id}`,
+      label,
+      (s) => s.distribute(across),
+      (s) => s.chosenCount() >= DISTRIBUTED_LEAST
+    )
+  ),
+  slideObject(
+    "group",
+    "Group",
+    (s) => s.group(),
+    (s) => s.chosenCount() >= 2
+  ),
+  slideObject(
+    "ungroup",
+    "Ungroup",
+    (s) => s.ungroup(),
+    (s) => s.holdsGroup()
+  ),
+  slideObject(
+    "all",
+    "Select all the objects",
+    (s) => s.selectObjects(),
+    () => true
+  ),
   slideText("selectAll", "Select all the text", [], (t) => t.selectAll()),
   // Ctrl+B is the left panel's (panel.left.toggle), except while typing in the text of a slide.
   {

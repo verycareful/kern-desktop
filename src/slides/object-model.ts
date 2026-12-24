@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import type { Point, SlideBox, SlideLayer } from "../ipc";
 import { fromLayer } from "./text-model";
+import type { Selection, TextView } from "./text-session";
 
 /** How far an arrow key moves or sizes an object, in points, and how far with Ctrl. */
 export const NUDGE_PT = 6;
@@ -120,4 +121,29 @@ export function turnedBy(
     (Math.atan2(py - y - height / 2, px - x - width / 2) * 180) / Math.PI;
   const by = ((angle(to) - angle(from) + 540) % 360) - 180;
   return stepped ? Math.round(by / ROTATE_STEP_DEG) * ROTATE_STEP_DEG : by;
+}
+
+/** The selection that holds these layers, the last of them first in hand; none for no layers. */
+export const holding = (ids: readonly number[]): Selection => {
+  const layer = ids[ids.length - 1];
+  return layer === undefined ? { kind: "none" } : { kind: "object", layer, also: ids.slice(0, -1) };
+};
+
+/** Every layer a selection holds, the one in hand last. */
+export const heldIds = (selection: Selection): number[] => {
+  if (selection.kind === "none") return [];
+  if (selection.kind === "text") return [selection.layer];
+  return [...selection.also, selection.layer];
+};
+
+/** How far the objects being dragged have gone, in points; null while none is moved. */
+export function moveOf(
+  { ghost, selection }: Pick<TextView, "ghost" | "selection">,
+  layers: readonly SlideLayer[]
+): Point | null {
+  if (!ghost || selection.kind === "none") return null;
+  const inHand = layers.find((l) => l.id === selection.layer);
+  if (!inHand) return null;
+  const [x, y, width, height] = inHand.rect;
+  return ghost[2] === width && ghost[3] === height ? [ghost[0] - x, ghost[1] - y] : null;
 }

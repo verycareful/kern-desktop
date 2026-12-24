@@ -18,6 +18,7 @@ import { clampZoom, CSS_PX_PER_PT, factorOf, PAGE_MARGIN, type Zoom } from "../p
 import { fitFactor, intersect, satisfies, wantsOf, type Held, type Want } from "./layer-plan";
 import { fromLayer } from "./text-model";
 import type { TextSession, TextView } from "./text-session";
+import { heldIds, moveOf } from "./object-model";
 import { TextInput } from "./TextInput";
 import { TextOverlay } from "./TextOverlay";
 import { PictureQueue, wantKey } from "./picture-queue";
@@ -245,7 +246,7 @@ export function SlideCanvas(props: {
     if (!at) return;
     e.preventDefault();
     el.focus({ preventScroll: true });
-    session.press(at, { shift: e.shiftKey, count: e.detail });
+    session.press(at, { shift: e.shiftKey, ctrl: e.ctrlKey, count: e.detail });
     const move = (m: MouseEvent) => {
       const to = slidePoint(m);
       if (to) session.drag(to, { shift: m.shiftKey, ctrl: m.ctrlKey });
@@ -310,7 +311,7 @@ export function SlideCanvas(props: {
                 <LayerView
                   key={layer.id}
                   layer={layer}
-                  shift={movedBy(layer, props.view)}
+                  shift={movedBy(layer, props.view, layers)}
                   pictures={pictures.get(layer.id)}
                   scale={scale}
                   cssPerPt={cssPerPt}
@@ -349,16 +350,15 @@ export function SlideCanvas(props: {
 /** The layer as it looks while the pointer turns it. */
 function turnedLayer(layer: SlideLayer, view: TextView): SlideLayer {
   const { turn, selection } = view;
-  if (turn === null || selection.kind === "none" || selection.layer !== layer.id) return layer;
+  if (turn === null || !heldIds(selection).includes(layer.id)) return layer;
   return { ...layer, rotation: layer.rotation + turn };
 }
 
 /** How far a layer being moved has gone, in points; a layer being sized stays until let go. */
-function movedBy(layer: SlideLayer, view: TextView): Point | null {
-  const { ghost, selection } = view;
-  if (!ghost || selection.kind === "none" || selection.layer !== layer.id) return null;
-  const [x, y, width, height] = layer.rect;
-  return ghost[2] === width && ghost[3] === height ? [ghost[0] - x, ghost[1] - y] : null;
+function movedBy(layer: SlideLayer, view: TextView, layers: readonly SlideLayer[]): Point | null {
+  const { selection } = view;
+  if (!heldIds(selection).includes(layer.id)) return null;
+  return moveOf(view, layers);
 }
 
 function LayerView(props: {

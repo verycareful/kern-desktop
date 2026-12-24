@@ -77,7 +77,11 @@ export function TextInput(props: {
     } else if (e.key === "Escape") {
       session.escape();
     } else if (ctrl && !shift && e.key.toLowerCase() === "a") {
-      session.selectAll();
+      if (text) session.selectAll();
+      else session.selectObjects();
+    } else if (!text && ctrl && e.key.toLowerCase() === "g") {
+      if (shift) session.ungroup();
+      else session.group();
     } else {
       // Typing arrives as input, and the other shortcuts are the action table's.
       return;

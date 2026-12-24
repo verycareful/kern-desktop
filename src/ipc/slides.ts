@@ -223,6 +223,9 @@ export type SlideLink =
 /** Where an object goes among the others. */
 export type Depth = "front" | "back" | "forward" | "backward";
 
+/** The side or middle objects are lined up by. */
+export type Edge = "left" | "centre" | "right" | "top" | "middle" | "bottom";
+
 /** A change to the objects of a slide; boxes and distances are in slide points. */
 export type ObjectOp =
   | { type: "move"; shapes: number[]; by: Point }
@@ -230,6 +233,11 @@ export type ObjectOp =
   | { type: "delete"; shapes: number[] }
   | { type: "order"; shapes: number[]; to: Depth }
   | { type: "flip"; shapes: number[]; horizontal: boolean }
+  /** One object alone is lined up with the slide. */
+  | { type: "align"; shapes: number[]; edge: Edge; toSlide: boolean }
+  | { type: "distribute"; shapes: number[]; across: boolean; toSlide: boolean }
+  | { type: "group"; shapes: number[] }
+  | { type: "ungroup"; shape: number }
   /** Degrees clockwise, about each object's own middle. */
   | { type: "rotate"; shapes: number[]; by: number };
 

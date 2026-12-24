@@ -32,6 +32,7 @@ import {
   type TextTarget,
   LINE_BREAK,
   type Depth,
+  type Edge,
   type ObjectOp,
   type SlideBox,
 } from "../ipc";
@@ -62,6 +63,8 @@ import {
   byRotateHandle,
   ROTATE_STEP_DEG,
   turnedBy,
+  heldIds,
+  holding,
 } from "./object-model";
 
 // Typing and selection on one deck. Everything a key, the pointer or a toolbar asks for is a job,
@@ -82,7 +85,8 @@ const NUMBERING = "arabicPeriod";
 
 export type Selection =
   | { kind: "none" }
-  | { kind: "object"; layer: number }
+  /** Objects picked whole: the one in hand, and `also` the others picked with it. */
+  | { kind: "object"; layer: number; also: readonly number[] }
   | {
       kind: "text";
       layer: number;
@@ -139,6 +143,7 @@ export interface TextHost {
 
 export interface Press {
   shift: boolean;
+  ctrl: boolean;
   /** 1 for a click, 2 for a double and 3 or more for a triple click. */
   count: number;
 }
@@ -162,7 +167,11 @@ interface Grab {
   layer: number;
   from: Point;
   handle: Handle | "turn" | null;
+  /** Pressed among several objects: a press that was no drag leaves only this one picked. */
+  narrow?: boolean;
 }
+
+const shapesOf = (layers: readonly SlideLayer[]) => layers.map((l) => shapeOf(l.id));
 
 const styled = (style: RunStyle) => Object.keys(style).length > 0;
 
@@ -330,62 +339,106 @@ export class TextSession {
     this.run(() => this.onTab(shift));
   }
 
-  /** An arrow key with an object picked: moves it, or with `size` sizes it. */
+  /** An arrow key with objects picked: moves them, or with `size` sizes each. */
   nudge(arrow: Arrow, fine: boolean, size: boolean): void {
     this.run(async () => {
-      const layer = this.picked();
-      if (!layer) return;
+      const layers = this.chosen();
+      if (layers.length === 0) return;
       const step = fine ? FINE_NUDGE_PT : NUDGE_PT;
       const [x, y] = ARROWS[arrow];
       const by: Point = [x * step, y * step];
-      const shape = shapeOf(layer.id);
-      await this.objects(
-        size
-          ? { type: "resize", shape, to: grown(layer.rect, by) }
-          : { type: "move", shapes: [shape], by }
+      if (!size) {
+        await this.objects({ type: "move", shapes: shapesOf(layers), by });
+        return;
+      }
+      const slide = this.host.slide();
+      await this.edit(
+        layers.map((layer) => ({
+          type: "object",
+          slide,
+          op: { type: "resize", shape: shapeOf(layer.id), to: grown(layer.rect, by) },
+        })),
+        "resize"
       );
     });
   }
 
-  /** Turns the picked object by one step. */
+  /** Turns each picked object by one step. */
   rotate(direction: 1 | -1): void {
+    const by = direction * ROTATE_STEP_DEG;
+    this.onChosen((shapes) => ({ type: "rotate", shapes, by }));
+  }
+
+  /** How many objects are picked whole. */
+  chosenCount(): number {
+    return this.chosen().length;
+  }
+
+  /** One object is picked, and it is a group. */
+  holdsGroup(): boolean {
+    return this.picked()?.kind === "group";
+  }
+
+  /** Picks every object of the slide's own. */
+  selectObjects(): void {
     this.run(async () => {
-      const layer = this.picked();
-      if (!layer) return;
-      const by = direction * ROTATE_STEP_DEG;
-      await this.objects({ type: "rotate", shapes: [shapeOf(layer.id)], by });
+      const own = this.host.layers().filter((l) => isOwnLayer(l.id));
+      this.select(holding(own.map((l) => l.id)));
     });
   }
 
-  /** An object is picked whole, so the object tools have something to act on. */
-  holdsObject(): boolean {
-    return this.picked() !== undefined;
-  }
-
-  /** Puts the picked object in front of or behind the others. */
+  /** Puts the picked objects in front of or behind the others. */
   order(to: Depth): void {
-    this.onPicked((shape) => ({ type: "order", shapes: [shape], to }));
+    this.onChosen((shapes) => ({ type: "order", shapes, to }));
   }
 
-  /** Mirrors the picked object. */
+  /** Mirrors the picked objects. */
   flip(horizontal: boolean): void {
-    this.onPicked((shape) => ({ type: "flip", shapes: [shape], horizontal }));
+    this.onChosen((shapes) => ({ type: "flip", shapes, horizontal }));
   }
 
-  private onPicked(op: (shape: number) => ObjectOp): void {
+  /** Lines the picked objects up; one alone with the slide. */
+  align(edge: Edge): void {
+    this.onChosen((shapes) => ({ type: "align", shapes, edge, toSlide: shapes.length === 1 }));
+  }
+
+  /** Makes the gaps between the picked objects equal. */
+  distribute(across: boolean): void {
+    this.onChosen((shapes) => ({ type: "distribute", shapes, across, toSlide: false }));
+  }
+
+  group(): void {
     this.run(async () => {
-      const layer = this.picked();
-      if (layer) await this.objects(op(shapeOf(layer.id)));
+      const layers = this.chosen();
+      if (layers.length < 2) return;
+      const op: ObjectOp = { type: "group", shapes: shapesOf(layers) };
+      if (await this.objects(op)) this.select({ kind: "none" });
     });
   }
 
-  /** Takes the picked object off the slide. */
+  ungroup(): void {
+    this.run(async () => {
+      const layer = this.picked();
+      if (layer?.kind !== "group") return;
+      const op: ObjectOp = { type: "ungroup", shape: shapeOf(layer.id) };
+      if (await this.objects(op)) this.select({ kind: "none" });
+    });
+  }
+
+  /** Takes the picked objects off the slide. */
   remove(): void {
     this.run(async () => {
-      const layer = this.picked();
-      if (!layer) return;
-      const op: ObjectOp = { type: "delete", shapes: [shapeOf(layer.id)] };
+      const layers = this.chosen();
+      if (layers.length === 0) return;
+      const op: ObjectOp = { type: "delete", shapes: shapesOf(layers) };
       if (await this.objects(op)) this.select({ kind: "none" });
+    });
+  }
+
+  private onChosen(op: (shapes: number[]) => ObjectOp): void {
+    this.run(async () => {
+      const layers = this.chosen();
+      if (layers.length > 0) await this.objects(op(shapesOf(layers)));
     });
   }
 
@@ -394,7 +447,7 @@ export class TextSession {
     this.run(async () => {
       const s = this.view.selection;
       this.patch({ painting: false });
-      if (s.kind === "text") this.select({ kind: "object", layer: s.layer });
+      if (s.kind === "text") this.select(holding([s.layer]));
       else this.select({ kind: "none" });
     });
   }
@@ -657,10 +710,18 @@ export class TextSession {
     return this.host.layers().find((l) => l.id === id);
   }
 
-  /** The layer of the object picked, where one is picked and not typed in. */
-  private picked(): SlideLayer | undefined {
+  /** The layers of the objects picked whole, the back most first. */
+  private chosen(): SlideLayer[] {
     const s = this.view.selection;
-    return s.kind === "object" ? this.layer(s.layer) : undefined;
+    if (s.kind !== "object") return [];
+    const held = new Set(heldIds(s));
+    return this.host.layers().filter((l) => held.has(l.id));
+  }
+
+  /** The one object picked, where no other is picked with it. */
+  private picked(): SlideLayer | undefined {
+    const layers = this.chosen();
+    return layers.length === 1 ? layers[0] : undefined;
   }
 
   private objects(op: ObjectOp): Promise<SlidesChanged | null> {
@@ -709,13 +770,28 @@ export class TextSession {
     }
     const [x, y] = toLayer(layer, at);
     const s = this.view.selection;
+    const adds = press.shift || press.ctrl;
+    if (adds && !(s.kind === "text" && s.layer === layer.id)) {
+      const ids = heldIds(s);
+      this.select(
+        holding(ids.includes(layer.id) ? ids.filter((i) => i !== layer.id) : [...ids, layer.id])
+      );
+      return;
+    }
+    const held_ = heldIds(s);
+    if (press.count === 1 && held_.length > 1 && held_.includes(layer.id)) {
+      // The pressed one is taken in hand, so that the drag is measured from its box.
+      this.select(holding([...held_.filter((i) => i !== layer.id), layer.id]));
+      this.grab = { layer: layer.id, from: at, handle: null, narrow: true };
+      return;
+    }
     if (press.shift && s.kind === "text" && s.layer === layer.id) {
       const hit = await slidesHit(this.host.handle, s.target, x, y);
       this.moveTo(hit.at, true, hit.upstream);
       return;
     }
     if (press.count === 1 && onEdge(layer, [x, y])) {
-      this.select({ kind: "object", layer: layer.id });
+      this.select(holding([layer.id]));
       this.grab = { layer: layer.id, from: at, handle: null };
       return;
     }
@@ -724,7 +800,7 @@ export class TextSession {
       found = await slidesHitLayer(this.host.handle, this.host.slide(), layer.id, x, y);
     } catch (e) {
       if (!noText(e)) throw e;
-      this.select({ kind: "object", layer: layer.id });
+      this.select(holding([layer.id]));
       this.grab = { layer: layer.id, from: at, handle: null };
       // A shape with no text yet takes some on a double click.
       if (press.count > 1) await this.enterText(layer.id);
@@ -782,16 +858,16 @@ export class TextSession {
       }
       return;
     }
+    if (grab && !ghost && grab.narrow) this.select(holding([grab.layer]));
     if (!grab || !ghost) return;
     try {
       if (!layer || ghost.every((side, i) => side === layer.rect[i])) return;
-      const shape = shapeOf(layer.id);
       await this.objects(
         grab.handle
-          ? { type: "resize", shape, to: ghost }
+          ? { type: "resize", shape: shapeOf(layer.id), to: ghost }
           : {
               type: "move",
-              shapes: [shape],
+              shapes: shapesOf(this.chosen()),
               by: [ghost[0] - layer.rect[0], ghost[1] - layer.rect[1]],
             }
       );
@@ -941,7 +1017,7 @@ export class TextSession {
     const at = s.kind === "object" ? own.findIndex((l) => l.id === s.layer) : -1;
     const next =
       at < 0 ? (direction === 1 ? 0 : own.length - 1) : (at + direction + own.length) % own.length;
-    this.select({ kind: "object", layer: own[next]!.id });
+    this.select(holding([own[next]!.id]));
   }
 
   private async onIndent(direction: 1 | -1): Promise<void> {

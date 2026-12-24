@@ -663,3 +663,79 @@ test("the_menu_orders_and_flips_a_picked_object_only", async () => {
   ]);
   unmount();
 });
+
+/** Two boxes side by side, neither with text under the pointer. */
+const two = () => {
+  ipc.slidesSlide.mockResolvedValue(
+    content([
+      layer({ kind: "picture" }),
+      layer({ id: own(3), kind: "picture", rect: [300, 200, 100, 100], name: "Other" }),
+    ])
+  );
+  ipc.slidesHitLayer.mockRejectedValue({ kind: "NoText", message: "no text" });
+};
+
+/** Picks the first box and, with Shift, the second. */
+async function intoBoth() {
+  two();
+  const found = await intoText();
+  fireEvent.mouseDown(screen.getByTestId("slide-scroll"), {
+    clientX: 353,
+    clientY: 252,
+    detail: 1,
+    shiftKey: true,
+  });
+  fireEvent.mouseUp(window);
+  await screen.findByTestId("slide-also-picked");
+  return found;
+}
+
+test("shift_click_picks_several_and_keys_act_on_all_of_them", async () => {
+  const { input, unmount } = await intoBoth();
+  expect(screen.queryByTestId("slide-handle")).toBeNull();
+  fireEvent.keyDown(input, { key: "ArrowLeft" });
+  fireEvent.keyDown(input, { key: "ArrowDown", shiftKey: true });
+  fireEvent.keyDown(input, { key: "g", ctrlKey: true });
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(3));
+  expect(ops()[0]).toEqual({ type: "move", shapes: [2, 3], by: [-6, 0] });
+  // Sizing several is one step of undo.
+  expect(ipc.slidesEdit.mock.calls[1]![1]).toHaveLength(2);
+  expect(ipc.slidesEdit.mock.calls[1]![2]).toBe("resize");
+  expect(ops()[2]).toEqual({ type: "group", shapes: [2, 3] });
+  await waitFor(() => expect(screen.queryByTestId("slide-picked")).toBeNull());
+  unmount();
+});
+
+test("dragging_one_of_several_moves_them_all", async () => {
+  const { unmount } = await intoBoth();
+  dragFrom(50, 40, [150, 40]);
+  await screen.findByTestId("slide-ghost");
+  expect(screen.getByTestId("slide-also-picked").getAttribute("x")).not.toBe("300");
+  fireEvent.mouseUp(window);
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
+  expect(ops()).toEqual([
+    { type: "move", shapes: [2, 3], by: [expect.closeTo(99.2, 0), expect.closeTo(0, 0)] },
+  ]);
+  unmount();
+});
+
+test("a_click_on_one_of_several_leaves_it_alone_picked", async () => {
+  const { unmount } = await intoBoth();
+  dragFrom(50, 40);
+  fireEvent.mouseUp(window);
+  await waitFor(() => expect(screen.queryByTestId("slide-also-picked")).toBeNull());
+  expect(screen.getByTestId("slide-picked")).toHaveAttribute("x", "0");
+  expect(ipc.slidesEdit).not.toHaveBeenCalled();
+  unmount();
+});
+
+test("the_menu_aligns_and_distributes_what_is_picked", async () => {
+  const { unmount } = await intoBoth();
+  const enabled = (id: string) => isEnabled(getAction(id), currentContext());
+  expect(enabled("slides.object.distribute.across")).toBe(false);
+  expect(enabled("slides.object.ungroup")).toBe(false);
+  act(() => void runAction(getAction("slides.object.align.top"), currentContext()));
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
+  expect(ops()).toEqual([{ type: "align", shapes: [2, 3], edge: "top", toSlide: false }]);
+  unmount();
+});

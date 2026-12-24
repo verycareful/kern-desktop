@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import type { SlideLayer } from "../ipc";
-import { HANDLE_PT, handlePoint, HANDLES, rotateHandle } from "./object-model";
+import { HANDLE_PT, handlePoint, HANDLES, heldIds, moveOf, rotateHandle } from "./object-model";
 import { layerTransform } from "./text-model";
 import type { TextView } from "./text-session";
 
@@ -21,6 +21,10 @@ export function TextOverlay(props: {
   if (!layer) return null;
   const [x, y, w, h] = layer.rect;
   const caret = selection.kind === "text" && view.quads.length === 0 ? view.caret : null;
+  const held = heldIds(selection);
+  const single = held.length === 1;
+  const others = props.layers.filter((l) => l.id !== layer.id && held.includes(l.id));
+  const moved = moveOf(view, props.layers);
   return (
     <svg
       className="kern-slide-overlay"
@@ -28,6 +32,19 @@ export function TextOverlay(props: {
       preserveAspectRatio="none"
       aria-hidden
     >
+      {others.map((other) => (
+        <g key={other.id} transform={layerTransform(other)}>
+          <rect
+            className={moved ? "kern-slide-ghost" : "kern-slide-picked"}
+            data-testid="slide-also-picked"
+            data-mode="object"
+            x={other.rect[0] + (moved ? moved[0] : 0)}
+            y={other.rect[1] + (moved ? moved[1] : 0)}
+            width={other.rect[2]}
+            height={other.rect[3]}
+          />
+        </g>
+      ))}
       <g transform={layerTransform(layer)}>
         <rect
           className="kern-slide-picked"
@@ -49,6 +66,7 @@ export function TextOverlay(props: {
           />
         )}
         {selection.kind === "object" &&
+          single &&
           !view.ghost &&
           HANDLES.map((handle) => {
             const [hx, hy] = handlePoint(layer.rect, handle);
@@ -64,7 +82,7 @@ export function TextOverlay(props: {
               />
             );
           })}
-        {selection.kind === "object" && !view.ghost && (
+        {selection.kind === "object" && single && !view.ghost && (
           <circle
             className="kern-slide-handle"
             data-testid="slide-turn-handle"
