@@ -17,7 +17,7 @@ const inArea = (area: Area): Action[] =>
 const TOP: readonly (readonly string[])[] = [
   ["folder.open", "folder.openWith"],
   ["folder.cut", "folder.copy", "folder.paste", "folder.rename", "folder.trash"],
-  ["folder.new.folder", "folder.new.file"],
+  ["folder.new.folder", "folder.new.file", "folder.new.presentation"],
   ["folder.properties"],
 ];
 const TOP_IDS = new Set(TOP.flat());

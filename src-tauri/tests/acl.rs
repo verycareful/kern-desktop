@@ -1501,6 +1501,57 @@ const SLIDES_OBJECT_COMMANDS: [&str; 3] = ["slides_copy", "slides_insert_picture
 /// What the slide list adds: the layouts a slide can be given.
 const SLIDES_LIST_COMMANDS: [&str; 1] = ["slides_layouts"];
 
+/// What New presentation in a folder calls.
+const SLIDES_NEW_COMMANDS: [&str; 2] = ["slides_themes", "slides_new"];
+
+#[test]
+fn the_windows_that_browse_folders_may_make_a_presentation_and_document_windows_may_not() {
+    for label in ["main", "editor-1"] {
+        let e = env(label);
+        for cmd in SLIDES_NEW_COMMANDS {
+            if let Err(err) = invoke(&e, &kernkraft(cmd), json!({})) {
+                assert!(
+                    !err.as_str().is_some_and(|s| s.contains("not allowed")),
+                    "{label} {cmd}: {err}"
+                );
+            }
+        }
+    }
+    for label in ["doc-1", "settings"] {
+        let e = env(label);
+        for cmd in SLIDES_NEW_COMMANDS {
+            let err = invoke(&e, &kernkraft(cmd), json!({})).unwrap_err();
+            assert!(
+                err.as_str().unwrap().contains("not allowed"),
+                "{label} {cmd}: {err}"
+            );
+        }
+    }
+}
+
+/// `new_never_replaces_a_file`: the engine refuses a name that is taken and leaves the file.
+#[test]
+fn new_never_replaces_a_file() {
+    let e = env("main");
+    let dir = tempfile::tempdir().unwrap();
+    let taken = dir.path().join("talk.pptx");
+    std::fs::write(&taken, b"mine").unwrap();
+    let answer = invoke(&e, &kernkraft("slides_themes"), json!({})).unwrap();
+    let theme = answer["themes"][0]["name"].clone();
+    let made = invoke(
+        &e,
+        &kernkraft("slides_new"),
+        json!({
+            "path": { "k": "Utf8", "v": taken.to_str().unwrap() },
+            "theme": theme,
+            "width": 960.0,
+            "height": 540.0,
+        }),
+    );
+    assert!(made.is_err(), "{made:?}");
+    assert_eq!(std::fs::read(&taken).unwrap(), b"mine");
+}
+
 #[test]
 fn every_window_that_shows_documents_may_open_and_edit_a_deck() {
     for (file, windows, label) in [

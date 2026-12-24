@@ -13,6 +13,7 @@ import { isFolder } from "./file-type";
 export interface TreeFileOps {
   newFolder(): void;
   newFile(): void;
+  newPresentation(): void;
   rename(): void;
   copy(): void;
   cut(): void;

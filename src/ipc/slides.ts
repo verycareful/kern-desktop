@@ -465,6 +465,19 @@ export const slidesCopySlides = (handle: SlidesHandle, slides: number[]) =>
 export const slidesSections = async (handle: SlidesHandle) =>
   (await slidesEdit(handle, [])).sections ?? [];
 
+export interface SlideTheme {
+  name: string;
+  dark: boolean;
+  /** `RRGGBB`, the theme's colours in the order the file lists them. */
+  colours: string[];
+}
+
+export const slidesThemes = () => invoke<{ themes: SlideTheme[] }>(cmd("slides_themes"));
+
+/** Writes a new deck at `path`, where nothing may be yet. Width and height in points. */
+export const slidesNew = (path: WirePath, theme: string, width: number, height: number) =>
+  invoke<Record<string, never>>(cmd("slides_new"), { path, theme, width, height });
+
 export const slidesUndo = (handle: SlidesHandle) =>
   invoke<SlidesChanged>(cmd("slides_undo"), { request: { handle } });
 

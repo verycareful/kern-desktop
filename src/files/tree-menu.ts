@@ -16,7 +16,7 @@ function pick(ids: readonly string[]): Action[] {
 
 const EDIT = ["tree.cut", "tree.copy", "tree.rename", "tree.copyPath"];
 const REMOVE = ["tree.trash", "tree.delete"];
-const CREATE = ["tree.new.file", "tree.new.folder"];
+const CREATE = ["tree.new.file", "tree.new.presentation", "tree.new.folder"];
 
 /**
  * The right-click menu of the folder tree, for what it was opened on: a folder, a file, or the

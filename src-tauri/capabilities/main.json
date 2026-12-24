@@ -1,9 +1,11 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "Capability for the main window",
+  "description": "Capability for the main window; the themes of a new PowerPoint presentation and writing one where nothing is (slides_themes, slides_new)",
   "windows": ["main"],
   "permissions": [
+    "kernkraft-tauri:allow-slides-themes",
+    "kernkraft-tauri:allow-slides-new",
     "core:default",
     "kernkraft-tauri:default",
     "allow-settings-get",

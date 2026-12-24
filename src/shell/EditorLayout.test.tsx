@@ -388,6 +388,7 @@ test("the_tree_menu_lists_what_applies_to_a_folder_a_file_and_the_empty_part", a
     "Pin as editor",
     "Open terminal here",
     "New file",
+    "New presentation…",
     "New folder",
     "CutCtrl+X",
     "CopyCtrl+C",
@@ -412,6 +413,7 @@ test("the_tree_menu_lists_what_applies_to_a_folder_a_file_and_the_empty_part", a
   fireEvent.keyDown(window, { key: "Escape" });
   expect(labels(await treeMenuOn(null))).toEqual([
     "New file",
+    "New presentation…",
     "New folder",
     "PasteCtrl+V",
     "Open terminal here",

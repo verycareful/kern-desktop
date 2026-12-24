@@ -56,6 +56,7 @@ export function TreeOps(props: {
     () => ({
       newFolder: controller.newFolder,
       newFile: controller.newFile,
+      newPresentation: controller.newPresentation,
       rename: () => {
         const e = useTreeMenu.getState().current;
         if (e) setRenaming(e);

@@ -68,6 +68,7 @@ test("standard_keeps_the_most_used_on_top_and_folds_the_rest", () => {
     "folder.trash",
     "folder.new.folder",
     "folder.new.file",
+    "folder.new.presentation",
     "folder.properties",
   ]);
   expect(folded.map((s) => s.title)).toEqual([

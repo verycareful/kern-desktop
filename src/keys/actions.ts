@@ -656,6 +656,16 @@ const folderActions: Action[] = [
     run: (c) => controllerOf(c)?.newFile(),
   },
   {
+    id: "folder.new.presentation",
+    scope: "view",
+    label: "New presentation…",
+    area: "Create",
+    keys: [],
+    when: "folder",
+    enabled: (c) => controllerOf(c)?.canCreate() ?? false,
+    run: (c) => controllerOf(c)?.newPresentation(),
+  },
+  {
     id: "folder.select.all",
     label: "Select all",
     area: "Selection",
@@ -908,6 +918,13 @@ const treeActions: Action[] = [
     "New file",
     "Create",
     (o) => o.newFile(),
+    () => treeMenuFolder() !== null
+  ),
+  treeOp(
+    "tree.new.presentation",
+    "New presentation…",
+    "Create",
+    (o) => o.newPresentation(),
     () => treeMenuFolder() !== null
   ),
   treeOp(
