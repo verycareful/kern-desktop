@@ -9,13 +9,16 @@ import {
   pathKey,
   slidesClose,
   slidesOpen,
+  slidesSave,
   slidesTryGpuAgain,
   toWireError,
   type Backend,
   type Location,
   type ReplacedFont,
+  type SaveQuestion,
   type SlideInfo,
   type SlideProblem,
+  type SlidesChanged,
   type SlidesHandle,
   type SlidesOpened,
   type UnlistenFn,
@@ -35,8 +38,8 @@ import { useTabs } from "../store/tabs";
 import { ensureSlideFonts } from "./system-fonts";
 
 // One open deck. The hook owns the engine's handle for it: it opens on mount and closes the
-// handle when the tab goes. The deck is open at one place at a time (useDocRegistration). It is
-// shown and not changed, so what can happen to it is its file: renamed in Kern, or changed or
+// handle when the tab goes. The deck is open at one place at a time (useDocRegistration). Its
+// changes are held by the engine until saved. Its file may be renamed in Kern, or changed or
 // taken away by another program, which the folder's watch notices.
 
 export type DeckPhase = "opening" | "ready" | "failed";
@@ -57,6 +60,24 @@ export interface Deck {
   backend?: Backend;
   change: DeckChange;
   watchError: WireError | null;
+  /** The file cannot be written, so the deck is not changed. */
+  readOnly: boolean;
+  /** There are changes that are not saved. */
+  modified: boolean;
+  /** Counts the changes made here, so that what was drawn of the deck is drawn again. */
+  edits: number;
+  /** What undo and redo would take back and make again. */
+  undoName: string | null;
+  redoName: string | null;
+  saving: boolean;
+  /** What a save waits to be agreed to; empty when it waits for nothing. */
+  asks: readonly SaveQuestion[];
+  /** What a change of the deck answered. */
+  edited(answer: SlidesChanged): void;
+  /** Writes the deck over its file; true when nothing is left unsaved. */
+  save(accepted?: SaveQuestion[]): Promise<boolean>;
+  /** Gives up on a save that asked. */
+  dropAsks(): void;
   /** Reads the file again, keeping the deck on screen until it has. */
   reload(): void;
   /** What a slide or a picture says of the engine, which may know more than it did. */
@@ -89,6 +110,13 @@ type State = Pick<
   | "problems"
   | "backend"
   | "change"
+  | "readOnly"
+  | "modified"
+  | "edits"
+  | "undoName"
+  | "redoName"
+  | "saving"
+  | "asks"
 >;
 
 const START: State = {
@@ -100,6 +128,13 @@ const START: State = {
   replacedFonts: [],
   problems: [],
   change: "none",
+  readOnly: false,
+  modified: false,
+  edits: 0,
+  undoName: null,
+  redoName: null,
+  saving: false,
+  asks: [],
 };
 
 const say = (text: string) => useOps.getState().notify(text);
@@ -117,6 +152,13 @@ const ready = (s: State, opened: SlidesOpened, opening: number): State => ({
   problems: opened.problems,
   backend: opened.backend,
   change: "none",
+  readOnly: opened.readOnly,
+  modified: false,
+  edits: 0,
+  undoName: null,
+  redoName: null,
+  saving: false,
+  asks: [],
 });
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -187,7 +229,10 @@ export function useDeck(tabId: string, path: WirePath, opts: DeckOptions = {}): 
   );
 
   const isReady = state.phase === "ready";
+  // A save under way changes the file itself, which is not another program's doing.
+  const writing = useRef<Promise<boolean> | null>(null);
   const check = useCallback(async (): Promise<DeckChange | null> => {
+    await writing.current;
     const opened = entry.current;
     if (opened === null) return null;
     const at = latestPath.current;
@@ -284,5 +329,51 @@ export function useDeck(tabId: string, path: WirePath, opts: DeckOptions = {}): 
 
   const reload = useCallback(() => void open(), [open]);
 
-  return { ...state, watchError, reload, learned, tryGpuAgain };
+  const edited = useCallback<Deck["edited"]>((answer) => {
+    setState((s) => ({
+      ...s,
+      slides: answer.slides ?? s.slides,
+      modified: answer.modified,
+      edits: s.edits + 1,
+      undoName: answer.undo,
+      redoName: answer.redo,
+    }));
+  }, []);
+
+  const save = useCallback<Deck["save"]>((accepted = []) => {
+    if (writing.current) return writing.current;
+    const h = handle.current;
+    if (h === null) return Promise.resolve(false);
+    const at = latestPath.current;
+    setState((s) => ({ ...s, saving: true, asks: [] }));
+    const write = async () => {
+      try {
+        const answer = await slidesSave(h, accepted);
+        if (!answer.saved) {
+          setState((s) => ({ ...s, saving: false, asks: answer.asks }));
+          return false;
+        }
+        entry.current = await entryOf(at).catch(() => null);
+        setState((s) => ({ ...s, saving: false, modified: answer.modified, change: "none" }));
+        say(`Saved ${baseName(at)}`);
+        return !answer.modified;
+      } catch (e) {
+        setState((s) => ({ ...s, saving: false }));
+        say(`${baseName(at)} was not saved: ${errorText(toWireError(e))}`);
+        return false;
+      }
+    };
+    writing.current = write().finally(() => {
+      writing.current = null;
+    });
+    return writing.current;
+  }, []);
+
+  const dropAsks = useCallback(() => setState((s) => ({ ...s, asks: [] })), []);
+
+  useEffect(() => {
+    useTabs.getState().setDirty(tabId, state.modified);
+  }, [tabId, state.modified]);
+
+  return { ...state, watchError, reload, learned, tryGpuAgain, edited, save, dropAsks };
 }

@@ -1,0 +1,389 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { SlideContent, SlideLayer, SlidesChanged, TextRange, WirePath } from "../ipc";
+
+const ipc = vi.hoisted(() => ({
+  slidesOpen: vi.fn(),
+  slidesClose: vi.fn(),
+  slidesSlide: vi.fn(),
+  slidesRender: vi.fn(),
+  slidesThumbnail: vi.fn(),
+  slidesSearch: vi.fn(),
+  slidesCancel: vi.fn(),
+  slidesEdit: vi.fn(),
+  slidesUndo: vi.fn(),
+  slidesRedo: vi.fn(),
+  slidesCompose: vi.fn(),
+  slidesCommit: vi.fn(),
+  slidesParagraphs: vi.fn(),
+  slidesCaret: vi.fn(),
+  slidesHit: vi.fn(),
+  slidesHitLayer: vi.fn(),
+  slidesSelection: vi.fn(),
+  slidesMoveCaret: vi.fn(),
+  slidesSelectionStyle: vi.fn(),
+  slidesSave: vi.fn(),
+  docOpened: vi.fn(),
+  docClosed: vi.fn(),
+  on: vi.fn(),
+  entryOf: vi.fn(),
+  watchDir: vi.fn(),
+  unwatchDir: vi.fn(),
+  recentTouch: vi.fn(),
+  placeGet: vi.fn(),
+  placePut: vi.fn(),
+}));
+vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
+vi.mock("./system-fonts", () => ({ ensureSlideFonts: () => Promise.resolve() }));
+
+import { docController } from "../editor/doc-controller";
+import { useShortcuts } from "../keys/useShortcuts";
+import { useOps } from "../ops/useOps";
+import { useTabs } from "../store/tabs";
+import { useSlidesView } from "./slides-view";
+import { SlideViewer } from "./SlideViewer";
+
+const p = (v: string): WirePath => ({ k: "Utf8", v });
+const FILE = p("/home/a/talk.pptx");
+/** The layer of shape `shape` among the slide's own objects. */
+const own = (shape: number) => 3 * 2 ** 32 + shape;
+const BOX = own(2);
+
+const layer = (over: Partial<SlideLayer> = {}): SlideLayer => ({
+  id: BOX,
+  revision: 1,
+  rect: [0, 0, 200, 100],
+  bounds: [0, 0, 200, 100],
+  rotation: 0,
+  flip: [false, false],
+  kind: "shape",
+  name: "Box",
+  alt: "",
+  ...over,
+});
+
+const content = (layers: SlideLayer[] = [layer()]): SlideContent => ({
+  background: null,
+  layers,
+  notes: "",
+  replacedFonts: [],
+  problems: [],
+});
+
+const TARGET = { slide: 256, shape: 2, cell: null };
+/** The text the engine is made to hold. */
+let text: string[];
+
+const answer = (over: Partial<SlidesChanged> = {}): SlidesChanged => ({
+  redrawn: [],
+  layers: [{ slide: 256, layer: BOX, revision: 2 }],
+  slides: null,
+  caret: null,
+  modified: true,
+  undo: "typing",
+  redo: null,
+  ...over,
+});
+
+const caretAt = (offset: number, paragraph = 0) => ({
+  target: TARGET,
+  paragraph,
+  offset,
+});
+
+/** Types over a range of one paragraph, as the engine does. */
+const typeInto = (range: TextRange, typed: string): number => {
+  const was = text[range.from.paragraph]!;
+  text[range.from.paragraph] = was.slice(0, range.from.offset) + typed + was.slice(range.to.offset);
+  return range.from.offset + typed.length;
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  text = ["Hello world"];
+  useOps.setState({ notice: null });
+  useSlidesView.setState({ byTab: {} });
+  useTabs.setState({
+    tabs: [{ id: "t1", kind: "doc", path: FILE, dirty: false, format: "slides" }],
+    activeId: "t1",
+  });
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(700);
+  vi.stubGlobal(
+    "ImageData",
+    class {
+      constructor(
+        public data: Uint8ClampedArray,
+        public width: number,
+        public height: number
+      ) {}
+    }
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+    putImageData: vi.fn(),
+  } as unknown as CanvasRenderingContext2D);
+  ipc.slidesOpen.mockResolvedValue({
+    handle: 7,
+    slides: [{ id: 256, name: "Title", hidden: false }],
+    width: 960,
+    height: 540,
+    readOnly: false,
+    replacedFonts: [],
+    problems: [],
+    backend: { gpu: true, api: "vulkan", chip: "A chip" },
+  });
+  ipc.slidesClose.mockResolvedValue({ closed: true });
+  ipc.slidesSlide.mockResolvedValue(content());
+  ipc.slidesRender.mockResolvedValue({
+    width: 2,
+    height: 1,
+    left: 0,
+    top: 0,
+    backend: { gpu: true, api: "vulkan", chip: "A chip" },
+    pixels: new Uint8Array(8),
+  });
+  ipc.slidesThumbnail.mockReturnValue(new Promise(() => undefined));
+  ipc.slidesCancel.mockResolvedValue({ running: true });
+  ipc.slidesParagraphs.mockImplementation(async () => ({ paragraphs: [...text] }));
+  ipc.slidesHitLayer.mockResolvedValue({
+    target: TARGET,
+    at: { paragraph: 0, offset: 5 },
+    upstream: false,
+  });
+  ipc.slidesCaret.mockResolvedValue({ top: [10, 10], bottom: [10, 24], column: 10 });
+  ipc.slidesSelection.mockResolvedValue({
+    quads: [
+      [
+        [10, 10],
+        [40, 10],
+        [40, 24],
+        [10, 24],
+      ],
+    ],
+  });
+  ipc.slidesSelectionStyle.mockResolvedValue({
+    bold: "off",
+    italic: "off",
+    underline: "off",
+    strike: "off",
+    size: 18,
+    typeface: "Carlito",
+    align: "left",
+    level: 0,
+    bullet: "off",
+    numbered: "off",
+  });
+  ipc.slidesEdit.mockImplementation(async (_h: number, edits: { type: string }[]) => {
+    const edit = edits[0] as { type: string; range?: TextRange; text?: string };
+    if (edit.type === "insertText" || edit.type === "deleteText") {
+      const offset = typeInto(edit.range!, edit.text ?? "");
+      return answer({ caret: caretAt(offset) });
+    }
+    return answer();
+  });
+  ipc.slidesUndo.mockResolvedValue(answer({ modified: false, undo: null, redo: "typing" }));
+  ipc.slidesCommit.mockResolvedValue({});
+  ipc.slidesSave.mockResolvedValue({ saved: true, asks: [], modified: false });
+  ipc.docOpened.mockResolvedValue(undefined);
+  ipc.docClosed.mockResolvedValue(undefined);
+  ipc.entryOf.mockResolvedValue({ kind: "file", len: 10, modified_ms: 1000 });
+  ipc.watchDir.mockResolvedValue(undefined);
+  ipc.unwatchDir.mockResolvedValue(undefined);
+  ipc.recentTouch.mockResolvedValue({ entries: [] });
+  ipc.placeGet.mockResolvedValue(null);
+  ipc.placePut.mockResolvedValue(undefined);
+  ipc.on.mockResolvedValue(() => undefined);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+function Window() {
+  useShortcuts();
+  return <SlideViewer tabId="t1" path={FILE} active />;
+}
+
+/** Opens the deck and clicks into the text of its box. */
+async function intoText(press: { detail?: number } = {}) {
+  const view = render(<Window />);
+  await waitFor(() => expect(view.container.querySelector("canvas")).not.toBeNull());
+  fireEvent.mouseDown(screen.getByTestId("slide-scroll"), {
+    clientX: 50,
+    clientY: 40,
+    detail: press.detail ?? 1,
+  });
+  fireEvent.mouseUp(window);
+  await screen.findByTestId("slide-picked");
+  return { ...view, input: screen.getByTestId<HTMLTextAreaElement>("slide-input") };
+}
+
+const enter = (input: HTMLTextAreaElement, value: string, inputType = "insertText") => {
+  input.value = value;
+  fireEvent.input(input, { inputType });
+};
+
+const settled = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+
+test("a_click_puts_the_caret_in_the_text_and_takes_the_keys", async () => {
+  const { input, unmount } = await intoText();
+  expect(ipc.slidesHitLayer).toHaveBeenCalledWith(
+    7,
+    256,
+    BOX,
+    expect.closeTo(49.6, 0),
+    expect.closeTo(39.7, 0)
+  );
+  expect(await screen.findByTestId("slide-caret")).toBeInTheDocument();
+  expect(input).toHaveFocus();
+  unmount();
+});
+
+test("composition_shows_in_place_and_commits_once", async () => {
+  ipc.slidesCompose.mockImplementation(async (_h: number, range: TextRange, typed: string) => {
+    const offset = typeInto(range, typed);
+    return {
+      ...answer({ caret: caretAt(offset) }),
+      composing: { target: TARGET, from: range.from, to: { paragraph: 0, offset } },
+    };
+  });
+  const { input, unmount } = await intoText();
+  fireEvent.compositionStart(input, { data: "" });
+  for (const data of ["か", "かん"]) {
+    fireEvent.compositionUpdate(input, { data });
+    enter(input, data, "insertCompositionText");
+    await settled();
+  }
+  fireEvent.compositionEnd(input, { data: "漢" });
+  enter(input, "漢", "insertFromComposition");
+  await waitFor(() => expect(ipc.slidesCommit).toHaveBeenCalledTimes(1));
+  await settled();
+  // Each composition replaces what the one before wrote, and nothing is typed a second time.
+  expect(text).toEqual(["Hello漢 world"]);
+  expect(ipc.slidesEdit).not.toHaveBeenCalled();
+  expect(input.value).toBe("");
+  unmount();
+});
+
+test("keys_typed_faster_than_answers_arrive_in_order", async () => {
+  const held: (() => void)[] = [];
+  const act_ = ipc.slidesEdit.getMockImplementation()!;
+  ipc.slidesEdit.mockImplementation(async (...args: unknown[]) => {
+    await new Promise<void>((resolve) => held.push(resolve));
+    return (act_ as (...a: unknown[]) => Promise<SlidesChanged>)(...args);
+  });
+  const { input, unmount } = await intoText();
+  enter(input, "a");
+  await waitFor(() => expect(held).toHaveLength(1));
+  // Typed while the first edit is still with the engine.
+  enter(input, "b");
+  enter(input, "c");
+  fireEvent.keyDown(input, { key: "Backspace" });
+  enter(input, "d");
+  expect(ipc.slidesEdit).toHaveBeenCalledTimes(1);
+  ipc.slidesMoveCaret.mockImplementation(
+    async (_h: number, _t: unknown, at: { offset: number }) => ({
+      at: { paragraph: 0, offset: at.offset - 1 },
+      upstream: false,
+    })
+  );
+  for (let i = 0; i < 4; i++) {
+    await waitFor(() => expect(held.length).toBeGreaterThan(i));
+    await act(async () => held[i]!());
+  }
+  await settled();
+  expect(text).toEqual(["Helloabd world"]);
+  unmount();
+});
+
+test("ctrl_z_reaches_the_deck_not_the_text_area", async () => {
+  const { input, unmount } = await intoText();
+  enter(input, "a");
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalled());
+  await settled();
+  const taken = !fireEvent.keyDown(input, { key: "z", code: "KeyZ", ctrlKey: true });
+  // The key is claimed, so the area's own undo does not run.
+  expect(taken).toBe(true);
+  await waitFor(() => expect(ipc.slidesUndo).toHaveBeenCalledWith(7));
+  unmount();
+});
+
+test("a_double_click_selects_the_word_and_copy_takes_it", async () => {
+  ipc.slidesHitLayer.mockResolvedValue({
+    target: TARGET,
+    at: { paragraph: 0, offset: 8 },
+    upstream: false,
+  });
+  const { input, unmount } = await intoText({ detail: 2 });
+  await screen.findByTestId("slide-selection");
+  const setData = vi.fn();
+  fireEvent.copy(input, { clipboardData: { setData } });
+  expect(setData).toHaveBeenCalledWith("text/plain", "world");
+  unmount();
+});
+
+test("escape_goes_out_from_the_text_to_the_object_and_tab_between_objects", async () => {
+  ipc.slidesSlide.mockResolvedValue(
+    content([layer(), layer({ id: own(3), rect: [300, 0, 50, 50] })])
+  );
+  const { input, unmount } = await intoText();
+  const picked = () => screen.queryByTestId("slide-picked");
+  expect(picked()).toHaveAttribute("data-mode", "text");
+  fireEvent.keyDown(input, { key: "Escape" });
+  await waitFor(() => expect(picked()).toHaveAttribute("data-mode", "object"));
+  fireEvent.keyDown(input, { key: "Tab" });
+  await waitFor(() => expect(picked()).toHaveAttribute("x", "300"));
+  fireEvent.keyDown(input, { key: "Tab", shiftKey: true });
+  await waitFor(() => expect(picked()).toHaveAttribute("x", "0"));
+  fireEvent.keyDown(input, { key: "Escape" });
+  await waitFor(() => expect(picked()).toBeNull());
+  unmount();
+});
+
+test("typed_text_is_a_change_that_ctrl_s_saves", async () => {
+  const { input, unmount } = await intoText();
+  const doc = docController("t1")!;
+  expect(doc.closeRisk()).toBeNull();
+  enter(input, "a");
+  // Still on its way to the engine, and already something a close would lose.
+  expect(doc.closeRisk()).toMatchObject({ dirty: true });
+  await waitFor(() => expect(useTabs.getState().tabs[0]).toMatchObject({ dirty: true }));
+  expect(doc.whyNotMovable?.()).toContain("not saved");
+  fireEvent.keyDown(input, { key: "s", code: "KeyS", ctrlKey: true });
+  await waitFor(() => expect(ipc.slidesSave).toHaveBeenCalledWith(7, []));
+  await waitFor(() => expect(doc.closeRisk()).toBeNull());
+  expect(useTabs.getState().tabs[0]).toMatchObject({ dirty: false });
+  unmount();
+});
+
+test("a_save_that_would_lose_something_asks_first", async () => {
+  ipc.slidesSave.mockResolvedValueOnce({
+    saved: false,
+    asks: ["removesSignature"],
+    modified: true,
+  });
+  const { input, unmount } = await intoText();
+  enter(input, "a");
+  await settled();
+  await act(async () => expect(await docController("t1")!.saveForClose()).toBe(false));
+  expect(screen.getByTestId("slide-save-questions")).toHaveTextContent("signed");
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(ipc.slidesSave).toHaveBeenLastCalledWith(7, ["removesSignature"]));
+  unmount();
+});
+
+test("the_picture_before_a_change_made_here_stays_until_the_new_one", async () => {
+  const { input, container, unmount } = await intoText();
+  const revisions = () => [...container.querySelectorAll("canvas")].map((c) => c.dataset.revision);
+  await waitFor(() => expect(revisions()).toContain("1"));
+  ipc.slidesRender.mockReturnValue(new Promise(() => undefined));
+  ipc.slidesSlide.mockResolvedValue(content([layer({ revision: 2 })]));
+  enter(input, "a");
+  await waitFor(() => expect(ipc.slidesSlide).toHaveBeenCalledTimes(2));
+  await settled();
+  expect(revisions()).toContain("1");
+  unmount();
+});

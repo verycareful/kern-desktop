@@ -27,8 +27,9 @@ test("the_panel_keys_are_bound_once_in_the_action_table", () => {
 test("every_shortcut_that_works_inside_the_text_is_free_of_the_editors_own_keys", () => {
   // The shortcuts that fire in an editable field must not shadow a key CodeMirror binds on Linux.
   const editors = new Set(LINUX_KEYS().map((k) => k.replace(/^Mod-/, "Ctrl-").toLowerCase()));
+  // A slide's keys act in no field but the slide's own (scope "slide").
   const clashes = actions
-    .filter((a) => a.inEditable)
+    .filter((a) => a.inEditable && a.scope !== "slide")
     .flatMap((a) => a.keys.map((k) => ({ id: a.id, key: k })))
     .filter(({ key }) => editors.has(key.replace(/\+/g, "-").toLowerCase()));
   // Ctrl+Shift+S, Ctrl+S, Ctrl+W and the rest are not CodeMirror's; Ctrl+Tab is not either.

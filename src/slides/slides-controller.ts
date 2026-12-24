@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 
+import type { TextSession } from "./text-session";
+
 // What the deck actions reach: the viewer of a deck tab registers its commands here under the
 // tab's id while it is mounted, as the PDF viewer does (pdf/pdf-controller.ts), so the action
 // table needs nothing of React.
@@ -24,6 +26,18 @@ export interface SlidesController {
   openFind(): void;
   /** Goes to the next (`1`) or the previous (`-1`) match, opening the find bar when it is closed. */
   findStep(direction: 1 | -1): void;
+  /** Typing and selection on the slide in view; null while no deck is open. */
+  text(): TextSession | null;
+  /** Text or an object is picked, so the text tools have something to act on. */
+  picked(): boolean;
+  /** The deck can be changed. */
+  canEdit(): boolean;
+  undoName(): string | null;
+  redoName(): string | null;
+  openReplace(): void;
+  openLink(): void;
+  /** Moves the keyboard to one of the toolbar's boxes. */
+  focusTool(tool: "font" | "size" | "colour" | "highlight"): void;
 }
 
 const controllers = new Map<string, SlidesController>();

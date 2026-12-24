@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { Location, WireError, WirePath } from "../ipc";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import type { Location, SlideLayer, TextRange, WireError, WirePath } from "../ipc";
 import { registerDoc } from "../editor/doc-controller";
 import type { Settled } from "../pdf/PdfViewer";
 import { errorText } from "../ops/error-text";
@@ -9,7 +17,11 @@ import { baseName } from "../ops/labels";
 import { GoToPage } from "../pdf/GoToPage";
 import { clampZoom, FIT_WIDTH, stepZoom, type Zoom } from "../pdf/page-geometry";
 import { currentPlace, notePlace, useFilePlace } from "../store/file-places";
+import { useOps } from "../ops/useOps";
 import { FontsNotice, ProblemsNotice, ProcessorNotice } from "./DeckNotices";
+import { LinkDialog } from "./LinkDialog";
+import { ReplaceBar } from "./ReplaceBar";
+import { SaveQuestions } from "./SaveQuestions";
 import { SlideCanvas } from "./SlideCanvas";
 import { useSlideFind } from "./slide-find";
 import { SlideFindBar } from "./SlideFindBar";
@@ -17,6 +29,10 @@ import { SlideStrip } from "./SlideStrip";
 import { registerSlides } from "./slides-controller";
 import { SLIDES_VIEW_START, useSlidesView } from "./slides-view";
 import { useDeck, type Deck } from "./useDeck";
+import { isOwnLayer, shapeOf } from "./text-model";
+import { NO_TEXT_VIEW, TextSession } from "./text-session";
+import { TextToolbar } from "./TextToolbar";
+import { toolId } from "./tool-id";
 import { useSlideContent } from "./useSlideContent";
 import { useSlideSearch } from "./useSlideSearch";
 import "../pdf/pdf.css";
@@ -30,8 +46,8 @@ function openFailure(error: WireError): string {
   return errorText(error);
 }
 
-// A PowerPoint deck as a document tab shows it: the list of slides, the slide in view and its
-// speaker notes. It takes the props of the text editor, so one `DocView` can stand for either.
+// A PowerPoint deck as a document tab shows it: the text tools, the list of slides, the slide in
+// view and its speaker notes. It takes the props of the text editor, so one `DocView` can stand for either.
 export function SlideViewer(props: {
   tabId: string;
   path: WirePath;
@@ -62,7 +78,8 @@ export function SlideViewer(props: {
       ),
   });
   const placeRead = useFilePlace(tabId, path);
-  useDeckDocController(tabId, deck);
+  const session = useRef<TextSession | null>(null);
+  useDeckDocController(tabId, deck, session);
   useEffect(() => {
     if (deck.phase === "failed") {
       settle({
@@ -95,7 +112,7 @@ export function SlideViewer(props: {
       </div>
     );
   } else {
-    body = <DeckBody tabId={tabId} deck={deck} active={active} />;
+    body = <DeckBody tabId={tabId} deck={deck} active={active} session={session} />;
   }
 
   return (
@@ -120,7 +137,7 @@ export function SlideViewer(props: {
           {deck.change === "changed" && (
             <span className="kern-doc-banner-actions">
               <button type="button" className="kern-button" onClick={deck.reload}>
-                Reload
+                {deck.modified ? "Discard my changes and reload" : "Reload"}
               </button>
             </span>
           )}
@@ -146,12 +163,30 @@ export function SlideViewer(props: {
         </>
       )}
       {body}
+      {active && deck.asks.length > 0 && (
+        <SaveQuestions
+          asks={deck.asks}
+          onSave={() => void deck.save([...deck.asks])}
+          onClose={deck.dropAsks}
+        />
+      )}
     </section>
   );
 }
 
 // The panes of an open deck, and the actions that act on them.
-function DeckBody({ tabId, deck, active }: { tabId: string; deck: Deck; active: boolean }) {
+function DeckBody({
+  tabId,
+  deck,
+  active,
+  session: sessionRef,
+}: {
+  tabId: string;
+  deck: Deck;
+  active: boolean;
+  /** Where the document controller reaches the typing under way. */
+  session: React.RefObject<TextSession | null>;
+}) {
   const { handle, slides } = deck;
   // The deck opens at the slide and zoom it was left at, as far as it still has that slide.
   const [left] = useState(() => currentPlace(tabId).slides);
@@ -173,6 +208,53 @@ function DeckBody({ tabId, deck, active }: { tabId: string; deck: Deck; active: 
   useSlideSearch(tabId, handle, slides, shown);
   const find = useSlideFind((s) => s.byTab[tabId]);
   const match = find?.open ? find.matches[find.current] : undefined;
+  const [replacing, setReplacing] = useState(0);
+  const [linking, setLinking] = useState(false);
+  // A match of find and replace to select once its slide is read.
+  const [showing, setShowing] = useState<TextRange | null>(null);
+
+  // What the session asks of the view as it stands when it asks.
+  const now = useRef({ slide: slide.id, content: load.content, deck, refresh: load.refresh });
+  useLayoutEffect(() => {
+    now.current = { slide: slide.id, content: load.content, deck, refresh: load.refresh };
+  });
+  // One for each open handle, made with it so that the slide never shows without one.
+  const session = useMemo(() => {
+    if (handle === undefined) return null;
+    return new TextSession({
+      handle,
+      slide: () => now.current.slide,
+      layers: () => now.current.content?.layers ?? [],
+      readOnly: () => now.current.deck.readOnly,
+      say: (text) => useOps.getState().notify(text),
+      changed: (answer) => {
+        now.current.deck.edited(answer);
+        const here = now.current.slide;
+        if (answer.redrawn.includes(here) || answer.layers.some((l) => l.slide === here)) {
+          now.current.refresh();
+        }
+      },
+    });
+  }, [handle]);
+  useEffect(() => {
+    session?.open();
+    sessionRef.current = session;
+    return () => {
+      session?.close();
+      sessionRef.current = null;
+    };
+  }, [session, sessionRef]);
+  const textView = useSyncExternalStore(
+    session ? session.subscribe : subscribeNothing,
+    session ? session.snapshot : noText
+  );
+  useEffect(() => session?.leave(), [session, slide.id]);
+  useEffect(() => {
+    if (!session || !showing || showing.target.slide !== slide.id || !load.content) return;
+    const layer = layerOf(load.content.layers, showing.target.shape);
+    if (layer !== undefined) session.show(showing, layer);
+    setShowing(null);
+  }, [session, showing, slide.id, load.content]);
 
   useEffect(() => {
     notePlace(tabId, { slides: { slide: slide.id, zoom: zoom.fit ? null : zoom.factor } });
@@ -235,13 +317,21 @@ function DeckBody({ tabId, deck, active }: { tabId: string; deck: Deck; active: 
         canReload: () => deckNow.current.phase === "ready",
         canView: () => deckNow.current.phase === "ready",
         openFind: () => useSlideFind.getState().open(tabId),
+        text: () => session,
+        picked: () => session !== null && session.snapshot().selection.kind !== "none",
+        canEdit: () => deckNow.current.phase === "ready" && !deckNow.current.readOnly,
+        undoName: () => deckNow.current.undoName,
+        redoName: () => deckNow.current.redoName,
+        openReplace: () => setReplacing((n) => n + 1),
+        openLink: () => setLinking(true),
+        focusTool: (tool) => document.getElementById(toolId(tabId, tool))?.focus(),
         findStep: (direction) => {
           const found = useSlideFind.getState();
           if (found.byTab[tabId]?.open) found.step(tabId, direction);
           else found.open(tabId);
         },
       }),
-    [tabId, zoomBy, patch, step]
+    [tabId, zoomBy, patch, step, session]
   );
 
   const backend = useCallback(
@@ -249,10 +339,39 @@ function DeckBody({ tabId, deck, active }: { tabId: string; deck: Deck; active: 
     []
   );
 
-  if (handle === undefined) return null;
+  const giveBack = () =>
+    document
+      .querySelector<HTMLElement>(`[data-tab-id="${tabId}"] [data-testid="slide-input"]`)
+      ?.focus();
+
+  if (handle === undefined || session === null) return null;
   return (
     <>
+      {!deck.readOnly && (
+        <TextToolbar
+          tabId={tabId}
+          session={session}
+          view={textView}
+          onLink={() => setLinking(true)}
+          onDone={giveBack}
+        />
+      )}
       <SlideFindBar tabId={tabId} />
+      {replacing > 0 && (
+        <ReplaceBar
+          handle={handle}
+          session={session}
+          slides={slides}
+          current={shown}
+          focus={replacing}
+          onShow={(range) => {
+            const at = slides.findIndex((s) => s.id === range.target.slide);
+            if (at >= 0) setCurrent(at);
+            setShowing(range);
+          }}
+          onClose={() => setReplacing(0)}
+        />
+      )}
       <div className="kern-slides-body">
         {view.strip && (
           <SlideStrip
@@ -282,6 +401,9 @@ function DeckBody({ tabId, deck, active }: { tabId: string; deck: Deck; active: 
             onBackend={backend}
             onOutdated={load.refresh}
             highlight={match && match.slide === slide.id ? match.layer : undefined}
+            session={session}
+            view={textView}
+            edited={deck.edits > 0}
           />
           {view.notes && (
             <aside
@@ -312,34 +434,72 @@ function DeckBody({ tabId, deck, active }: { tabId: string; deck: Deck; active: 
           onCancel={() => patch(tabId, { goTo: false })}
         />
       )}
+      {active && linking && (
+        <LinkDialog
+          slides={slides}
+          onLink={(link) => session.link(link)}
+          onClose={() => setLinking(false)}
+        />
+      )}
     </>
   );
 }
 
-// What the document actions and the close question reach of an open deck. A deck is not changed,
-// so closing it loses nothing and it has nothing to hand to another window, which opens the file.
-function useDeckDocController(tabId: string, deck: Deck): void {
+// What the document actions and the close question reach of an open deck. A deck has no state to
+// hand to another window, so a clean one is opened afresh there and a changed one is not moved:
+// its changes would be lost with this window.
+function useDeckDocController(
+  tabId: string,
+  deck: Deck,
+  session: React.RefObject<TextSession | null>
+): void {
   const latest = useRef(deck);
   useLayoutEffect(() => {
     latest.current = deck;
   });
   useEffect(() => {
     const ready = () => latest.current.phase === "ready";
+    // Keys still with the engine are changes too.
+    const changed = () => latest.current.modified || (session.current?.changing() ?? false);
     return registerDoc(tabId, {
-      save: () => undefined,
+      save: () => {
+        void session.current?.idle().then(() => latest.current.save());
+      },
+      // Saving under another name comes with the rest of the deck's file operations.
       askSaveAs: () => undefined,
-      canSave: () => false,
+      canSave: () => ready() && !latest.current.readOnly && !latest.current.saving && changed(),
       canSaveAs: () => false,
-      whySaveRefused: () =>
-        ready()
-          ? "Kern shows presentations without editing them, so there is nothing to save."
+      whySaveRefused: () => {
+        const d = latest.current;
+        if (!ready()) return null;
+        if (d.saving) return "A save is already under way.";
+        return d.readOnly ? "This presentation is read-only, so it cannot be saved." : null;
+      },
+      closeRisk: () =>
+        ready() && changed()
+          ? { dirty: true, deleted: latest.current.change === "gone", readOnly: false }
           : null,
-      closeRisk: () => null,
-      saveForClose: async () => true,
+      saveForClose: async () => {
+        await session.current?.idle();
+        return latest.current.save();
+      },
       snapshot: () => null,
       settled: ready,
       setMoving: () => undefined,
-      busy: () => false,
+      busy: () => latest.current.saving,
+      whyNotMovable: () =>
+        changed()
+          ? "it has changes that are not saved (save this presentation before moving it to another window)"
+          : null,
     });
-  }, [tabId]);
+  }, [tabId, session]);
 }
+
+/** The layer that draws a shape of the slide: its own, else the first group, which holds it. */
+function layerOf(layers: readonly SlideLayer[], shape: number): number | undefined {
+  const own = layers.find((l) => isOwnLayer(l.id) && shapeOf(l.id) === shape);
+  return (own ?? layers.find((l) => isOwnLayer(l.id) && l.kind === "group"))?.id;
+}
+
+const subscribeNothing = () => () => undefined;
+const noText = () => NO_TEXT_VIEW;

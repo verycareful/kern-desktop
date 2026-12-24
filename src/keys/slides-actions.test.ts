@@ -3,6 +3,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import type { WirePath } from "../ipc";
 import { registerSlides, type SlidesController } from "../slides/slides-controller";
+import { inScope, SLIDE_KEYS_ATTR } from "./file-keys";
 import { useTabs } from "../store/tabs";
 import {
   currentContext,
@@ -28,6 +29,14 @@ const controller = (): SlidesController => ({
   canView: () => true,
   openFind: vi.fn(),
   findStep: vi.fn(),
+  text: () => null,
+  picked: () => false,
+  canEdit: () => false,
+  undoName: () => null,
+  redoName: () => null,
+  openReplace: vi.fn(),
+  openLink: vi.fn(),
+  focusTool: vi.fn(),
 });
 
 const IDS = [
@@ -87,5 +96,66 @@ test("deck_actions_are_off_for_other_documents_and_share_keys_with_no_one_else",
   useTabs.getState().openDoc(p("/a/book.pdf"), "pdf");
   registerSlides(useTabs.getState().activeId as string, controller());
   for (const id of IDS) expect(isEnabled(getAction(id), currentContext()), id).toBe(false);
+  expect(findDuplicateBindings()).toEqual([]);
+});
+
+const TEXT_IDS = [
+  "slides.undo",
+  "slides.redo",
+  "slides.replace",
+  ...[
+    "selectAll",
+    "bold",
+    "italic",
+    "underline",
+    "strike",
+    "superscript",
+    "subscript",
+    "baseline",
+    "larger",
+    "smaller",
+    "font",
+    "size",
+    "colour",
+    "highlight",
+    "noHighlight",
+    "alignLeft",
+    "alignCenter",
+    "alignRight",
+    "justify",
+    "bullets",
+    "numbering",
+    "indent",
+    "outdent",
+    "spacing100",
+    "spacing150",
+    "spacing200",
+    "copyFormat",
+    "pasteFormat",
+    "link",
+    "unlink",
+  ].map((id) => `slides.text.${id}`),
+];
+
+test("the_slide_keys_leave_every_other_field_its_own", () => {
+  const slide = document.createElement("textarea");
+  slide.setAttribute(SLIDE_KEYS_ATTR, "true");
+  const find = document.createElement("input");
+  expect(inScope("slide", slide)).toBe(true);
+  expect(inScope("slide", document.body)).toBe(true);
+  expect(inScope("slide", find)).toBe(false);
+  for (const id of TEXT_IDS) expect(getAction(id).scope, id).toBe("slide");
+});
+
+test("every_text_action_has_a_menu_entry_or_shortcut", () => {
+  const id = openDeck();
+  registerSlides(id, controller());
+  const tab = useTabs.getState().tabs.find((t) => t.id === id)!;
+  const listed = menuSections(tab).flatMap((s) => s.actions.map((a) => a.id));
+  expect(listed).toEqual(expect.arrayContaining(TEXT_IDS));
+  // Nothing of the table's deck actions is left out of this list.
+  expect(listed.filter((a) => a.startsWith("slides.text."))).toEqual(
+    TEXT_IDS.filter((a) => a.startsWith("slides.text."))
+  );
   expect(findDuplicateBindings()).toEqual([]);
 });

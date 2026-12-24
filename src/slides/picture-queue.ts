@@ -6,7 +6,8 @@ import type { Want } from "./layer-plan";
 
 // The pictures of a slide are asked for one at a time, in the order given: the engine paints on
 // one thread, so more in flight would only wait there and could not be taken back in order. A
-// picture no longer wanted is cancelled, and one that arrives anyway is dropped.
+// picture no longer wanted is cancelled, and one that arrives anyway is dropped. One whose layer
+// merely changed again is let finish: while typing, cancelling it would leave nothing to show.
 
 export interface PictureSource {
   draw(want: Want, job: number): Promise<SlidePicture>;
@@ -18,9 +19,13 @@ export interface PictureSource {
 export const wantKey = (w: Want): string =>
   `${w.layer}/${w.revision}/${w.scale}/${w.area ? w.area.join(",") : "whole"}`;
 
+/** Whether `w` asks for the same picture of a later revision of the layer. */
+const isNewer = (w: Want, than: Want): boolean =>
+  w.revision > than.revision && wantKey({ ...w, revision: than.revision }) === wantKey(than);
+
 export class PictureQueue {
   private waiting: Want[] = [];
-  private current: { key: string; job: number; dropped: boolean } | null = null;
+  private current: { key: string; want: Want; job: number; dropped: boolean } | null = null;
   private closed = false;
 
   constructor(private readonly source: PictureSource) {}
@@ -33,7 +38,8 @@ export class PictureQueue {
     if (current) {
       const kept = waiting.some((w) => wantKey(w) === current.key);
       if (kept) waiting = waiting.filter((w) => wantKey(w) !== current.key);
-      if (current.dropped === false && !kept) {
+      const outrun = waiting.some((w) => isNewer(w, current.want));
+      if (current.dropped === false && !kept && !outrun) {
         current.dropped = true;
         void this.source.cancel(current.job).catch(() => undefined);
       } else if (kept) {
@@ -54,7 +60,7 @@ export class PictureQueue {
     if (this.current) return;
     const want = this.waiting.shift();
     if (!want) return;
-    const current = { key: wantKey(want), job: nextJobId(), dropped: false };
+    const current = { key: wantKey(want), want, job: nextJobId(), dropped: false };
     this.current = current;
     void this.source
       .draw(want, current.job)

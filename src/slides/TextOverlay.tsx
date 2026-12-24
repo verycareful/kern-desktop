@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
+import type { SlideLayer } from "../ipc";
+import { layerTransform } from "./text-model";
+import type { TextView } from "./text-session";
+
+// The object picked, the selection and the caret, drawn over the slide in slide points and turned
+// with their layer.
+export function TextOverlay(props: {
+  view: TextView;
+  layers: readonly SlideLayer[];
+  /** The size of the slide in points. */
+  width: number;
+  height: number;
+}) {
+  const { view, width, height } = props;
+  const selection = view.selection;
+  if (selection.kind === "none") return null;
+  const layer = props.layers.find((l) => l.id === selection.layer);
+  if (!layer) return null;
+  const [x, y, w, h] = layer.rect;
+  const caret = selection.kind === "text" && view.quads.length === 0 ? view.caret : null;
+  return (
+    <svg
+      className="kern-slide-overlay"
+      viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio="none"
+      aria-hidden
+    >
+      <g transform={layerTransform(layer)}>
+        <rect
+          className="kern-slide-picked"
+          data-testid="slide-picked"
+          data-mode={selection.kind}
+          x={x}
+          y={y}
+          width={w}
+          height={h}
+        />
+        {view.quads.map((quad, i) => (
+          <polygon
+            key={i}
+            className="kern-slide-selection"
+            data-testid="slide-selection"
+            points={quad.map(([px, py]) => `${px},${py}`).join(" ")}
+          />
+        ))}
+        {caret && (
+          <line
+            // A new element where the caret moved starts its blink over, shown.
+            key={`${caret.top.join()}/${caret.bottom.join()}`}
+            className="kern-slide-caret"
+            data-testid="slide-caret"
+            x1={caret.top[0]}
+            y1={caret.top[1]}
+            x2={caret.bottom[0]}
+            y2={caret.bottom[1]}
+          />
+        )}
+      </g>
+    </svg>
+  );
+}

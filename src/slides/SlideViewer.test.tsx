@@ -340,12 +340,13 @@ test("the_processor_is_said_with_why_and_the_graphics_card_can_be_tried_again", 
     opened({ backend: { gpu: false, reason: "AfterCrash", detail: "" } })
   );
   ipc.slidesTryGpuAgain.mockResolvedValue({ backend: GPU });
+  // Its pictures say the same: one that said otherwise would take the notice away.
+  ipc.slidesRender.mockResolvedValue(
+    picture({ backend: { gpu: false, reason: "AfterCrash", detail: "" } })
+  );
   const { unmount } = mount();
   expect(await screen.findByTestId("slides-processor")).toHaveTextContent(
     "Kern stopped while drawing on the graphics card last time."
-  );
-  ipc.slidesRender.mockResolvedValue(
-    picture({ backend: { gpu: false, reason: "AfterCrash", detail: "" } })
   );
   await settled();
   fireEvent.click(screen.getByRole("button", { name: "Try the graphics card again" }));
@@ -395,13 +396,13 @@ test("a_change_on_disk_offers_to_reload", async () => {
   unmount();
 });
 
-test("a_deck_has_nothing_to_save_and_loses_nothing_on_closing", async () => {
+test("an_unchanged_deck_has_nothing_to_save_and_loses_nothing_on_closing", async () => {
   const { unmount } = mount();
   await screen.findByTestId("slide-scroll");
   const doc = docController("t1")!;
   expect(doc.canSave()).toBe(false);
   expect(doc.canSaveAs()).toBe(false);
   expect(doc.closeRisk()).toBeNull();
-  expect(doc.whySaveRefused()).toContain("nothing to save");
+  expect(doc.whySaveRefused()).toBeNull();
   unmount();
 });

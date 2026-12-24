@@ -131,3 +131,126 @@
 .kern-slide-notes-none {
   color: var(--kern-text-dim);
 }
+
+/* The object picked, the selection and the caret (TextOverlay.tsx). Strokes keep their width at
+   every zoom. */
+.kern-slide-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.kern-slide-picked {
+  fill: none;
+  stroke: var(--kern-accent);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+.kern-slide-picked[data-mode="text"] {
+  stroke-dasharray: 4 3;
+}
+
+.kern-slide-selection {
+  fill: var(--kern-accent);
+  fill-opacity: 0.3;
+}
+
+.kern-slide-caret {
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+  /* Seen on dark and light slides alike. */
+  mix-blend-mode: difference;
+  stroke: #fff;
+  animation: kern-slide-caret 1.06s step-end infinite;
+}
+
+@keyframes kern-slide-caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* The text area that takes the keys (TextInput.tsx): at the caret, and not seen. */
+.kern-slide-input {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1.2em;
+  padding: 0;
+  border: 0;
+  outline: none;
+  opacity: 0;
+  resize: none;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.kern-slide-stage[data-editable="true"] {
+  cursor: text;
+}
+
+/* The text tools over the slide (TextToolbar.tsx). */
+.kern-slide-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  color: var(--kern-text);
+  background: var(--kern-surface);
+  border-bottom: 1px solid var(--kern-border);
+}
+
+.kern-slide-tools button {
+  min-width: 28px;
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 4px;
+  color: var(--kern-text);
+  font: inherit;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--kern-radius-small);
+  cursor: pointer;
+}
+
+.kern-slide-tools button:hover:not(:disabled) {
+  background: var(--kern-accent-soft);
+}
+
+.kern-slide-tools button[aria-pressed="true"] {
+  border-color: var(--kern-accent);
+  background: var(--kern-accent-soft);
+}
+
+.kern-slide-tools button:disabled,
+.kern-slide-tools input:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.kern-slide-tools input[type="text"],
+.kern-slide-tools input[type="number"] {
+  width: 5em;
+}
+
+.kern-slide-tools input[name="font"] {
+  width: 11em;
+}
+
+.kern-slide-tools input[type="color"] {
+  width: 32px;
+  height: 28px;
+  padding: 2px;
+}
+
+.kern-slide-tools-gap {
+  width: 8px;
+}

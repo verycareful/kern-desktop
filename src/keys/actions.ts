@@ -50,6 +50,7 @@ import {
 } from "../pdf/panel-placement";
 import { pdfController } from "../pdf/pdf-controller";
 import { slidesController, type SlidesController } from "../slides/slides-controller";
+import type { TextSession } from "../slides/text-session";
 import { moveTabToWindow } from "../shell/move-doc";
 import { closeTab } from "../shell/useCloseGuard";
 import { openAsEditor } from "../shell/layout-switch";
@@ -150,8 +151,9 @@ export type Action = {
    * "view": the shortcut acts only while the keyboard is in the folder view or the tab row
    * (keys/file-keys.ts). "tree": only while it is in the folder tree, aimed at the tree's current
    * row (the pointer's row for a mouse button). Menus are not limited.
+   * "slide": on a slide's text or outside any field.
    */
-  scope?: "view" | "tree";
+  scope?: "view" | "tree" | "slide";
   /**
    * "tab": the action's mouse binds answer only over a tab of the tab strip, and aim it at that
    * tab, not the one in front (Close tab).
@@ -1972,6 +1974,134 @@ const slideActions: Action[] = [
   },
 ];
 
+// Typing on a slide: what the text tools do, each in the menu. Those that change text act from
+// the slide or from outside any field.
+function slideText(
+  id: string,
+  label: string,
+  keys: string[],
+  call: (text: TextSession, deck: SlidesController) => void
+): Action {
+  return {
+    id: `slides.text.${id}`,
+    label,
+    area: "Edit",
+    keys,
+    when: "doc",
+    docKind: "slides",
+    inEditable: true,
+    scope: "slide",
+    enabled: (c) => {
+      const deck = slidesOf(c);
+      return deck !== undefined && deck.canEdit() && deck.picked();
+    },
+    refusal: (c) => {
+      const deck = slidesOf(c);
+      if (!deck) return null;
+      return deck.canEdit()
+        ? "Click into the text of a slide first."
+        : "This presentation is read-only.";
+    },
+    run: (c) => {
+      const deck = slidesOf(c);
+      const text = deck?.text();
+      if (deck && text) call(text, deck);
+    },
+  };
+}
+
+function slideHistory(
+  id: "undo" | "redo",
+  label: string,
+  keys: string[],
+  name: (deck: SlidesController) => string | null
+): Action {
+  return {
+    id: `slides.${id}`,
+    label,
+    menuLabel: () => {
+      const deck = slidesOf(currentContext());
+      const what = deck ? name(deck) : null;
+      return what ? `${label} ${STEP_NAMES[what] ?? what}` : label;
+    },
+    area: "Edit",
+    keys,
+    when: "doc",
+    docKind: "slides",
+    inEditable: true,
+    scope: "slide",
+    enabled: (c) => {
+      const deck = slidesOf(c);
+      return deck !== undefined && deck.canEdit() && name(deck) !== null;
+    },
+    run: (c) => slidesOf(c)?.text()?.[id](),
+  };
+}
+
+/** The engine's names of the steps of undo, as the menu says them. */
+const STEP_NAMES: Record<string, string> = {
+  typing: "typing",
+  delete: "deleting",
+  newParagraph: "new paragraph",
+  joinParagraphs: "joining paragraphs",
+  textStyle: "text formatting",
+  paragraphStyle: "paragraph formatting",
+  list: "list formatting",
+  link: "link",
+  replaceAll: "replace all",
+  formatPainter: "format painter",
+};
+
+const slideTextActions: Action[] = [
+  slideHistory("undo", "Undo", ["Ctrl+Z"], (d) => d.undoName()),
+  slideHistory("redo", "Redo", ["Ctrl+Y", "Ctrl+Shift+Z"], (d) => d.redoName()),
+  slideText("selectAll", "Select all the text", [], (t) => t.selectAll()),
+  // Ctrl+B is the left panel's everywhere (panel.left.toggle), so Bold has no key of its own.
+  slideText("bold", "Bold", [], (t) => t.toggle("bold")),
+  slideText("italic", "Italic", ["Ctrl+I"], (t) => t.toggle("italic")),
+  slideText("underline", "Underline", ["Ctrl+U"], (t) => t.toggle("underline")),
+  slideText("strike", "Strikethrough", [], (t) => t.toggle("strike")),
+  slideText("superscript", "Superscript", [], (t) => t.script("super")),
+  slideText("subscript", "Subscript", [], (t) => t.script("sub")),
+  slideText("baseline", "Neither superscript nor subscript", [], (t) => t.script("normal")),
+  slideText("larger", "Increase font size", ["Ctrl+]", "Ctrl+Shift+>"], (t) => t.stepSize(1)),
+  slideText("smaller", "Decrease font size", ["Ctrl+[", "Ctrl+Shift+<"], (t) => t.stepSize(-1)),
+  slideText("font", "Font…", ["Ctrl+Shift+F"], (_, d) => d.focusTool("font")),
+  slideText("size", "Font size…", ["Ctrl+Shift+P"], (_, d) => d.focusTool("size")),
+  slideText("colour", "Text colour…", [], (_, d) => d.focusTool("colour")),
+  slideText("highlight", "Highlight colour…", [], (_, d) => d.focusTool("highlight")),
+  slideText("noHighlight", "Remove highlight", [], (t) => t.format({ highlight: "none" })),
+  slideText("alignLeft", "Align left", ["Ctrl+L"], (t) => t.paragraph({ align: "left" })),
+  slideText("alignCenter", "Center", ["Ctrl+E"], (t) => t.paragraph({ align: "center" })),
+  slideText("alignRight", "Align right", ["Ctrl+R"], (t) => t.paragraph({ align: "right" })),
+  slideText("justify", "Justify", ["Ctrl+J"], (t) => t.paragraph({ align: "justify" })),
+  slideText("bullets", "Bullets", [], (t) => t.list("bullet")),
+  slideText("numbering", "Numbering", [], (t) => t.list("numbered")),
+  slideText("indent", "Increase list level", ["Alt+Shift+ArrowRight"], (t) => t.indent(1)),
+  slideText("outdent", "Decrease list level", ["Alt+Shift+ArrowLeft"], (t) => t.indent(-1)),
+  ...[100, 150, 200].map((percent) =>
+    slideText(`spacing${percent}`, `Line spacing ${percent / 100}`, [], (t) =>
+      t.paragraph({ line: { percent } })
+    )
+  ),
+  slideText("copyFormat", "Copy formatting", ["Ctrl+Shift+C"], (t) => t.copyFormat()),
+  slideText("pasteFormat", "Paste formatting", ["Ctrl+Shift+V"], (t) => t.pasteFormat()),
+  slideText("link", "Link…", ["Ctrl+K"], (_, d) => d.openLink()),
+  slideText("unlink", "Remove link", [], (t) => t.link(null)),
+  {
+    id: "slides.replace",
+    label: "Find and replace",
+    area: "Edit",
+    keys: ["Ctrl+H"],
+    when: "doc",
+    docKind: "slides",
+    inEditable: true,
+    scope: "slide",
+    enabled: (c) => slidesOf(c)?.canEdit() ?? false,
+    run: (c) => slidesOf(c)?.openReplace(),
+  },
+];
+
 // The zoom keys: Ctrl+plus is Ctrl+= on a layout whose plus shares a key with =, and Ctrl+Shift
 // plus on one that types it with Shift. The view takes them while a PDF is in front.
 const pdfActions: Action[] = [
@@ -2084,6 +2214,7 @@ const pdfActions: Action[] = [
     area: "Edit",
     keys: [...keys],
     when: "doc",
+    docKind: "pdf",
     enabled: (c) => pdfOf(c)?.canEdit() ?? false,
     run: (c) => pdfOf(c)?.rotate(degrees, scope),
   })),
@@ -2269,6 +2400,7 @@ const pdfActions: Action[] = [
     area: "Edit",
     keys: ["Ctrl+Z"],
     when: "doc",
+    docKind: "pdf",
     enabled: (c) => pdfOf(c)?.canUndo() ?? false,
     run: (c) => pdfOf(c)?.undo(),
   },
@@ -2278,6 +2410,7 @@ const pdfActions: Action[] = [
     area: "Edit",
     keys: ["Ctrl+Y", "Ctrl+Shift+Z"],
     when: "doc",
+    docKind: "pdf",
     enabled: (c) => pdfOf(c)?.canRedo() ?? false,
     run: (c) => pdfOf(c)?.redo(),
   },
@@ -2290,6 +2423,7 @@ actions.push(
   ...markdownFindActions,
   ...pdfActions,
   ...slideActions,
+  ...slideTextActions,
   ...trashActions,
   ...placeActions,
   ...pinnedActions,

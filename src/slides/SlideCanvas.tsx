@@ -5,6 +5,7 @@ import {
   slidesCancel,
   slidesRender,
   type Backend,
+  type Point,
   type SlideBox,
   type SlideContent,
   type SlideLayer,
@@ -15,6 +16,10 @@ import {
 import { errorText } from "../ops/error-text";
 import { clampZoom, CSS_PX_PER_PT, factorOf, PAGE_MARGIN, type Zoom } from "../pdf/page-geometry";
 import { fitFactor, intersect, satisfies, wantsOf, type Held, type Want } from "./layer-plan";
+import { fromLayer } from "./text-model";
+import type { TextSession, TextView } from "./text-session";
+import { TextInput } from "./TextInput";
+import { TextOverlay } from "./TextOverlay";
 import { PictureQueue, wantKey } from "./picture-queue";
 import { paintSlidePixels } from "./pixels";
 
@@ -40,8 +45,8 @@ interface Pictures {
 
 // One slide: its layers as canvases, placed and turned by CSS. A layer is drawn at the scale the
 // view shows it at, the part in view first when it sticks out of the view. Until a picture of the
-// new scale arrives, the one held is stretched, and a picture of an older revision is never
-// shown.
+// new scale arrives, the one held is stretched. A picture of an older revision is not shown,
+// except after a change made here: the object as it was stays until it is drawn as it is.
 export function SlideCanvas(props: {
   handle: SlidesHandle;
   slide: number;
@@ -61,8 +66,13 @@ export function SlideCanvas(props: {
   onOutdated(): void;
   /** The layer of the match in view, outlined. */
   highlight?: number;
+  /** Typing and selection on the slide. */
+  session: TextSession;
+  view: TextView;
+  /** The deck was changed here since it was opened. */
+  edited: boolean;
 }) {
-  const { handle, slide, width, height, content, zoom } = props;
+  const { handle, slide, width, height, content, zoom, session } = props;
   const scroll = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ width: 0, height: 0, left: 0, top: 0 });
   const [pictures, setPictures] = useState<ReadonlyMap<number, Pictures>>(() => new Map());
@@ -215,6 +225,51 @@ export function SlideCanvas(props: {
     props.onStep(to);
   };
 
+  const stage = useRef<HTMLDivElement>(null);
+  /** Where the pointer is, in slide points. */
+  const slidePoint = (e: { clientX: number; clientY: number }): Point | null => {
+    const box = stage.current?.getBoundingClientRect();
+    if (!box) return null;
+    return [(e.clientX - box.left) / cssPerPt, (e.clientY - box.top) / cssPerPt];
+  };
+  const release = useRef<() => void>(() => undefined);
+  useEffect(() => () => release.current(), []);
+  const onMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    // Not the main button, or a press on a scroll bar, which lies past the view's own box.
+    const onBar =
+      e.target === el &&
+      (e.nativeEvent.offsetX > el.clientWidth || e.nativeEvent.offsetY > el.clientHeight);
+    if (e.button !== 0 || onBar) return;
+    const at = slidePoint(e);
+    if (!at) return;
+    e.preventDefault();
+    el.focus({ preventScroll: true });
+    session.press(at, { shift: e.shiftKey, count: e.detail });
+    const move = (m: MouseEvent) => {
+      const to = slidePoint(m);
+      if (to) session.drag(to);
+    };
+    const up = () => {
+      release.current();
+      session.release();
+    };
+    release.current();
+    release.current = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      release.current = () => undefined;
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
+
+  // The foot of the caret, where the input method's window opens.
+  const picked = props.view.selection;
+  const held = picked.kind === "none" ? undefined : layers.find((l) => l.id === picked.layer);
+  const foot =
+    held && props.view.caret ? fromLayer(held, props.view.caret.bottom) : (null as Point | null);
+
   const broken = [...failed.values()];
 
   return (
@@ -227,6 +282,7 @@ export function SlideCanvas(props: {
       data-testid="slide-scroll"
       onScroll={measure}
       onKeyDown={onKeyDown}
+      onMouseDown={onMouseDown}
     >
       {props.error && (
         <div className="kern-doc-note" role="alert" data-testid="slide-failed">
@@ -242,6 +298,7 @@ export function SlideCanvas(props: {
       {content && (
         <div className="kern-slide-content" style={{ width: contentWidth, height: contentHeight }}>
           <div
+            ref={stage}
             className="kern-slide-stage"
             style={{ left: stageLeft, top: stageTop, width: stageWidth, height: stageHeight }}
             data-testid="slide-stage"
@@ -255,8 +312,15 @@ export function SlideCanvas(props: {
                 scale={scale}
                 cssPerPt={cssPerPt}
                 highlighted={props.highlight === layer.id}
+                keep={props.edited}
               />
             ))}
+            <TextOverlay view={props.view} layers={layers} width={width} height={height} />
+            <TextInput
+              session={session}
+              view={props.view}
+              at={foot && [foot[0] * cssPerPt, foot[1] * cssPerPt]}
+            />
           </div>
         </div>
       )}
@@ -280,6 +344,8 @@ function LayerView(props: {
   scale: number;
   cssPerPt: number;
   highlighted: boolean;
+  /** Pictures of an earlier revision stand in until one of this revision arrives. */
+  keep: boolean;
 }) {
   const { layer, scale, cssPerPt } = props;
   const [x, y, w, h] = layer.rect;
@@ -289,8 +355,9 @@ function LayerView(props: {
       ? `rotate(${layer.rotation}deg) ${flips}`
       : undefined;
   const fresh = (d: Drawn | undefined) => (d && d.revision === layer.revision ? d : undefined);
-  const whole = fresh(props.pictures?.whole);
-  const part = fresh(props.pictures?.part);
+  let whole = fresh(props.pictures?.whole);
+  let part = fresh(props.pictures?.part);
+  if (!whole && !part && props.keep) ({ whole, part } = props.pictures ?? {});
   // A part is shown where no whole is held, or where it is sharper than the whole held.
   const shown = part && (!whole || (part.scale === scale && whole.scale !== scale)) ? part : null;
   const hole = shown && whole && shown.area ? holeFor(whole, shown, cssPerPt) : undefined;

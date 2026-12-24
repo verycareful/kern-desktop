@@ -84,7 +84,8 @@ test("the_document_actions_are_in_the_table_the_menu_and_bind_each_key_once", ()
 
 test("the_folder_keys_do_not_fire_while_the_focus_is_in_the_editor", () => {
   const doc = useTabs.getState().tabs[1]!;
-  // Nothing that applies to a document tab and fires in an editable field takes these keys.
+  // Nothing that applies to a document tab and fires in an editable field takes these keys. A
+  // slide's keys act in no field but the slide's own (scope "slide").
   for (const key of [
     "Ctrl+Z",
     "Ctrl+Y",
@@ -99,7 +100,8 @@ test("the_folder_keys_do_not_fire_while_the_focus_is_in_the_editor", () => {
     "F2",
   ]) {
     const hits = actions.filter(
-      (a) => a.keys.includes(key) && appliesTo(a, doc) && a.inEditable === true
+      (a) =>
+        a.keys.includes(key) && appliesTo(a, doc) && a.inEditable === true && a.scope !== "slide"
     );
     expect(
       hits.map((a) => a.id),

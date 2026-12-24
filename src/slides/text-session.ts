@@ -1,0 +1,860 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
+import {
+  slidesCaret,
+  slidesCommit,
+  slidesCompose,
+  slidesCopyStyle,
+  slidesEdit,
+  slidesHit,
+  slidesHitLayer,
+  slidesMoveCaret,
+  slidesParagraphs,
+  slidesRedo,
+  slidesSelection,
+  slidesSelectionStyle,
+  slidesUndo,
+  toWireError,
+  type CaretMovement,
+  type CaretShape,
+  type ListKind,
+  type ParagraphChange,
+  type Point,
+  type RunStyle,
+  type SelectionStyle,
+  type SlideEdit,
+  type SlideLayer,
+  type SlideLink,
+  type SlidesChanged,
+  type SlidesHandle,
+  type TextPos,
+  type TextRange,
+  type TextTarget,
+  LINE_BREAK,
+} from "../ipc";
+import { errorText } from "../ops/error-text";
+import {
+  clampPos,
+  endOf,
+  isOwnLayer,
+  onEdge,
+  ordered,
+  ownLayerAt,
+  samePos,
+  shapeOf,
+  textBetween,
+  toLayer,
+  wordAt,
+} from "./text-model";
+
+// Typing and selection on one deck. Everything a key, the pointer or a toolbar asks for is a job,
+// run one after the other in the order asked: each reads the caret the one before left, so keys
+// struck faster than the engine answers still land in order. Where the caret and the selection are
+// drawn comes from the engine's answers, read once the jobs waiting are done.
+
+/** The sizes the size steps go through, in points, as PowerPoint's list. */
+export const FONT_SIZES = [
+  8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 44, 48, 54, 60, 66, 72, 80, 88, 96,
+] as const;
+/** The deepest paragraph level a list has (ECMA-376 21.1.2.2.7, `lvl` 0 to 8). */
+const DEEPEST_LEVEL = 8;
+const SUPERSCRIPT_PERCENT = 30;
+const SUBSCRIPT_PERCENT = -25;
+const BULLET = "•";
+const NUMBERING = "arabicPeriod";
+
+export type Selection =
+  | { kind: "none" }
+  | { kind: "object"; layer: number }
+  | {
+      kind: "text";
+      layer: number;
+      target: TextTarget;
+      anchor: TextPos;
+      focus: TextPos;
+      upstream: boolean;
+      /** What moving up and down keeps to, until the caret moves otherwise. */
+      column: number | null;
+    };
+
+export interface TextView {
+  selection: Selection;
+  /** Where the caret stands, in the layer's own frame. */
+  caret: CaretShape | null;
+  quads: readonly (readonly Point[])[];
+  /** The look of the selected text, or of the object's text. */
+  style: SelectionStyle | null;
+  /** Asked for at the caret, and taken by the next typed text. */
+  pending: RunStyle;
+  /** The format painter holds a style, given to the next selection. */
+  painting: boolean;
+}
+
+export const NO_TEXT_VIEW: TextView = {
+  selection: { kind: "none" },
+  caret: null,
+  quads: [],
+  style: null,
+  pending: {},
+  painting: false,
+};
+
+export interface TextHost {
+  handle: SlidesHandle;
+  /** The slide in view. */
+  slide(): number;
+  /** Its layers, the back most first. */
+  layers(): readonly SlideLayer[];
+  /** The deck changed: draw again, and say whether there is something to save. */
+  changed(answer: SlidesChanged): void;
+  say(text: string): void;
+  /** The file cannot be written, so it is not changed either. */
+  readOnly(): boolean;
+}
+
+export interface Press {
+  shift: boolean;
+  /** 1 for a click, 2 for a double and 3 or more for a triple click. */
+  count: number;
+}
+
+type Job =
+  | { kind: "type"; text: string }
+  | { kind: "drag"; at: Point }
+  | { kind: "compose"; text: string }
+  | { kind: "run"; run: () => Promise<void> };
+
+const styled = (style: RunStyle) => Object.keys(style).length > 0;
+
+/** The engine found no text where one was asked for. */
+const noText = (e: unknown): boolean => {
+  const kind = toWireError(e).kind;
+  return kind === "NoText" || kind === "BadPosition" || kind === "NoShape";
+};
+
+export class TextSession {
+  private view: TextView = NO_TEXT_VIEW;
+  private readonly listeners = new Set<() => void>();
+  private jobs: Job[] = [];
+  private running: Promise<void> | null = null;
+  /** The range an input method composes now. */
+  private composing: TextRange | null = null;
+  /** The job being done. */
+  private job: Job | null = null;
+  /** The paragraphs of the body in hand, as of the last refresh. */
+  private paragraphs: readonly string[] = [];
+  private closed = false;
+
+  constructor(private readonly host: TextHost) {}
+
+  snapshot = (): TextView => this.view;
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  /** Typed or composed text is still on its way to the deck. */
+  changing(): boolean {
+    return [this.job, ...this.jobs].some((j) => j?.kind === "type" || j?.kind === "compose");
+  }
+
+  /** Resolves once every job asked for is done. */
+  idle(): Promise<void> {
+    return this.running ?? Promise.resolve();
+  }
+
+  open(): void {
+    this.closed = false;
+  }
+
+  close(): void {
+    this.closed = true;
+    this.jobs = [];
+  }
+
+  // What the pointer asks.
+
+  press(at: Point, press: Press): void {
+    this.run(() => this.onPress(at, press));
+  }
+
+  drag(at: Point): void {
+    const last = this.jobs[this.jobs.length - 1];
+    if (last?.kind === "drag") last.at = at;
+    else this.push({ kind: "drag", at });
+  }
+
+  /** The button came up: the format painter gives its style to what is selected now. */
+  release(): void {
+    this.run(async () => {
+      const selection = this.view.selection;
+      if (!this.view.painting || selection.kind !== "text") return;
+      this.patch({ painting: false });
+      await this.edit([{ type: "applyStyle", range: this.wordRange(await this.selected()) }]);
+    });
+  }
+
+  /** Leaves the text and the object alone, as another slide comes into view. */
+  leave(): void {
+    this.run(async () => {
+      this.select({ kind: "none" });
+    });
+  }
+
+  // What keys ask.
+
+  type(text: string): void {
+    if (text === "") return;
+    const last = this.jobs[this.jobs.length - 1];
+    if (last?.kind === "type") last.text += text;
+    else this.push({ kind: "type", text });
+  }
+
+  /** A new paragraph, or with `soft` a line break inside this one. */
+  newLine(soft: boolean): void {
+    this.run(async () => {
+      if (this.view.selection.kind === "object") await this.enterText(this.view.selection.layer);
+      else await this.insert(soft ? LINE_BREAK : "\n");
+    });
+  }
+
+  compose(text: string): void {
+    const last = this.jobs[this.jobs.length - 1];
+    if (last?.kind === "compose") last.text = text;
+    else this.push({ kind: "compose", text });
+  }
+
+  commit(): void {
+    this.run(async () => this.endComposing());
+  }
+
+  erase(forward: boolean, word: boolean): void {
+    this.run(() => this.onErase(forward, word));
+  }
+
+  move(movement: CaretMovement | "lineUp" | "lineDown", extend: boolean): void {
+    this.run(() => this.onMove(movement, extend));
+  }
+
+  /** To the start of this paragraph or the one before, or of the one after. */
+  moveParagraph(direction: 1 | -1, extend: boolean): void {
+    this.run(async () => {
+      const s = this.view.selection;
+      if (s.kind !== "text") return;
+      const paragraphs = await this.read(s.target);
+      const { paragraph, offset } = s.focus;
+      let to: TextPos;
+      if (direction === -1) {
+        to = { paragraph: offset > 0 ? paragraph : Math.max(0, paragraph - 1), offset: 0 };
+      } else if (paragraph + 1 < paragraphs.length) {
+        to = { paragraph: paragraph + 1, offset: 0 };
+      } else {
+        to = endOf(paragraphs);
+      }
+      this.moveTo(to, extend, false);
+    });
+  }
+
+  /** To the first or the last place of the body. */
+  moveBody(end: boolean, extend: boolean): void {
+    this.run(async () => {
+      const s = this.view.selection;
+      if (s.kind !== "text") return;
+      const paragraphs = await this.read(s.target);
+      this.moveTo(end ? endOf(paragraphs) : { paragraph: 0, offset: 0 }, extend, false);
+    });
+  }
+
+  selectAll(): void {
+    this.run(async () => {
+      const s = this.view.selection;
+      if (s.kind === "object") await this.enterText(s.layer);
+      const now = this.view.selection;
+      if (now.kind !== "text") return;
+      const paragraphs = await this.read(now.target);
+      this.select({
+        ...now,
+        anchor: { paragraph: 0, offset: 0 },
+        focus: endOf(paragraphs),
+        upstream: false,
+        column: null,
+      });
+    });
+  }
+
+  /** Tab: a list level at the start of a list paragraph, a tab in text, else the next object. */
+  tab(shift: boolean): void {
+    this.run(() => this.onTab(shift));
+  }
+
+  /** Out one step: from the text to its object, from an object to nothing. */
+  escape(): void {
+    this.run(async () => {
+      const s = this.view.selection;
+      this.patch({ painting: false });
+      if (s.kind === "text") this.select({ kind: "object", layer: s.layer });
+      else this.select({ kind: "none" });
+    });
+  }
+
+  // What the toolbar and the menus ask.
+
+  toggle(property: "bold" | "italic" | "underline" | "strike"): void {
+    this.run(async () => {
+      const range = await this.formatRange();
+      if (!range) return;
+      const on =
+        this.view.pending[property] ??
+        (await slidesSelectionStyle(this.host.handle, range))[property] === "on";
+      await this.applyRun(range, { [property]: !on });
+    });
+  }
+
+  format(style: RunStyle): void {
+    this.run(async () => {
+      const range = await this.formatRange();
+      if (range) await this.applyRun(range, style);
+    });
+  }
+
+  script(kind: "super" | "sub" | "normal"): void {
+    const baseline =
+      kind === "super" ? SUPERSCRIPT_PERCENT : kind === "sub" ? SUBSCRIPT_PERCENT : 0;
+    this.format({ baseline });
+  }
+
+  stepSize(direction: 1 | -1): void {
+    this.run(async () => {
+      const range = await this.formatRange();
+      if (!range) return;
+      const first = { ...range, to: range.from };
+      const size =
+        this.view.pending.size ?? (await slidesSelectionStyle(this.host.handle, first)).size;
+      if (size === null) return;
+      const next =
+        direction === 1
+          ? FONT_SIZES.find((s) => s > size)
+          : [...FONT_SIZES].reverse().find((s) => s < size);
+      if (next !== undefined) await this.applyRun(range, { size: next });
+    });
+  }
+
+  paragraph(change: ParagraphChange): void {
+    this.run(async () => {
+      const range = await this.formatRange();
+      if (range) await this.edit([{ type: "setParagraphStyle", range, change }]);
+    });
+  }
+
+  indent(direction: 1 | -1): void {
+    this.run(() => this.onIndent(direction));
+  }
+
+  list(kind: "bullet" | "numbered"): void {
+    this.run(async () => {
+      const range = await this.formatRange();
+      if (!range) return;
+      const style = await slidesSelectionStyle(this.host.handle, range);
+      const on = (kind === "bullet" ? style.bullet : style.numbered) === "on";
+      const list: ListKind = on
+        ? "none"
+        : kind === "bullet"
+          ? { bullet: BULLET }
+          : { numbered: { scheme: NUMBERING, start: 1 } };
+      await this.edit([{ type: "setList", range, list }]);
+    });
+  }
+
+  /** Links the selected text; at a caret, types the address and links that. */
+  link(link: SlideLink | null): void {
+    this.run(async () => {
+      const s = this.view.selection;
+      if (s.kind !== "text") {
+        this.host.say("Put the caret in text, or select some, to link it.");
+        return;
+      }
+      const [from, to] = ordered(s.anchor, s.focus);
+      const range = { target: s.target, from, to };
+      if (!samePos(from, to)) {
+        await this.edit([{ type: "setLink", range, link }]);
+      } else if (link !== null && typeof link === "object" && "url" in link) {
+        const end = { paragraph: from.paragraph, offset: from.offset + link.url.length };
+        await this.edit(
+          [
+            { type: "insertText", range, text: link.url },
+            { type: "setLink", range: { target: s.target, from, to: end }, link },
+          ],
+          "link"
+        );
+      }
+    });
+  }
+
+  copyFormat(): void {
+    this.run(async () => {
+      const range = await this.formatRange();
+      if (!range) return;
+      await slidesCopyStyle(this.host.handle, range);
+      this.patch({ painting: true });
+    });
+  }
+
+  pasteFormat(): void {
+    this.run(async () => {
+      const range = await this.formatRange();
+      if (!range) return;
+      this.patch({ painting: false });
+      await this.edit([{ type: "applyStyle", range: this.wordRange(range) }]);
+    });
+  }
+
+  undo(): void {
+    this.run(async () => this.afterHistory(await slidesUndo(this.host.handle)));
+  }
+
+  redo(): void {
+    this.run(async () => this.afterHistory(await slidesRedo(this.host.handle)));
+  }
+
+  /** Replaces one match, which `find` answered. */
+  replace(range: TextRange, text: string): void {
+    this.run(async () => {
+      await this.edit([{ type: "insertText", range, text }]);
+    });
+  }
+
+  replaceAll(query: string, matchCase: boolean, wholeWord: boolean, text: string): Promise<void> {
+    this.run(async () => {
+      await this.edit([{ type: "replaceAll", query, matchCase, wholeWord, with: text }]);
+      const s = this.view.selection;
+      if (s.kind === "text") await this.revalidate(s);
+    });
+    return this.idle();
+  }
+
+  /** Selects a range of the slide in view, as a match of find. */
+  show(range: TextRange, layer: number): void {
+    this.run(async () => {
+      this.select({
+        kind: "text",
+        layer,
+        target: range.target,
+        anchor: range.from,
+        focus: range.to,
+        upstream: false,
+        column: null,
+      });
+    });
+  }
+
+  /** The selected words, for the clipboard. */
+  selectedText(): string {
+    const s = this.view.selection;
+    return s.kind === "text" ? textBetween(this.paragraphs, s.anchor, s.focus) : "";
+  }
+
+  /** Copies were taken to the clipboard; the text itself goes. */
+  cut(): void {
+    this.run(async () => {
+      const s = this.view.selection;
+      if (s.kind === "text" && !samePos(s.anchor, s.focus)) await this.onErase(false, false);
+    });
+  }
+
+  // The jobs.
+
+  private run(run: () => Promise<void>): void {
+    this.push({ kind: "run", run });
+  }
+
+  private push(job: Job): void {
+    if (this.closed) return;
+    this.jobs.push(job);
+    this.running ??= this.pump();
+  }
+
+  private async pump(): Promise<void> {
+    // The first job waits its turn, so that keys asked for together join into one edit.
+    await Promise.resolve();
+    do {
+      for (let job = this.jobs.shift(); job && !this.closed; job = this.jobs.shift()) {
+        this.job = job;
+        await this.attempt(() => this.perform(job));
+        this.job = null;
+      }
+      if (!this.closed) await this.attempt(() => this.refresh());
+    } while (this.jobs.length > 0 && !this.closed);
+    this.running = null;
+  }
+
+  private async attempt(run: () => Promise<void>): Promise<void> {
+    try {
+      await run();
+    } catch (e) {
+      this.host.say(`That could not be done: ${errorText(toWireError(e))}`);
+    }
+  }
+
+  private async perform(job: Job): Promise<void> {
+    if (job.kind !== "compose") await this.endComposing();
+    switch (job.kind) {
+      case "type":
+        if (this.view.selection.kind === "object") {
+          await this.enterText(this.view.selection.layer);
+        }
+        await this.insert(job.text);
+        break;
+      case "compose":
+        await this.onCompose(job.text);
+        break;
+      case "drag":
+        await this.onDrag(job.at);
+        break;
+      case "run":
+        await job.run();
+        break;
+    }
+  }
+
+  private patch(patch: Partial<TextView>): void {
+    this.view = { ...this.view, ...patch };
+    this.listeners.forEach((l) => l());
+  }
+
+  /** Takes a new selection: what was asked for at the caret before is dropped. */
+  private select(selection: Selection): void {
+    this.patch({ selection, pending: {}, caret: null, quads: [], style: null });
+  }
+
+  private moveTo(to: TextPos, extend: boolean, upstream: boolean, column: number | null = null) {
+    const s = this.view.selection;
+    if (s.kind !== "text") return;
+    this.select({ ...s, anchor: extend ? s.anchor : to, focus: to, upstream, column });
+  }
+
+  private async read(target: TextTarget): Promise<readonly string[]> {
+    this.paragraphs = (await slidesParagraphs(this.host.handle, target)).paragraphs;
+    return this.paragraphs;
+  }
+
+  private layer(id: number): SlideLayer | undefined {
+    return this.host.layers().find((l) => l.id === id);
+  }
+
+  /** Puts the caret at the end of an object's text, where it can hold text. */
+  private async enterText(id: number): Promise<void> {
+    const layer = this.layer(id);
+    if (!layer || layer.kind !== "shape") return;
+    const target: TextTarget = { slide: this.host.slide(), shape: shapeOf(id), cell: null };
+    try {
+      const at = endOf(await this.read(target));
+      this.select({
+        kind: "text",
+        layer: id,
+        target,
+        anchor: at,
+        focus: at,
+        upstream: false,
+        column: null,
+      });
+    } catch (e) {
+      if (!noText(e)) throw e;
+    }
+  }
+
+  private async onPress(at: Point, press: Press): Promise<void> {
+    const layer = ownLayerAt(this.host.layers(), at);
+    if (!layer) {
+      this.select({ kind: "none" });
+      return;
+    }
+    const [x, y] = toLayer(layer, at);
+    const s = this.view.selection;
+    if (press.shift && s.kind === "text" && s.layer === layer.id) {
+      const hit = await slidesHit(this.host.handle, s.target, x, y);
+      this.moveTo(hit.at, true, hit.upstream);
+      return;
+    }
+    if (press.count === 1 && onEdge(layer, [x, y])) {
+      this.select({ kind: "object", layer: layer.id });
+      return;
+    }
+    let found;
+    try {
+      found = await slidesHitLayer(this.host.handle, this.host.slide(), layer.id, x, y);
+    } catch (e) {
+      if (!noText(e)) throw e;
+      this.select({ kind: "object", layer: layer.id });
+      // A shape with no text yet takes some on a double click.
+      if (press.count > 1) await this.enterText(layer.id);
+      return;
+    }
+    let [anchor, focus] = [found.at, found.at];
+    if (press.count > 1) {
+      const text = (await this.read(found.target))[found.at.paragraph] ?? "";
+      const [from, to] = press.count === 2 ? wordAt(text, found.at.offset) : [0, text.length];
+      anchor = { paragraph: found.at.paragraph, offset: from };
+      focus = { paragraph: found.at.paragraph, offset: to };
+    }
+    this.select({
+      kind: "text",
+      layer: layer.id,
+      target: found.target,
+      anchor,
+      focus,
+      upstream: found.upstream,
+      column: null,
+    });
+  }
+
+  private async onDrag(at: Point): Promise<void> {
+    const s = this.view.selection;
+    if (s.kind !== "text") return;
+    const layer = this.layer(s.layer);
+    if (!layer) return;
+    const hit = await slidesHit(this.host.handle, s.target, ...toLayer(layer, at));
+    if (samePos(hit.at, s.focus)) return;
+    this.moveTo(hit.at, true, hit.upstream);
+  }
+
+  private refused(): boolean {
+    if (!this.host.readOnly()) return false;
+    this.host.say("This presentation is read-only, so it is not changed.");
+    return true;
+  }
+
+  private async edit(edits: SlideEdit[], name?: string): Promise<SlidesChanged | null> {
+    if (this.refused()) return null;
+    const answer = await slidesEdit(this.host.handle, edits, name);
+    this.host.changed(answer);
+    return answer;
+  }
+
+  /** Follows the caret an edit answered. */
+  private follow(answer: SlidesChanged): void {
+    const s = this.view.selection;
+    if (s.kind !== "text" || !answer.caret) return;
+    const { paragraph, offset } = answer.caret;
+    this.moveTo({ paragraph, offset }, false, false);
+  }
+
+  private async insert(text: string): Promise<void> {
+    const s = this.view.selection;
+    if (s.kind !== "text") return;
+    const [from, to] = ordered(s.anchor, s.focus);
+    const range = { target: s.target, from, to };
+    const style = styled(this.view.pending) ? this.view.pending : undefined;
+    const answer = await this.edit([{ type: "insertText", range, text, style }]);
+    if (answer) this.follow(answer);
+  }
+
+  private async onCompose(text: string): Promise<void> {
+    if (this.view.selection.kind === "object") await this.enterText(this.view.selection.layer);
+    const s = this.view.selection;
+    if (s.kind !== "text" || this.refused()) return;
+    const [from, to] = ordered(s.anchor, s.focus);
+    const range = this.composing ?? { target: s.target, from, to };
+    const answer = await slidesCompose(this.host.handle, range, text);
+    this.composing = answer.composing;
+    this.host.changed(answer);
+    this.moveTo(answer.composing.to, false, false);
+  }
+
+  private async endComposing(): Promise<void> {
+    if (!this.composing) return;
+    this.composing = null;
+    await slidesCommit(this.host.handle);
+  }
+
+  private async onErase(forward: boolean, word: boolean): Promise<void> {
+    const s = this.view.selection;
+    if (s.kind !== "text") return;
+    let [from, to] = ordered(s.anchor, s.focus);
+    let edit: SlideEdit;
+    if (samePos(from, to)) {
+      const paragraphs = await this.read(s.target);
+      const length = paragraphs[from.paragraph]?.length ?? 0;
+      if (!forward && from.offset === 0) {
+        if (from.paragraph === 0) return;
+        edit = { type: "joinParagraph", target: s.target, paragraph: from.paragraph - 1 };
+      } else if (forward && from.offset >= length) {
+        if (from.paragraph + 1 >= paragraphs.length) return;
+        edit = { type: "joinParagraph", target: s.target, paragraph: from.paragraph };
+      } else {
+        const unit = word ? "word" : "cluster";
+        const movement = `${unit}${forward ? "Forward" : "Back"}` as CaretMovement;
+        const next = await slidesMoveCaret(this.host.handle, s.target, from, false, movement);
+        [from, to] = ordered(from, next.at);
+        edit = { type: "deleteText", range: { target: s.target, from, to } };
+      }
+    } else {
+      edit = { type: "deleteText", range: { target: s.target, from, to } };
+    }
+    const answer = await this.edit([edit]);
+    if (answer) this.follow(answer);
+  }
+
+  private async onMove(
+    movement: CaretMovement | "lineUp" | "lineDown",
+    extend: boolean
+  ): Promise<void> {
+    const s = this.view.selection;
+    if (s.kind !== "text") return;
+    const spread = !samePos(s.anchor, s.focus);
+    // A left or right with a selection goes to that end of it.
+    if (!extend && spread && (movement === "clusterBack" || movement === "clusterForward")) {
+      const [from, to] = ordered(s.anchor, s.focus);
+      this.moveTo(movement === "clusterBack" ? from : to, false, false);
+      return;
+    }
+    let column: number | null = null;
+    let asked: CaretMovement;
+    if (movement === "lineUp" || movement === "lineDown") {
+      column =
+        s.column ?? (await slidesCaret(this.host.handle, s.target, s.focus, s.upstream)).column;
+      asked = movement === "lineUp" ? { lineUp: column } : { lineDown: column };
+    } else {
+      asked = movement;
+    }
+    const next = await slidesMoveCaret(this.host.handle, s.target, s.focus, s.upstream, asked);
+    this.moveTo(next.at, extend, next.upstream, column);
+  }
+
+  private async onTab(shift: boolean): Promise<void> {
+    const s = this.view.selection;
+    if (s.kind !== "text") {
+      this.pickNext(shift ? -1 : 1);
+      return;
+    }
+    // In a table Tab goes from cell to cell, which comes with table editing.
+    if (s.target.cell) return;
+    const [from, to] = ordered(s.anchor, s.focus);
+    let listed = from.paragraph !== to.paragraph;
+    if (!listed && from.offset === 0 && samePos(from, to)) {
+      const style = await slidesSelectionStyle(this.host.handle, { target: s.target, from, to });
+      listed = style.bullet === "on" || style.numbered === "on";
+    }
+    if (listed) await this.onIndent(shift ? -1 : 1);
+    else if (!shift) await this.insert("\t");
+  }
+
+  private pickNext(direction: 1 | -1): void {
+    const own = this.host.layers().filter((l) => isOwnLayer(l.id));
+    if (own.length === 0) return;
+    const s = this.view.selection;
+    const at = s.kind === "object" ? own.findIndex((l) => l.id === s.layer) : -1;
+    const next =
+      at < 0 ? (direction === 1 ? 0 : own.length - 1) : (at + direction + own.length) % own.length;
+    this.select({ kind: "object", layer: own[next]!.id });
+  }
+
+  private async onIndent(direction: 1 | -1): Promise<void> {
+    const range = await this.formatRange();
+    if (!range) return;
+    // Each paragraph steps from its own level.
+    const edits: SlideEdit[] = [];
+    for (let p = range.from.paragraph; p <= range.to.paragraph; p++) {
+      const at = { paragraph: p, offset: 0 };
+      const one = { target: range.target, from: at, to: at };
+      const level = (await slidesSelectionStyle(this.host.handle, one)).level ?? 0;
+      const next = Math.max(0, Math.min(DEEPEST_LEVEL, level + direction));
+      if (next !== level) {
+        edits.push({ type: "setParagraphStyle", range: one, change: { level: next } });
+      }
+    }
+    if (edits.length > 0) await this.edit(edits, "paragraphStyle");
+  }
+
+  /** What a format applies to: the selection, or all the text of the object picked. */
+  private async formatRange(): Promise<TextRange | null> {
+    const s = this.view.selection;
+    if (s.kind === "text") return this.selected();
+    if (s.kind !== "object") return null;
+    const layer = this.layer(s.layer);
+    if (!layer || layer.kind !== "shape") return null;
+    const target: TextTarget = { slide: this.host.slide(), shape: shapeOf(s.layer), cell: null };
+    try {
+      const to = endOf(await this.read(target));
+      return { target, from: { paragraph: 0, offset: 0 }, to };
+    } catch (e) {
+      if (!noText(e)) throw e;
+      return null;
+    }
+  }
+
+  private async selected(): Promise<TextRange> {
+    const s = this.view.selection;
+    if (s.kind !== "text") throw new Error("no text is selected");
+    const [from, to] = ordered(s.anchor, s.focus);
+    return { target: s.target, from, to };
+  }
+
+  /** The word under a caret, where the format painter is given no range. */
+  private wordRange(range: TextRange): TextRange {
+    if (!samePos(range.from, range.to)) return range;
+    const { paragraph, offset } = range.from;
+    const [from, to] = wordAt(this.paragraphs[paragraph] ?? "", offset);
+    return {
+      target: range.target,
+      from: { paragraph, offset: from },
+      to: { paragraph, offset: to },
+    };
+  }
+
+  private async applyRun(range: TextRange, style: RunStyle): Promise<void> {
+    const s = this.view.selection;
+    if (s.kind === "text" && samePos(range.from, range.to)) {
+      this.patch({ pending: { ...this.view.pending, ...style } });
+      return;
+    }
+    await this.edit([{ type: "setRunStyle", range, style }]);
+  }
+
+  private async afterHistory(answer: SlidesChanged): Promise<void> {
+    this.host.changed(answer);
+    const s = this.view.selection;
+    if (s.kind === "text") await this.revalidate(s);
+  }
+
+  /** Keeps the selection to places the body still has. */
+  private async revalidate(s: Selection & { kind: "text" }): Promise<void> {
+    try {
+      const paragraphs = await this.read(s.target);
+      this.select({
+        ...s,
+        anchor: clampPos(paragraphs, s.anchor),
+        focus: clampPos(paragraphs, s.focus),
+        column: null,
+      });
+    } catch (e) {
+      if (!noText(e)) throw e;
+      this.select({ kind: "none" });
+    }
+  }
+
+  /** Reads where the caret and the selection are drawn, and the look of what is selected. */
+  private async refresh(): Promise<void> {
+    const s = this.view.selection;
+    if (s.kind === "none") return;
+    const handle = this.host.handle;
+    // An object picked shows the look of all its text.
+    const range = await this.formatRange();
+    let caret: CaretShape | null = null;
+    let quads: TextView["quads"] = [];
+    let style: SelectionStyle | null = null;
+    try {
+      if (s.kind === "text" && range) {
+        if (!samePos(range.from, range.to)) {
+          quads = (await slidesSelection(handle, range)).quads;
+        }
+        caret = await slidesCaret(handle, s.target, s.focus, s.upstream);
+      }
+      if (range) style = await slidesSelectionStyle(handle, range);
+    } catch (e) {
+      // A shape with no text yet has no caret to draw until something is typed.
+      if (!noText(e)) throw e;
+    }
+    if (this.view.selection === s) this.patch({ caret, quads, style });
+  }
+}
