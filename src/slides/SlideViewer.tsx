@@ -26,6 +26,7 @@ import { SlideCanvas } from "./SlideCanvas";
 import { useSlideFind } from "./slide-find";
 import { SlideFindBar } from "./SlideFindBar";
 import { TableDialog } from "./TableDialog";
+import { SlideMenu } from "./SlideMenu";
 import { SlideStrip } from "./SlideStrip";
 import { registerSlides } from "./slides-controller";
 import { SLIDES_VIEW_START, useSlidesView } from "./slides-view";
@@ -213,6 +214,7 @@ function DeckBody({
   const [replacing, setReplacing] = useState(0);
   const [linking, setLinking] = useState(false);
   const [sizing, setSizing] = useState(false);
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   // A match of find and replace to select once its slide is read.
   const [showing, setShowing] = useState<TextRange | null>(null);
 
@@ -412,6 +414,7 @@ function DeckBody({
             onZoomBy={zoomBy}
             onStep={step}
             onBackend={backend}
+            onMenu={(x, y) => setMenuAt({ x, y })}
             onOutdated={load.refresh}
             highlight={match && match.slide === slide.id ? match.layer : undefined}
             session={session}
@@ -454,6 +457,7 @@ function DeckBody({
           onClose={() => setLinking(false)}
         />
       )}
+      {active && menuAt && <SlideMenu tabId={tabId} {...menuAt} onClose={() => setMenuAt(null)} />}
       {active && sizing && (
         <TableDialog
           onInsert={(rows, columns) => session?.insertObject({ kind: "table", rows, columns })}

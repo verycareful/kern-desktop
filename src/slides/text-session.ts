@@ -237,6 +237,16 @@ export class TextSession {
     this.run(() => this.onPress(at, press));
   }
 
+  /** A right click: picks the object under it, unless it is picked or typed in already. */
+  pickAt(at: Point): void {
+    this.run(async () => {
+      const layer = ownLayerAt(this.host.layers(), at);
+      if (layer && !heldIds(this.view.selection).includes(layer.id)) {
+        this.select(holding([layer.id]));
+      }
+    });
+  }
+
   drag(at: Point, keys: DragKeys = NO_KEYS): void {
     const last = this.jobs[this.jobs.length - 1];
     if (last?.kind === "drag") Object.assign(last, { at, keys });
@@ -849,6 +859,8 @@ export class TextSession {
           : handleAt(held.rect, local)
         : null;
     if (held && handle) {
+      // The press put the keyboard on the slide; saying the selection again takes it back.
+      this.patch({ selection: { ...this.view.selection } });
       this.grab = { layer: held.id, from: at, handle };
       return;
     }

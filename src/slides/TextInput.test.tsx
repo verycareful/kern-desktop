@@ -573,11 +573,12 @@ test("a_drag_moves_the_picture_and_sends_one_operation", async () => {
   unmount();
 });
 
-test("a_dragged_handle_sizes_the_object", async () => {
+test("a_dragged_handle_sizes_the_object_and_the_keys_stay", async () => {
   picture();
-  const { unmount } = await intoText();
+  const { input, unmount } = await intoText();
   dragFrom(202, 101, [303, 101]);
   await screen.findByTestId("slide-ghost");
+  await waitFor(() => expect(input).toHaveFocus());
   fireEvent.mouseUp(window);
   await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
   expect(ops()).toEqual([
@@ -835,4 +836,19 @@ test("a_closed_chooser_inserts_nothing", async () => {
   await settled();
   expect(ipc.slidesInsertPicture).not.toHaveBeenCalled();
   unmount();
+});
+
+test("a_right_click_picks_the_object_and_offers_what_can_be_done", async () => {
+  picture();
+  const view = render(<Window />);
+  await waitFor(() => expect(view.container.querySelector("canvas")).not.toBeNull());
+  fireEvent.contextMenu(screen.getByTestId("slide-scroll"), { clientX: 50, clientY: 40 });
+  const front = await screen.findByRole("menuitem", { name: /Bring to front/ });
+  await waitFor(() => expect(front).toBeEnabled());
+  expect(screen.getByRole("menuitem", { name: /Insert picture/ })).toBeEnabled();
+  expect(screen.queryByRole("menuitem", { name: /Select all the text/ })).toBeNull();
+  fireEvent.click(front);
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
+  expect(ops()).toEqual([{ type: "order", shapes: [2], to: "front" }]);
+  view.unmount();
 });

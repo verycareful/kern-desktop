@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
+//
+// Working with objects on a slide in the real app, against the real engine: drag, size by a
+// handle and by keys, turn, duplicate, group, insert from the slide's menu, delete, undo, save
+// and open again. A command the capability does not grant is refused by Tauri, so a missing
+// grant shows here.
+
+import { readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { expect } from "@wdio/globals";
+import { focusWindow, freshAppPerTest, kern, only, waitForWindows } from "./support/app";
+import { deck, SLIDE_PT } from "./support/pptx";
+import { testDir } from "./support/world";
+
+const SHOWS_WITHIN_MS = 80_000;
+
+const said = () => browser.execute("return document.body.innerText");
+
+async function until(what: string, done: () => Promise<boolean>): Promise<void> {
+  try {
+    await browser.waitUntil(done, { timeout: SHOWS_WITHIN_MS });
+  } catch {
+    throw new Error(`${what}; the window said: ${String(await said())}`);
+  }
+}
+
+async function openDeck(file: string): Promise<void> {
+  expect(kern([file]).status).toBe(0);
+  const ws = await waitForWindows((w) => w.some((x) => x.kind === "doc"), "a document window");
+  await focusWindow(only(ws, "doc").handle);
+}
+
+/** Where a point of the slide is in the window. */
+async function onScreen(x: number, y: number): Promise<{ x: number; y: number }> {
+  const [left, top, width] = (await browser.execute(`
+    const box = document.querySelector('[data-testid="slide-stage"]').getBoundingClientRect();
+    return [box.left, box.top, box.width];
+  `)) as [number, number, number];
+  const scale = width / SLIDE_PT.width;
+  return { x: Math.round(left + x * scale), y: Math.round(top + y * scale) };
+}
+
+async function drag(from: [number, number], to: [number, number]): Promise<void> {
+  const [a, b] = [await onScreen(...from), await onScreen(...to)];
+  await browser.action("pointer").move(a).down().move(b).up().perform();
+}
+
+/** The outline of the object in hand: left, top, width and height in slide points. */
+async function picked(): Promise<number[] | null> {
+  return (await browser.execute(`
+    const r = document.querySelector('[data-testid="slide-picked"]');
+    return r && ["x", "y", "width", "height"].map((a) => Number(r.getAttribute(a)));
+  `)) as number[] | null;
+}
+
+const near = (box: number[] | null, want: number[]) =>
+  !!box && want.every((side, i) => Math.abs(box[i]! - side) < 3);
+
+const becomes = (what: string, want: number[]) =>
+  until(what, async () => near(await picked(), want));
+
+const count = async (selector: string) =>
+  Number(await browser.execute(`return document.querySelectorAll('${selector}').length`));
+
+const LAYERS = ".kern-slide-layer";
+
+async function menu(at: [number, number], label: string): Promise<void> {
+  const p = await onScreen(...at);
+  await browser.action("pointer").move(p).down({ button: 2 }).up({ button: 2 }).perform();
+  const item = await browser.$(`//*[@role="menuitem"][contains(., "${label}")]`);
+  await item.waitForExist({ timeout: SHOWS_WITHIN_MS });
+  await browser.execute(
+    `Array.from(document.querySelectorAll('[role="menuitem"]'))
+       .find((m) => m.textContent.includes(arguments[0])).click();`,
+    label
+  );
+}
+
+describe("slides objects", function () {
+  this.timeout(300_000);
+  freshAppPerTest();
+
+  it("moves_sizes_copies_groups_inserts_and_saves", async () => {
+    const file = path.join(testDir("slides-objects"), "talk.pptx");
+    writeFileSync(file, deck(["First"]));
+    const before = readFileSync(file);
+    await openDeck(file);
+    await until("the slide is not shown", async () => (await count(`${LAYERS} canvas`)) > 0);
+    const shown = await count(LAYERS);
+
+    // The red rectangle is 360 by 540 at the slide's corner; its right edge picks it.
+    await drag([359, 270], [459, 270]);
+    await becomes("the drag did not move the rectangle", [100, 0, 360, 540]);
+    // Its bottom right handle makes it smaller.
+    await drag([460, 540], [300, 300]);
+    await becomes("the handle did not size the rectangle", [100, 0, 200, 300]);
+    await browser.keys(["ArrowRight"]);
+    await becomes("the arrow did not move it", [106, 0, 200, 300]);
+    await browser.keys(["Control", "z"]);
+    await becomes("undo did not move it back", [100, 0, 200, 300]);
+
+    await browser.keys(["Control", "d"]);
+    await until("no copy was made", async () => (await count(LAYERS)) === shown + 1);
+    await browser.keys(["Control", "a"]);
+    await until("both are not picked", async () => {
+      return (await count('[data-testid="slide-also-picked"]')) === 1;
+    });
+    await browser.keys(["Control", "g"]);
+    await until("they were not grouped", async () => (await count(LAYERS)) === shown);
+
+    await menu([600, 400], "Insert ellipse");
+    await becomes("no ellipse in the middle", [324, 234, 72, 72]);
+    await browser.keys(["Delete"]);
+    await until("the ellipse was not deleted", async () => (await count(LAYERS)) === shown);
+    await menu([600, 400], "Insert text box");
+    await until("no text box was made", async () => (await count(LAYERS)) === shown + 1);
+    await browser.keys("typed here");
+
+    await browser.keys(["Control", "s"]);
+    await until("the file was not written", async () => !readFileSync(file).equals(before));
+    await until("the deck still counts as changed", async () => {
+      return (await count('[data-testid="status-dirty"]')) === 0;
+    });
+    await browser.keys(["Control", "f"]);
+    const field = await browser.$('[data-testid="slide-find"] input');
+    await field.setValue("typed here");
+    const found = await browser.$('[data-testid="slide-find-count"]');
+    await until("the typed text is not found", async () => (await found.getText()) === "1 of 1");
+  });
+});

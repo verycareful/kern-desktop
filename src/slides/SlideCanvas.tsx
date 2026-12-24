@@ -63,6 +63,8 @@ export function SlideCanvas(props: {
   /** The next or previous slide, asked by a key. */
   onStep(to: "next" | "previous" | "first" | "last"): void;
   onBackend(backend: Backend): void;
+  /** A right click, at this place of the window. */
+  onMenu(x: number, y: number): void;
   /** A picture was refused as out of date: the slide is to be read again. */
   onOutdated(): void;
   /** The layer of the match in view, outlined. */
@@ -284,6 +286,12 @@ export function SlideCanvas(props: {
       onScroll={measure}
       onKeyDown={onKeyDown}
       onMouseDown={onMouseDown}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        const at = slidePoint(e);
+        if (at) session?.pickAt(at);
+        props.onMenu(e.clientX, e.clientY);
+      }}
     >
       {props.error && (
         <div className="kern-doc-note" role="alert" data-testid="slide-failed">
