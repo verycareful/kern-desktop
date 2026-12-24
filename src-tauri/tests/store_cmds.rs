@@ -29,9 +29,10 @@ const WAIT: Duration = Duration::from_secs(30);
 /// How long a test waits to be sure an event does not arrive.
 const QUIET: Duration = Duration::from_millis(300);
 
-const COMMANDS: [&str; 17] = [
+const COMMANDS: [&str; 18] = [
     "settings_get",
     "settings_set",
+    "spelling_word",
     "pins_get",
     "pin",
     "unpin",
@@ -70,11 +71,13 @@ fn env() -> Env {
             .__allow_command(cmd.to_owned(), ExecutionContext::Local);
     }
     let app = mock_builder()
+        .plugin(kernkraft_tauri::init())
         .plugin(kern_lib::zoom::plugin())
         .manage(StoreState::new(Store::new(config.clone(), state.clone())))
         .invoke_handler(tauri::generate_handler![
             kern_lib::store_cmds::settings_get,
             kern_lib::store_cmds::settings_set,
+            kern_lib::store_cmds::spelling_word,
             kern_lib::store_cmds::pins_get,
             kern_lib::store_cmds::pin,
             kern_lib::store_cmds::unpin,
@@ -363,4 +366,30 @@ fn a_place_goes_through_the_commands_in_the_shape_the_interface_uses() {
     e.call("place_put", json!({"path": path, "place": place}))
         .unwrap();
     assert_eq!(e.call("place_get", json!({"path": path})).unwrap(), place);
+}
+
+#[test]
+fn a_word_added_to_the_dictionary_is_known_at_once_and_every_window_is_told() {
+    use kernkraft_tauri::KernkraftExt;
+    let e = env();
+    let unknown = || {
+        e._app
+            .kernkraft()
+            .spell_check("a kernkraft test", "en-US", false)
+            .unwrap()
+            .into_iter()
+            .map(|w| w.word)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(unknown(), ["kernkraft"]);
+    e.call("spelling_word", json!({"word": "kernkraft", "add": true}))
+        .unwrap();
+    assert_eq!(unknown(), Vec::<String>::new());
+    let (name, settings) = e.events.recv_timeout(WAIT).unwrap();
+    assert_eq!(name, EVENT_SETTINGS_CHANGED);
+    assert_eq!(settings["spelling_words"], json!(["kernkraft"]));
+    // A list saved from the Settings window reaches the checker too.
+    e.call("settings_set", json!({"patch": {"spelling_words": []}}))
+        .unwrap();
+    assert_eq!(unknown(), ["kernkraft"]);
 }

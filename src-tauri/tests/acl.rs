@@ -46,6 +46,7 @@ fn env(label: &str) -> Env {
         .invoke_handler(tauri::generate_handler![
             kern_lib::store_cmds::settings_get,
             kern_lib::store_cmds::settings_set,
+            kern_lib::store_cmds::spelling_word,
             kern_lib::store_cmds::layout_get,
             kern_lib::store_cmds::layout_set,
             kern_lib::store_cmds::binds_get,
@@ -1673,6 +1674,52 @@ fn every_window_that_shows_documents_may_open_and_edit_a_deck() {
         assert!(
             err.as_str().unwrap().contains("not allowed"),
             "settings {cmd}: {err}"
+        );
+    }
+}
+
+/// What a window that edits prose asks of the spelling checker.
+const SPELLING_COMMANDS: [&str; 3] = ["spell_check", "spell_suggest", "slides_spelling"];
+
+#[test]
+fn the_windows_that_edit_may_check_spelling_and_add_a_word() {
+    for label in ["main", "editor-1", "doc-1"] {
+        let e = env(label);
+        for cmd in SPELLING_COMMANDS {
+            if let Err(err) = invoke(&e, &kernkraft(cmd), json!({})) {
+                assert!(
+                    !err.as_str().is_some_and(|s| s.contains("not allowed")),
+                    "{label} {cmd}: {err}"
+                );
+            }
+        }
+        invoke(&e, "spelling_word", json!({"word": "kern", "add": true})).unwrap();
+    }
+}
+
+#[test]
+fn the_settings_window_lists_the_dictionaries_and_checks_no_text() {
+    let e = env("settings");
+    let languages = invoke(&e, &kernkraft("spell_languages"), json!({})).unwrap();
+    assert!(languages["languages"].as_array().unwrap().len() >= 2);
+    invoke(&e, "spelling_word", json!({"word": "kern", "add": false})).unwrap();
+    for cmd in SPELLING_COMMANDS {
+        let err = invoke(&e, &kernkraft(cmd), json!({})).unwrap_err();
+        assert!(
+            err.as_str().unwrap().contains("not allowed"),
+            "{cmd}: {err}"
+        );
+    }
+}
+
+#[test]
+fn a_stranger_is_refused_spelling() {
+    let e = env("stranger");
+    for cmd in ["spelling_word", "plugin:kernkraft-tauri|spell_check"] {
+        let err = invoke(&e, cmd, json!({"word": "kern", "add": true})).unwrap_err();
+        assert!(
+            err.as_str().unwrap().contains("not allowed"),
+            "{cmd}: {err}"
         );
     }
 }

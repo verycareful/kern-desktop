@@ -1,9 +1,11 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "settings",
-  "description": "Capability for the Settings window: the settings and the reports of a settings file that could not be read, the theme it shows and applies, the Home folder (a typed ~/folder for the Library), the default applications (listing them and setting one for a type), the service menus that cannot be used (listing them, never running one), the links of About, clearing the pins and the recents, the keys and mouse buttons bound to actions (read, set and reset), its close question and the restart it asks for; nothing that lists, opens, changes or launches the user's files",
+  "description": "Capability for the Settings window: the settings and the reports of a settings file that could not be read, the theme it shows and applies, the Home folder (a typed ~/folder for the Library), the default applications (listing them and setting one for a type), the service menus that cannot be used (listing them, never running one), the links of About, clearing the pins and the recents, the keys and mouse buttons bound to actions (read, set and reset), its close question and the restart it asks for; nothing that lists, opens, changes or launches the user's files; the languages there are dictionaries for and the user's own words (spell_languages, spelling_word)",
   "windows": ["settings"],
   "permissions": [
+    "kernkraft-tauri:allow-spell-languages",
+    "allow-spelling-word",
     "core:default",
     "kernkraft-tauri:allow-theme-get",
     "kernkraft-tauri:allow-theme-set-prefs",

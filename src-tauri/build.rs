@@ -7,6 +7,7 @@
 const COMMANDS: &[&str] = &[
     "settings_get",
     "settings_set",
+    "spelling_word",
     "layout_get",
     "layout_set",
     "pins_get",

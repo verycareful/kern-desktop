@@ -2316,3 +2316,45 @@ fn keys_of_a_newer_kern_in_the_places_are_kept() {
     assert_eq!(now["entries"][0]["folds"], json!([3]));
     assert_eq!(now["entries"][0]["text"]["top"], json!(9.0));
 }
+
+#[test]
+fn a_word_is_added_to_the_dictionary_once_and_taken_out_again() {
+    let e = env();
+    let s = store(&e);
+    assert!(s.settings_get().unwrap().value.spelling);
+    assert_eq!(s.settings_get().unwrap().value.spelling_language, "en-US");
+    assert!(s.spelling_word("Kernkraft", true).unwrap().changed);
+    assert!(!s.spelling_word("Kernkraft", true).unwrap().changed);
+    s.spelling_word("zoxide", true).unwrap();
+    // Another store over the same files reads what was written.
+    assert_eq!(
+        store(&e).settings_get().unwrap().value.spelling_words,
+        ["Kernkraft", "zoxide"]
+    );
+    s.spelling_word("Kernkraft", false).unwrap();
+    assert_eq!(s.settings_get().unwrap().value.spelling_words, ["zoxide"]);
+}
+
+#[test]
+fn what_is_not_a_word_or_a_language_tag_is_refused() {
+    let e = env();
+    let s = store(&e);
+    for word in ["", "two words", "line\nbreak"] {
+        assert!(s.spelling_word(word, true).is_err(), "{word:?}");
+    }
+    for tag in [
+        "",
+        "en US",
+        "../de",
+        "a-very-long-language-tag-that-is-not-one",
+    ] {
+        assert!(
+            s.settings_set(patch(json!({ "spelling_language": tag })))
+                .is_err(),
+            "{tag:?}"
+        );
+    }
+    s.settings_set(patch(json!({ "spelling_language": "sr_Latn_RS" })))
+        .unwrap();
+    assert!(s.settings_get().unwrap().value.spelling_words.is_empty());
+}

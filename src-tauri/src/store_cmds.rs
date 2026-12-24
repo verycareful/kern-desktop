@@ -149,13 +149,19 @@ pub fn load_startup_settings<R: Runtime>(app: &AppHandle<R>) -> Option<Settings>
     }
 }
 
+/// Gives the checker the user's own words.
+fn apply_words<R: Runtime>(app: &AppHandle<R>, words: &[String]) {
+    app.kernkraft().spell_set_words(words);
+}
+
 /// Applies the stored settings at startup: the interface size at once (see
-/// [`load_startup_settings`]), the theme preferences through kernkraft-tauri
+/// [`load_startup_settings`]), the user's words to the spelling checker, the theme preferences through kernkraft-tauri
 /// on another thread, since theming gathers system sources.
 pub fn apply_at_startup<R: Runtime>(app: &AppHandle<R>) {
     let Some(s) = load_startup_settings(app) else {
         return;
     };
+    apply_words(app, &s.spelling_words);
     let app = app.clone();
     std::thread::spawn(move || {
         let user = UserChoice {
@@ -185,10 +191,25 @@ pub async fn settings_set<R: Runtime>(
 ) -> Result<Settings, WireError> {
     let store = app.state::<StoreState>().store()?;
     let loaded = blocking(move || store.settings_set(patch)).await?;
+    apply_words(&app, &loaded.value.spelling_words);
     let settings = finish(&app, loaded, EVENT_SETTINGS_CHANGED);
     crate::zoom::apply(&app, settings.interface_size);
     crate::error_log::set_enabled(settings.error_log);
     Ok(settings)
+}
+
+/// Adds a word to the user's dictionary, or takes one out. The checker has the new list before
+/// any window hears of the change, so that what they check again is checked against it.
+#[tauri::command]
+pub async fn spelling_word<R: Runtime>(
+    app: AppHandle<R>,
+    word: String,
+    add: bool,
+) -> Result<Settings, WireError> {
+    let store = app.state::<StoreState>().store()?;
+    let loaded = blocking(move || store.spelling_word(&word, add)).await?;
+    apply_words(&app, &loaded.value.spelling_words);
+    Ok(finish(&app, loaded, EVENT_SETTINGS_CHANGED))
 }
 
 /// How the main window is laid out, as last stored. Any window may read it (an editor window

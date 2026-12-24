@@ -78,6 +78,12 @@ pub const INTERFACE_SIZES: [u32; 5] = [80, 90, 100, 110, 125];
 /// The size before the user picks one: a step below the webview's normal size.
 pub const DEFAULT_INTERFACE_SIZE: u32 = 90;
 
+/// The language spelling is checked in until the user picks one: one of the bundled dictionaries.
+pub const DEFAULT_SPELLING_LANGUAGE: &str = "en-US";
+
+/// The longest language tag taken; BCP 47 (RFC 5646, 4.4.1) asks for at least this much room.
+const LANGUAGE_TAG_MOST: usize = 35;
+
 /// The row density handed to the theme. Kern has one row height, the cozy
 /// one (`ROW_HEIGHT` in the frontend's grid-layout.ts).
 pub const THEME_DENSITY: Density = Density::Cozy;
@@ -293,6 +299,12 @@ pub struct Settings {
     /// Whether the text editor marks syntax errors (underline, gutter marker, the error list and
     /// the count in the status bar).
     pub show_errors: bool,
+    /// Whether editors of prose underline words their dictionary does not know.
+    pub spelling: bool,
+    /// The language tag spelling is checked in where the file names none, such as `en-GB`.
+    pub spelling_language: String,
+    /// The words the user added to the dictionary; they count in every language.
+    pub spelling_words: Vec<String>,
     /// Editor zoom factor, [`ZOOM_MIN`] to [`ZOOM_MAX`]; 1.0 is the theme's
     /// size.
     pub editor_zoom: f32,
@@ -365,6 +377,9 @@ impl Default for Settings {
             terminal: None,
             word_wrap: false,
             show_errors: true,
+            spelling: true,
+            spelling_language: DEFAULT_SPELLING_LANGUAGE.to_owned(),
+            spelling_words: Vec::new(),
             editor_zoom: 1.0,
             view_mode: ViewMode::default(),
             show_hidden: false,
@@ -987,6 +1002,16 @@ fn check_zoom(z: &f32) -> Result<(), String> {
     }
 }
 
+/// A language tag such as `en-GB`, or the name of a dictionary such as `sr_Latn_RS`.
+fn check_language(tag: &String) -> Result<(), String> {
+    let letters = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
+    if !tag.is_empty() && tag.len() <= LANGUAGE_TAG_MOST && tag.chars().all(letters) {
+        Ok(())
+    } else {
+        Err(format!("{tag:?} is not a language tag"))
+    }
+}
+
 fn check_pdf_grid_across(across: &u32) -> Result<(), String> {
     if (PDF_GRID_ACROSS_MIN..=PDF_GRID_ACROSS_MAX).contains(across) {
         Ok(())
@@ -1131,6 +1156,30 @@ impl Stored for Settings {
             &mut obj,
             "show_errors",
             &mut s.show_errors,
+            &mut keep,
+            &mut problems,
+            any_value,
+        );
+        take(
+            &mut obj,
+            "spelling",
+            &mut s.spelling,
+            &mut keep,
+            &mut problems,
+            any_value,
+        );
+        take(
+            &mut obj,
+            "spelling_language",
+            &mut s.spelling_language,
+            &mut keep,
+            &mut problems,
+            check_language,
+        );
+        take(
+            &mut obj,
+            "spelling_words",
+            &mut s.spelling_words,
             &mut keep,
             &mut problems,
             any_value,
@@ -1889,6 +1938,26 @@ impl Store {
             let changed = next != *current;
             *current = next;
             Ok(changed)
+        })
+    }
+
+    /// Adds `word` to the user's own words, or with `add` off takes it out. One update under the
+    /// file's lock, so two windows adding at once lose neither word.
+    pub fn spelling_word(&self, word: &str, add: bool) -> Result<Loaded<Settings>, WireError> {
+        if word.is_empty() || word.chars().any(char::is_whitespace) {
+            return Err(invalid("setting", format!("{word:?} is not one word")));
+        }
+        self.settings.update(|current| {
+            let listed = current.spelling_words.iter().any(|w| w == word);
+            if listed == add {
+                return Ok(false);
+            }
+            if add {
+                current.spelling_words.push(word.to_owned());
+            } else {
+                current.spelling_words.retain(|w| w != word);
+            }
+            Ok(true)
         })
     }
 
