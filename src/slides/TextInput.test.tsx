@@ -387,3 +387,10 @@ test("the_picture_before_a_change_made_here_stays_until_the_new_one", async () =
   expect(revisions()).toContain("1");
   unmount();
 });
+
+test("the_find_keys_work_from_the_text_of_a_slide", async () => {
+  const { input, unmount } = await intoText();
+  fireEvent.keyDown(input, { key: "f", code: "KeyF", ctrlKey: true });
+  expect(await screen.findByTestId("slide-find")).toBeInTheDocument();
+  unmount();
+});

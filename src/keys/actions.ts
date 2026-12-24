@@ -1907,6 +1907,9 @@ const slideActions: Action[] = [
     keys: ["Ctrl+G"],
     when: "doc",
     docKind: "slides",
+    // Also from the text of a slide, which takes the keys while something on it is picked.
+    inEditable: true,
+    scope: "slide",
     enabled: (c) => slidesOf(c)?.canView() ?? false,
     run: (c) => slidesOf(c)?.askGoToSlide(),
   },
@@ -1939,6 +1942,9 @@ const slideActions: Action[] = [
     keys: ["Ctrl+F"],
     when: "doc",
     docKind: "slides",
+    // Also from the text of a slide, which takes the keys while something on it is picked.
+    inEditable: true,
+    scope: "slide",
     enabled: (c) => slidesOf(c)?.canView() ?? false,
     run: (c) => slidesOf(c)?.openFind(),
   },
@@ -1949,6 +1955,9 @@ const slideActions: Action[] = [
     keys: ["F3"],
     when: "doc",
     docKind: "slides",
+    // Also from the text of a slide, which takes the keys while something on it is picked.
+    inEditable: true,
+    scope: "slide",
     enabled: (c) => slidesOf(c)?.canView() ?? false,
     run: (c) => slidesOf(c)?.findStep(1),
   },
@@ -1959,6 +1968,9 @@ const slideActions: Action[] = [
     keys: ["Shift+F3"],
     when: "doc",
     docKind: "slides",
+    // Also from the text of a slide, which takes the keys while something on it is picked.
+    inEditable: true,
+    scope: "slide",
     enabled: (c) => slidesOf(c)?.canView() ?? false,
     run: (c) => slidesOf(c)?.findStep(-1),
   },
