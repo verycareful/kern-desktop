@@ -224,7 +224,9 @@ export type SlideLink =
 export type ObjectOp =
   | { type: "move"; shapes: number[]; by: Point }
   | { type: "resize"; shape: number; to: SlideBox }
-  | { type: "delete"; shapes: number[] };
+  | { type: "delete"; shapes: number[] }
+  /** Degrees clockwise, about each object's own middle. */
+  | { type: "rotate"; shapes: number[]; by: number };
 
 export type SlideEdit =
   | { type: "object"; slide: number; op: ObjectOp }

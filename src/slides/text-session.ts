@@ -58,6 +58,9 @@ import {
   handleAt,
   NUDGE_PT,
   resized,
+  byRotateHandle,
+  ROTATE_STEP_DEG,
+  turnedBy,
 } from "./object-model";
 
 // Typing and selection on one deck. Everything a key, the pointer or a toolbar asks for is a job,
@@ -103,6 +106,8 @@ export interface TextView {
   painting: boolean;
   /** The box the picked object is being dragged to, upright; null when it is not dragged. */
   ghost: SlideBox | null;
+  /** How far the picked object is being turned, in degrees; null when it is not. */
+  turn: number | null;
 }
 
 export const NO_TEXT_VIEW: TextView = {
@@ -113,6 +118,7 @@ export const NO_TEXT_VIEW: TextView = {
   pending: {},
   painting: false,
   ghost: null,
+  turn: null,
 };
 
 export interface TextHost {
@@ -154,7 +160,7 @@ const NO_KEYS: DragKeys = { shift: false, ctrl: false };
 interface Grab {
   layer: number;
   from: Point;
-  handle: Handle | null;
+  handle: Handle | "turn" | null;
 }
 
 const styled = (style: RunStyle) => Object.keys(style).length > 0;
@@ -337,6 +343,16 @@ export class TextSession {
           ? { type: "resize", shape, to: grown(layer.rect, by) }
           : { type: "move", shapes: [shape], by }
       );
+    });
+  }
+
+  /** Turns the picked object by one step. */
+  rotate(direction: 1 | -1): void {
+    this.run(async () => {
+      const layer = this.picked();
+      if (!layer) return;
+      const by = direction * ROTATE_STEP_DEG;
+      await this.objects({ type: "rotate", shapes: [shapeOf(layer.id)], by });
     });
   }
 
@@ -652,7 +668,13 @@ export class TextSession {
   private async onPress(at: Point, press: Press): Promise<void> {
     this.grab = null;
     const held = this.picked();
-    const handle = held ? handleAt(held.rect, toLayer(held, at)) : null;
+    const local = held && toLayer(held, at);
+    const handle =
+      held && local
+        ? byRotateHandle(held.rect, local)
+          ? "turn"
+          : handleAt(held.rect, local)
+        : null;
     if (held && handle) {
       this.grab = { layer: held.id, from: at, handle };
       return;
@@ -708,7 +730,12 @@ export class TextSession {
     const layer = grab && this.layer(grab.layer);
     if (!grab || !layer) return;
     const by: Point = [at[0] - grab.from[0], at[1] - grab.from[1]];
-    if (!this.view.ghost && Math.hypot(...by) <= DRAG_SLOP_PT) return;
+    const moving = this.view.ghost || this.view.turn !== null;
+    if (!moving && Math.hypot(...by) <= DRAG_SLOP_PT) return;
+    if (grab.handle === "turn") {
+      this.patch({ turn: turnedBy(layer.rect, grab.from, at, keys.shift) });
+      return;
+    }
     const [x, y, width, height] = layer.rect;
     const ghost: SlideBox = grab.handle
       ? resized(layer, grab.handle, toLayer(layer, at), { keep: keys.shift, centred: keys.ctrl })
@@ -719,9 +746,19 @@ export class TextSession {
   /** Lets go of a dragged object: one change, and back where it was if that is refused. */
   private async drop(): Promise<void> {
     const grab = this.grab;
-    const ghost = this.view.ghost;
+    const { ghost, turn } = this.view;
     this.grab = null;
     const layer = grab && this.layer(grab.layer);
+    if (grab?.handle === "turn") {
+      try {
+        if (layer && turn) {
+          await this.objects({ type: "rotate", shapes: [shapeOf(layer.id)], by: turn });
+        }
+      } finally {
+        this.patch({ turn: null });
+      }
+      return;
+    }
     if (!grab || !ghost) return;
     try {
       if (!layer || ghost.every((side, i) => side === layer.rect[i])) return;

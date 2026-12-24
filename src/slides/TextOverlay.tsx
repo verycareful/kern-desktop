@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import type { SlideLayer } from "../ipc";
-import { HANDLE_PT, handlePoint, HANDLES } from "./object-model";
+import { HANDLE_PT, handlePoint, HANDLES, rotateHandle } from "./object-model";
 import { layerTransform } from "./text-model";
 import type { TextView } from "./text-session";
 
@@ -64,6 +64,15 @@ export function TextOverlay(props: {
               />
             );
           })}
+        {selection.kind === "object" && !view.ghost && (
+          <circle
+            className="kern-slide-handle"
+            data-testid="slide-turn-handle"
+            cx={rotateHandle(layer.rect)[0]}
+            cy={rotateHandle(layer.rect)[1]}
+            r={HANDLE_PT / 2}
+          />
+        )}
         {view.quads.map((quad, i) => (
           <polygon
             key={i}

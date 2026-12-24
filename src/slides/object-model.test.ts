@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { expect, test } from "vitest";
 import type { SlideLayer } from "../ipc";
-import { handleAt, resized } from "./object-model";
+import { handleAt, resized, turnedBy } from "./object-model";
 
 const layer = (over: Partial<SlideLayer> = {}): SlideLayer => ({
   id: 1,
@@ -40,4 +40,11 @@ test("a_turned_box_keeps_its_far_side_where_it_is", () => {
 test("a_handle_is_taken_only_near_its_middle", () => {
   expect(handleAt([0, 0, 200, 100], [203, 97])).toEqual([1, 1]);
   expect(handleAt([0, 0, 200, 100], [60, 0])).toBeNull();
+});
+
+test("the_turning_handle_goes_round_the_middle_and_shift_steps_it", () => {
+  const box = [0, 0, 200, 100] as const;
+  expect(turnedBy([...box], [100, -18], [168, 50], false)).toBeCloseTo(90);
+  expect(turnedBy([...box], [100, -18], [32, 50], false)).toBeCloseTo(-90);
+  expect(turnedBy([...box], [100, -18], [112, -18], true)).toBe(15);
 });

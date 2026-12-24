@@ -93,3 +93,31 @@ export function resized(
   const [cx, cy] = fromLayer(layer, [left + w / 2, top + h / 2]);
   return [cx - w / 2, cy - h / 2, w, h];
 }
+
+/** How far above the box the turning handle stands, in points. */
+export const ROTATE_REACH_PT = 18;
+/** One step of turning, for the keys and with Shift held by the pointer, in degrees. */
+export const ROTATE_STEP_DEG = 15;
+
+export const rotateHandle = ([x, y, width]: SlideBox): Point => [
+  x + width / 2,
+  y - ROTATE_REACH_PT,
+];
+
+export const byRotateHandle = (box: SlideBox, [px, py]: Point): boolean => {
+  const [x, y] = rotateHandle(box);
+  return Math.abs(px - x) <= HANDLE_PT && Math.abs(py - y) <= HANDLE_PT;
+};
+
+/** How far the pointer went round the middle of the box, clockwise in degrees. */
+export function turnedBy(
+  [x, y, width, height]: SlideBox,
+  from: Point,
+  to: Point,
+  stepped: boolean
+): number {
+  const angle = ([px, py]: Point) =>
+    (Math.atan2(py - y - height / 2, px - x - width / 2) * 180) / Math.PI;
+  const by = ((angle(to) - angle(from) + 540) % 360) - 180;
+  return stepped ? Math.round(by / ROTATE_STEP_DEG) * ROTATE_STEP_DEG : by;
+}

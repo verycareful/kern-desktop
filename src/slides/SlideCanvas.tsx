@@ -304,19 +304,26 @@ export function SlideCanvas(props: {
             data-testid="slide-stage"
             data-zoom={factor}
           >
-            {layers.map((layer) => (
-              <LayerView
-                key={layer.id}
-                layer={layer}
-                shift={movedBy(layer, props.view)}
-                pictures={pictures.get(layer.id)}
-                scale={scale}
-                cssPerPt={cssPerPt}
-                highlighted={props.highlight === layer.id}
-                keep={props.edited}
-              />
-            ))}
-            <TextOverlay view={props.view} layers={layers} width={width} height={height} />
+            {layers
+              .map((l) => turnedLayer(l, props.view))
+              .map((layer) => (
+                <LayerView
+                  key={layer.id}
+                  layer={layer}
+                  shift={movedBy(layer, props.view)}
+                  pictures={pictures.get(layer.id)}
+                  scale={scale}
+                  cssPerPt={cssPerPt}
+                  highlighted={props.highlight === layer.id}
+                  keep={props.edited}
+                />
+              ))}
+            <TextOverlay
+              view={props.view}
+              layers={layers.map((l) => turnedLayer(l, props.view))}
+              width={width}
+              height={height}
+            />
             <TextInput
               session={session}
               view={props.view}
@@ -339,6 +346,13 @@ export function SlideCanvas(props: {
 
 // One layer, turned and mirrored about the middle of its box. Its pictures sit where they were
 // drawn, scaled from their own scale to the view's.
+/** The layer as it looks while the pointer turns it. */
+function turnedLayer(layer: SlideLayer, view: TextView): SlideLayer {
+  const { turn, selection } = view;
+  if (turn === null || selection.kind === "none" || selection.layer !== layer.id) return layer;
+  return { ...layer, rotation: layer.rotation + turn };
+}
+
 /** How far a layer being moved has gone, in points; a layer being sized stays until let go. */
 function movedBy(layer: SlideLayer, view: TextView): Point | null {
   const { ghost, selection } = view;

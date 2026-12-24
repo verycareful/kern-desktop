@@ -596,3 +596,20 @@ test("a_refused_operation_puts_the_object_back", async () => {
   expect(layerStyle()).toBe("");
   unmount();
 });
+
+test("the_turning_handle_and_alt_arrows_turn_the_object", async () => {
+  picture();
+  const { input, unmount } = await intoText();
+  // The handle stands 18 pt above the box's middle; the pointer goes to the right of the middle.
+  dragFrom(101, -18, [170, 50]);
+  await waitFor(() => expect(layerStyle()).toContain("rotate("));
+  fireEvent.mouseUp(window);
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
+  fireEvent.keyDown(input, { key: "ArrowRight", altKey: true });
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(2));
+  expect(ops()).toEqual([
+    { type: "rotate", shapes: [2], by: expect.closeTo(90, -1) },
+    { type: "rotate", shapes: [2], by: 15 },
+  ]);
+  unmount();
+});

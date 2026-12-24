@@ -44,11 +44,17 @@ export function TextInput(props: {
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     // The keys an input method is using are its own (229 is what WebKit gives them).
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-    if (e.altKey || e.metaKey) return;
+    if (e.metaKey) return;
+    // Alt with a side arrow turns a picked object; every other Alt key is the action table's.
+    const side = e.key === "ArrowLeft" || e.key === "ArrowRight";
+    if (e.altKey && !(view.selection.kind === "object" && side && !e.ctrlKey && !e.shiftKey))
+      return;
     const text = view.selection.kind === "text";
     const ctrl = e.ctrlKey;
     const shift = e.shiftKey;
-    if (text && e.key in MOVES) {
+    if (e.altKey) {
+      session.rotate(e.key === "ArrowLeft" ? -1 : 1);
+    } else if (text && e.key in MOVES) {
       const [plain, word] = MOVES[e.key as keyof typeof MOVES];
       if (ctrl && (e.key === "Home" || e.key === "End")) {
         session.moveBody(e.key === "End", shift);
