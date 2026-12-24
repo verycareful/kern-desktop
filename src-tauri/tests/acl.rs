@@ -39,6 +39,7 @@ fn env(label: &str) -> Env {
         .plugin(kernkraft_tauri::init())
         .plugin(zoom::plugin())
         .manage(kern_lib::linked_file::HeadingState::default())
+        .manage(kern_lib::compact::CompactState::default())
         .manage(StoreState::new(Store::new(config, state)))
         // Focus through Tauri only: the mock runtime has no GTK window.
         .manage(WindowState::new(kern_lib::windows::ADOPT_TIMEOUT))
@@ -86,6 +87,9 @@ fn env(label: &str) -> Env {
             kern_lib::remove::remove_start_op,
             kern_lib::pick::pick_pdfs,
             kern_lib::pick::pick_picture,
+            kern_lib::slide_picture::paste_picture_stage,
+            kern_lib::slide_picture::paste_picture_discard,
+            kern_lib::slide_picture::picture_size,
             kern_lib::pick::pick_folder,
             kern_lib::pick::pick_save_pdf,
             kern_lib::compact::compact_stage,
@@ -1285,6 +1289,59 @@ const PDF_FILE_COMMANDS: [&str; 3] = ["pdf_merge", "pdf_extract", "pdf_split"];
 
 /// Kern's own file chooser commands (pick.rs), which the page operations use to name files.
 const PICK_COMMANDS: [&str; 4] = ["pick_pdfs", "pick_folder", "pick_save_pdf", "pick_picture"];
+
+/// What putting a picture on a slide calls beyond the chooser: the clipboard's picture, staged and
+/// dropped again, and the size of a dropped one.
+const SLIDE_PICTURE_COMMANDS: [&str; 3] = [
+    "paste_picture_stage",
+    "paste_picture_discard",
+    "picture_size",
+];
+
+#[test]
+fn every_window_that_shows_decks_may_put_a_picture_on_a_slide() {
+    for (file, windows) in [
+        ("doc.json", "doc-*"),
+        ("editor.json", "editor-*"),
+        ("main.json", "main"),
+    ] {
+        let text = fs::read_to_string(format!(
+            "{}/capabilities/{file}",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap();
+        assert!(text.contains(windows), "{file}");
+        for cmd in SLIDE_PICTURE_COMMANDS {
+            let grant = format!("\"allow-{}\"", cmd.replace('_', "-"));
+            assert!(text.contains(&grant), "{file}: {grant}");
+        }
+    }
+    let e = env("settings");
+    for cmd in SLIDE_PICTURE_COMMANDS {
+        let err = invoke(&e, cmd, json!({})).unwrap_err();
+        assert!(
+            err.as_str().unwrap().contains("not allowed"),
+            "settings {cmd}: {err}"
+        );
+    }
+}
+
+/// Discarding a staged picture removes nothing that Kern did not stage.
+#[test]
+fn a_file_outside_the_staging_folder_is_not_discarded() {
+    let e = env("doc-1");
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("mine.png");
+    fs::write(&file, b"mine").unwrap();
+    let err = invoke(
+        &e,
+        "paste_picture_discard",
+        json!({"path": {"k": "Utf8", "v": file.to_str().unwrap()}}),
+    )
+    .unwrap_err();
+    assert_eq!(err["kind"], "Denied", "{err}");
+    assert_eq!(fs::read(&file).unwrap(), b"mine");
+}
 
 #[test]
 fn doc_and_editor_windows_may_open_and_save_a_pdf() {

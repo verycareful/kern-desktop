@@ -22,6 +22,7 @@ pub mod print_settings;
 pub mod remove;
 pub mod restart;
 pub mod session;
+pub mod slide_picture;
 pub mod store;
 pub mod store_cmds;
 pub mod whats_new;
@@ -210,6 +211,9 @@ pub fn run() {
             remove::remove_start_op,
             pick::pick_pdfs,
             pick::pick_picture,
+            slide_picture::paste_picture_stage,
+            slide_picture::paste_picture_discard,
+            slide_picture::picture_size,
             pick::pick_folder,
             pick::pick_save_pdf,
             compact::compact_stage,

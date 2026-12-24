@@ -17,6 +17,9 @@ import {
   slidesGuides,
   slidesInsertPicture,
   pickPicture,
+  pastePictureStage,
+  pastePictureDiscard,
+  type WirePath,
   slidesSlide,
   slidesUndo,
   toWireError,
@@ -549,12 +552,7 @@ export class TextSession {
       if (!picked) return;
       const slide = this.host.slide();
       const at = pictureBox(this.host.size(), picked.width, picked.height);
-      await this.adding(slide, async () => {
-        const answer = await slidesInsertPicture(this.host.handle, slide, picked.path, at);
-        if (this.closed) return null;
-        this.host.changed(answer);
-        return answer;
-      });
+      await this.adding(slide, () => this.insertFile(slide, picked.path, at));
     });
   }
 
@@ -1270,6 +1268,29 @@ export class TextSession {
   }
 
   /** Pasted text: cells from a spreadsheet fill a table's cells, anything else is typed. */
+  /** Puts the clipboard's picture in the middle of the slide in view; nothing without one. */
+  pastePicture(): void {
+    this.run(async () => {
+      if (this.refused()) return;
+      const staged = await pastePictureStage();
+      if (!staged) return;
+      try {
+        const slide = this.host.slide();
+        const at = pictureBox(this.host.size(), staged.width, staged.height);
+        await this.adding(slide, () => this.insertFile(slide, staged.path, at));
+      } finally {
+        await pastePictureDiscard(staged.path);
+      }
+    });
+  }
+
+  private async insertFile(slide: number, path: WirePath, at: SlideBox) {
+    const answer = await slidesInsertPicture(this.host.handle, slide, path, at);
+    if (this.closed) return null;
+    this.host.changed(answer);
+    return answer;
+  }
+
   paste(text: string): void {
     this.run(async () => {
       const s = this.view.selection;

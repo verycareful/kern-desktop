@@ -163,7 +163,9 @@ export function TextInput(props: {
       onPaste={(e) => {
         e.preventDefault();
         const text = e.clipboardData.getData("text/plain");
-        session.paste(text.replace(/\r\n?/g, "\n").replace(NOT_TEXT, ""));
+        // With no text there, what the clipboard may hold for a slide is a picture.
+        if (text === "") session.pastePicture();
+        else session.paste(text.replace(/\r\n?/g, "\n").replace(NOT_TEXT, ""));
       }}
     />
   );

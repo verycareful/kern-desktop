@@ -5,6 +5,7 @@
 // another file and each opened again. A command the capability does not grant is refused by
 // Tauri, so a missing grant shows here.
 
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect } from "@wdio/globals";
@@ -45,6 +46,11 @@ async function until(what: string, done: () => Promise<boolean>): Promise<void> 
   }
 }
 
+const ONE_RED_PIXEL = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==",
+  "base64"
+);
+
 const present = async (selector: string) => (await browser.$(selector)).isExisting();
 const slideCount = async () =>
   (await browser.execute(
@@ -80,5 +86,35 @@ describe("slides edit and save", function () {
     await closeDoc();
     await openDeck(other);
     await until("the new file does not hold two slides", async () => (await slideCount()) === 2);
+  });
+
+  it("pastes_the_clipboards_picture_onto_a_slide", async () => {
+    const dir = testDir("slides-paste");
+    const file = path.join(dir, "talk.pptx");
+    const picture = path.join(dir, "shot.png");
+    writeFileSync(file, deck(["First"]));
+    writeFileSync(picture, ONE_RED_PIXEL);
+    const before = readFileSync(file);
+
+    await openDeck(file);
+    await until("the slide is not shown", () => present('[data-testid="slide-stage"] canvas'));
+    // The program that owns a clipboard stays to serve it, so its streams are not waited for.
+    const owner = spawnSync(
+      "xclip",
+      ["-selection", "clipboard", "-t", "image/png", "-i", picture],
+      {
+        stdio: "ignore",
+      }
+    );
+    expect(owner.status).toBe(0);
+    // A press on the slide gives its keys to the deck.
+    await (await browser.$('[data-testid="slide-stage"]')).click();
+    await browser.keys(["Control", "v"]);
+    await until("the picture was not put on the slide", () =>
+      present('[data-testid="status-dirty"]')
+    );
+    await press({ key: "s", code: "KeyS", ctrlKey: true });
+    await until("the file was not written", async () => !readFileSync(file).equals(before));
+    expect(readFileSync(file).includes("ppt/media/")).toBe(true);
   });
 });

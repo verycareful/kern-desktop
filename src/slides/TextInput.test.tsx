@@ -18,6 +18,8 @@ const ipc = vi.hoisted(() => ({
   slidesGuides: vi.fn(),
   slidesInsertPicture: vi.fn(),
   pickPicture: vi.fn(),
+  pastePictureStage: vi.fn(),
+  pastePictureDiscard: vi.fn(),
   slidesUndo: vi.fn(),
   slidesRedo: vi.fn(),
   slidesCompose: vi.fn(),
@@ -1100,5 +1102,18 @@ test("a_line_change_sends_only_the_fields_that_were_set", async () => {
     shapes: [2],
     line: { fill: { solid: { colour: { rgb: "000000" }, transparency: 0 } } },
   });
+  unmount();
+});
+
+test("a_paste_with_no_text_puts_the_clipboards_picture_on_the_slide_and_drops_the_staged_file", async () => {
+  const staged = { k: "Utf8", v: "/cache/kern/staging/1.png" };
+  ipc.pastePictureStage.mockResolvedValue({ path: staged, width: 96, height: 96 });
+  ipc.pastePictureDiscard.mockResolvedValue(undefined);
+  ipc.slidesInsertPicture.mockResolvedValue(answer());
+  const { input, unmount } = await intoText();
+  fireEvent.paste(input, { clipboardData: { getData: () => "" } });
+  await waitFor(() => expect(ipc.pastePictureDiscard).toHaveBeenCalledWith(staged));
+  // 96 pixels at 96 to the inch are 72 points, in the middle of the 960 by 540 point slide.
+  expect(ipc.slidesInsertPicture).toHaveBeenCalledWith(7, 256, staged, [444, 234, 72, 72]);
   unmount();
 });

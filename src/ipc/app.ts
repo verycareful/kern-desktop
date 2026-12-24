@@ -643,6 +643,14 @@ export interface PickedPicture {
 /** Asks for a picture to put on a slide. */
 export const pickPicture = (title: string) =>
   invoke<PickedPicture | null>("pick_picture", { title });
+
+/** The clipboard's picture, staged in a file until {@link pastePictureDiscard}; null without one. */
+export const pastePictureStage = () => invoke<PickedPicture | null>("paste_picture_stage");
+
+export const pastePictureDiscard = (path: WirePath) =>
+  invoke<void>("paste_picture_discard", { path });
+
+export const pictureSize = (path: WirePath) => invoke<PickedPicture>("picture_size", { path });
 /** Asks for a folder, starting in `folder`. */
 export const pickFolder = (title: string, folder?: WirePath) =>
   invoke<WirePath | null>("pick_folder", { title, folder: folder ?? null });

@@ -325,7 +325,7 @@ pub fn require_focus(focused: bool) -> Result<(), WireError> {
     }
 }
 
-async fn focused<R: Runtime>(window: &WebviewWindow<R>) -> Result<(), WireError> {
+pub(crate) async fn focused<R: Runtime>(window: &WebviewWindow<R>) -> Result<(), WireError> {
     let w = window.clone();
     let f = blocking(move || {
         w.is_focused()
@@ -620,7 +620,7 @@ pub fn pasted_image_stem(at: &glib::DateTime) -> Result<String, WireError> {
 }
 
 /// A picture read from the clipboard: its target and its bytes.
-type Picture = (String, Vec<u8>);
+pub(crate) type Picture = (String, Vec<u8>);
 
 /// Pastes the picture on the system clipboard into folder `dest` as a new
 /// file (see the module documentation), and answers its path, or `None`
@@ -654,7 +654,7 @@ pub async fn clip_paste_image<R: Runtime>(
 
 /// Reads the picture target [`image_target`] picks, if the clipboard offers
 /// one. Runs on the GTK main thread, as [`read_held`] does.
-fn request_picture(tx: Sender<Result<Option<Picture>, WireError>>) {
+pub(crate) fn request_picture(tx: Sender<Result<Option<Picture>, WireError>>) {
     let clipboard = gtk::Clipboard::get(&gdk::SELECTION_CLIPBOARD);
     clipboard.request_contents(&gdk::Atom::intern(TARGETS), move |clipboard, offered| {
         let names: Vec<String> = offered
