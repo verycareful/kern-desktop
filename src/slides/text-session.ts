@@ -14,6 +14,8 @@ import {
   slidesSelection,
   slidesSelectionStyle,
   slidesCopy,
+  slidesInsertPicture,
+  pickPicture,
   slidesSlide,
   slidesUndo,
   toWireError,
@@ -68,7 +70,7 @@ import {
   heldIds,
   holding,
 } from "./object-model";
-import { insertion, type Insertion, type SlideSize } from "./insert-model";
+import { insertion, pictureBox, type Insertion, type SlideSize } from "./insert-model";
 
 // Typing and selection on one deck. Everything a key, the pointer or a toolbar asks for is a job,
 // run one after the other in the order asked: each reads the caret the one before left, so keys
@@ -493,11 +495,31 @@ export class TextSession {
     });
   }
 
+  /** Asks for a picture file and puts it in the middle of the slide in view. */
+  insertPicture(): void {
+    this.run(async () => {
+      if (this.refused()) return;
+      const picked = await pickPicture("Insert picture");
+      if (!picked) return;
+      const slide = this.host.slide();
+      const at = pictureBox(this.host.size(), picked.width, picked.height);
+      await this.adding(slide, async () => {
+        const answer = await slidesInsertPicture(this.host.handle, slide, picked.path, at);
+        if (this.closed) return null;
+        this.host.changed(answer);
+        return answer;
+      });
+    });
+  }
+
   /** Makes a change that adds objects, and picks what it added. */
   private async add(edit: SlideEdit): Promise<void> {
-    const slide = this.host.slide();
+    await this.adding(this.host.slide(), () => this.edit([edit]));
+  }
+
+  private async adding(slide: number, change: () => Promise<SlidesChanged | null>) {
     const before = new Set(this.host.layers().map((l) => l.id));
-    if (!(await this.edit([edit]))) return;
+    if (!(await change())) return;
     const { layers } = await slidesSlide(this.host.handle, slide);
     this.select(holding(layers.filter((l) => !before.has(l.id)).map((l) => l.id)));
   }

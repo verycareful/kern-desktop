@@ -14,6 +14,8 @@ const ipc = vi.hoisted(() => ({
   slidesCancel: vi.fn(),
   slidesEdit: vi.fn(),
   slidesCopy: vi.fn(),
+  slidesInsertPicture: vi.fn(),
+  pickPicture: vi.fn(),
   slidesUndo: vi.fn(),
   slidesRedo: vi.fn(),
   slidesCompose: vi.fn(),
@@ -810,5 +812,27 @@ test("a_table_is_inserted_at_the_size_asked_for", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Insert" }));
   await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
   expect(ops()).toEqual([{ type: "insertTable", rows: 2, columns: 3, at: [160, 241, 640, 58] }]);
+  unmount();
+});
+
+test("a_chosen_picture_goes_mid_slide_in_its_own_proportion", async () => {
+  const file = p("/home/a/photo.png");
+  // 2000 by 1000 pixels is 1500 by 750 pt, wider than the slide's 960.
+  ipc.pickPicture.mockResolvedValue({ path: file, width: 2000, height: 1000 });
+  ipc.slidesInsertPicture.mockResolvedValue(answer());
+  const { unmount } = await intoText();
+  act(() => void runAction(getAction("slides.insert.picture"), currentContext()));
+  await waitFor(() => expect(ipc.slidesInsertPicture).toHaveBeenCalledTimes(1));
+  expect(ipc.slidesInsertPicture).toHaveBeenCalledWith(7, 256, file, [0, 30, 960, 480]);
+  unmount();
+});
+
+test("a_closed_chooser_inserts_nothing", async () => {
+  ipc.pickPicture.mockResolvedValue(null);
+  const { unmount } = await intoText();
+  act(() => void runAction(getAction("slides.insert.picture"), currentContext()));
+  await waitFor(() => expect(ipc.pickPicture).toHaveBeenCalled());
+  await settled();
+  expect(ipc.slidesInsertPicture).not.toHaveBeenCalled();
   unmount();
 });

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 
-//! The system's file chooser, for the PDF operations that name files: the files Merge joins, the
-//! folder Split writes into, and where Extract and Merge write.
+//! The system's file chooser, for the operations that name files: the files Merge joins, the
+//! folder Split writes into, where Extract and Merge write, and the picture put on a slide.
 //!
 //! The chooser is the `dialog` plugin's builder, called from Kern's own commands and not through
 //! the plugin's `open` and `save` commands. Those two add every file and folder they return to the
@@ -15,7 +15,7 @@
 //! replace a file, and the operation that then writes (kernkraft's merge, extract, split) refuses
 //! a file that exists.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use kernkraft_tauri::{WireError, WirePath};
 use tauri::{Runtime, WebviewWindow};
@@ -25,6 +25,51 @@ use crate::windows::wire_error;
 
 /// The extension the chooser's filter offers.
 const PDF_EXTENSIONS: &[&str] = &["pdf", "PDF"];
+
+/// The kinds of picture a presentation takes as they are.
+const PICTURE_EXTENSIONS: &[&str] = &[
+    "png", "PNG", "jpg", "JPG", "jpeg", "JPEG", "gif", "GIF", "bmp", "BMP", "tif", "TIF", "tiff",
+    "TIFF",
+];
+
+/// A chosen picture and its size in pixels, which gives the object its proportion.
+#[derive(Debug, serde::Serialize)]
+pub struct PickedPicture {
+    pub path: WirePath,
+    pub width: i32,
+    pub height: i32,
+}
+
+/// The size of the picture at `path`, read from its header without decoding it.
+pub fn picture_size(path: &Path) -> Result<(i32, i32), WireError> {
+    match gtk::gdk_pixbuf::Pixbuf::file_info(path) {
+        Some((_, width, height)) if width > 0 && height > 0 => Ok((width, height)),
+        _ => Err(wire_error(
+            "BadPicture",
+            "the file could not be read as a picture".to_string(),
+            None,
+        )),
+    }
+}
+
+/// Asks for one picture. `None` when the chooser is closed.
+#[tauri::command]
+pub async fn pick_picture<R: Runtime>(
+    window: WebviewWindow<R>,
+    title: String,
+) -> Result<Option<PickedPicture>, WireError> {
+    let builder = start_in(&window, &title, &None)?.add_filter("Pictures", PICTURE_EXTENSIONS);
+    let Some(picked) = builder.blocking_pick_file() else {
+        return Ok(None);
+    };
+    let path = path_of(picked)?;
+    let (width, height) = picture_size(&path)?;
+    Ok(Some(PickedPicture {
+        path: WirePath::from(path.as_path()),
+        width,
+        height,
+    }))
+}
 
 fn path_of(picked: FilePath) -> Result<PathBuf, WireError> {
     picked.into_path().map_err(|e| {

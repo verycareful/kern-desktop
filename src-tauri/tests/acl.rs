@@ -85,6 +85,7 @@ fn env(label: &str) -> Env {
             kern_lib::dnd::drop_start_op,
             kern_lib::remove::remove_start_op,
             kern_lib::pick::pick_pdfs,
+            kern_lib::pick::pick_picture,
             kern_lib::pick::pick_folder,
             kern_lib::pick::pick_save_pdf,
             kern_lib::compact::compact_stage,
@@ -1283,7 +1284,7 @@ const PDF_VIEW_COMMANDS: [&str; 16] = [
 const PDF_FILE_COMMANDS: [&str; 3] = ["pdf_merge", "pdf_extract", "pdf_split"];
 
 /// Kern's own file chooser commands (pick.rs), which the page operations use to name files.
-const PICK_COMMANDS: [&str; 3] = ["pick_pdfs", "pick_folder", "pick_save_pdf"];
+const PICK_COMMANDS: [&str; 4] = ["pick_pdfs", "pick_folder", "pick_save_pdf", "pick_picture"];
 
 #[test]
 fn doc_and_editor_windows_may_open_and_save_a_pdf() {
@@ -1493,8 +1494,8 @@ const SLIDES_TEXT_COMMANDS: [&str; 15] = [
     "slides_save",
 ];
 
-/// What working with the objects of a slide adds: copying them.
-const SLIDES_OBJECT_COMMANDS: [&str; 1] = ["slides_copy"];
+/// What working with the objects of a slide adds: copying them and putting a picture on one.
+const SLIDES_OBJECT_COMMANDS: [&str; 2] = ["slides_copy", "slides_insert_picture"];
 
 #[test]
 fn every_window_that_shows_documents_may_open_and_edit_a_deck() {
@@ -1505,7 +1506,11 @@ fn every_window_that_shows_documents_may_open_and_edit_a_deck() {
     ] {
         if label.is_some() {
             let (kernkraft_cmds, _) = granted(file, windows);
-            for cmd in SLIDES_VIEW_COMMANDS.into_iter().chain(SLIDES_TEXT_COMMANDS).chain(SLIDES_OBJECT_COMMANDS) {
+            for cmd in SLIDES_VIEW_COMMANDS
+                .into_iter()
+                .chain(SLIDES_TEXT_COMMANDS)
+                .chain(SLIDES_OBJECT_COMMANDS)
+            {
                 assert!(kernkraft_cmds.iter().any(|c| c == cmd), "{file}: {cmd}");
             }
         }
@@ -1513,7 +1518,11 @@ fn every_window_that_shows_documents_may_open_and_edit_a_deck() {
         // nobody opened is its own answer.
         let label = label.unwrap_or("main");
         let e = env(label);
-        for cmd in SLIDES_VIEW_COMMANDS.into_iter().chain(SLIDES_TEXT_COMMANDS).chain(SLIDES_OBJECT_COMMANDS) {
+        for cmd in SLIDES_VIEW_COMMANDS
+            .into_iter()
+            .chain(SLIDES_TEXT_COMMANDS)
+            .chain(SLIDES_OBJECT_COMMANDS)
+        {
             if let Err(err) = invoke(&e, &kernkraft(cmd), json!({})) {
                 assert!(
                     !err.as_str().is_some_and(|s| s.contains("not allowed")),
@@ -1524,7 +1533,11 @@ fn every_window_that_shows_documents_may_open_and_edit_a_deck() {
     }
     // The Settings window shows no deck.
     let e = env("settings");
-    for cmd in SLIDES_VIEW_COMMANDS.into_iter().chain(SLIDES_TEXT_COMMANDS).chain(SLIDES_OBJECT_COMMANDS) {
+    for cmd in SLIDES_VIEW_COMMANDS
+        .into_iter()
+        .chain(SLIDES_TEXT_COMMANDS)
+        .chain(SLIDES_OBJECT_COMMANDS)
+    {
         let err = invoke(&e, &kernkraft(cmd), json!({})).unwrap_err();
         assert!(
             err.as_str().unwrap().contains("not allowed"),

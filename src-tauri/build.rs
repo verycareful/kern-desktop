@@ -72,6 +72,7 @@ const COMMANDS: &[&str] = &[
     "drop_start_op",
     "remove_start_op",
     "pick_pdfs",
+    "pick_picture",
     "pick_folder",
     "pick_save_pdf",
     "compact_stage",

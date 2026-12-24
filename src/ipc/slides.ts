@@ -335,6 +335,14 @@ export const slidesEdit = (handle: SlidesHandle, edits: SlideEdit[], name?: stri
 export const slidesCopy = (handle: SlidesHandle, slide: number, shapes: number[]) =>
   invoke<Record<string, never>>(cmd("slides_copy"), { request: { handle, slide, shapes } });
 
+/** Puts the picture file on a slide, stretched to the box. */
+export const slidesInsertPicture = (
+  handle: SlidesHandle,
+  slide: number,
+  path: WirePath,
+  at: SlideBox
+) => invoke<SlidesChanged>(cmd("slides_insert_picture"), { handle, slide, path, at });
+
 export const slidesUndo = (handle: SlidesHandle) =>
   invoke<SlidesChanged>(cmd("slides_undo"), { request: { handle } });
 

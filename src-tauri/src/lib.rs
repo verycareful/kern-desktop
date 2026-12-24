@@ -209,6 +209,7 @@ pub fn run() {
             dnd::drop_start_op,
             remove::remove_start_op,
             pick::pick_pdfs,
+            pick::pick_picture,
             pick::pick_folder,
             pick::pick_save_pdf,
             compact::compact_stage,

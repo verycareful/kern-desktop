@@ -2177,6 +2177,7 @@ const slideTextActions: Action[] = [
     )
   ),
   slideInsert("line", "Insert line", (s) => s.insertObject({ kind: "line" })),
+  slideInsert("picture", "Insert picture…", (s) => s.insertPicture()),
   slideInsert("table", "Insert table…", (_, d) => d.openTable()),
   slideObject("copy", "Copy objects", (s) => s.copyObjects()),
   slideObject("cut", "Cut objects", (s) => s.cutObjects()),

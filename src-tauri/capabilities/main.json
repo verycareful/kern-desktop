@@ -15,6 +15,7 @@
     "allow-linked-file",
     "allow-pick-folder",
     "allow-pick-pdfs",
+    "allow-pick-picture",
     "allow-pick-save-pdf",
     "allow-drop-start-op",
     "allow-binds-get",

@@ -31,6 +31,16 @@ export interface SlideSize {
   height: number;
 }
 
+/** A CSS pixel in points: a picture's pixels are taken at 96 to the inch. */
+const PT_PER_PIXEL = 0.75;
+
+/** The box of a new picture: its own size, shrunk to the slide where it is larger, mid slide. */
+export function pictureBox(slide: SlideSize, width: number, height: number): SlideBox {
+  const [w, h] = [width * PT_PER_PIXEL, height * PT_PER_PIXEL];
+  const by = Math.min(1, slide.width / w, slide.height / h);
+  return middle(slide, w * by, h * by);
+}
+
 const middle = (slide: SlideSize, width: number, height: number): SlideBox => [
   (slide.width - width) / 2,
   (slide.height - height) / 2,

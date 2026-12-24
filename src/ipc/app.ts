@@ -634,6 +634,15 @@ export const clipClearIf = (op: ClipOp, paths: WirePath[]) =>
 /** Asks for one or more PDF files, starting in `folder`. */
 export const pickPdfs = (title: string, folder?: WirePath) =>
   invoke<WirePath[] | null>("pick_pdfs", { title, folder: folder ?? null });
+/** A chosen picture and its size in pixels. */
+export interface PickedPicture {
+  path: WirePath;
+  width: number;
+  height: number;
+}
+/** Asks for a picture to put on a slide. */
+export const pickPicture = (title: string) =>
+  invoke<PickedPicture | null>("pick_picture", { title });
 /** Asks for a folder, starting in `folder`. */
 export const pickFolder = (title: string, folder?: WirePath) =>
   invoke<WirePath | null>("pick_folder", { title, folder: folder ?? null });
