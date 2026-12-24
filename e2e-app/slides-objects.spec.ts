@@ -46,6 +46,11 @@ async function drag(from: [number, number], to: [number, number]): Promise<void>
   await browser.action("pointer").move(a).down().move(b).up().perform();
 }
 
+async function pressSlide(x: number, y: number): Promise<void> {
+  const at = await onScreen(x, y);
+  await browser.action("pointer").move(at).down().up().perform();
+}
+
 /** The outline of the object in hand: left, top, width and height in slide points. */
 async function picked(): Promise<number[] | null> {
   return (await browser.execute(`
@@ -117,6 +122,17 @@ describe("slides objects", function () {
     await until("no text box was made", async () => (await count(LAYERS)) === shown + 1);
     await browser.keys("typed here");
 
+    // A 5 by 2 table, 480 by 58 pt mid slide; Tab from its last cell adds a row and goes there.
+    await menu([680, 500], "Insert table");
+    await (await browser.$('[data-testid="slide-table-size"] button[type="submit"]')).click();
+    await until("no table was made", async () => (await count(LAYERS)) === shown + 2);
+    await pressSlide(550, 285);
+    await until("no caret in the last cell", async () => {
+      return (await count('[data-testid="slide-caret"]')) === 1;
+    });
+    await browser.keys(["Tab"]);
+    await browser.keys("new row");
+
     await browser.keys(["Control", "s"]);
     await until("the file was not written", async () => !readFileSync(file).equals(before));
     await until("the deck still counts as changed", async () => {
@@ -124,8 +140,10 @@ describe("slides objects", function () {
     });
     await browser.keys(["Control", "f"]);
     const field = await browser.$('[data-testid="slide-find"] input');
-    await field.setValue("typed here");
     const found = await browser.$('[data-testid="slide-find-count"]');
-    await until("the typed text is not found", async () => (await found.getText()) === "1 of 1");
+    for (const typed of ["typed here", "new row"]) {
+      await field.setValue(typed);
+      await until(`${typed} is not found`, async () => (await found.getText()) === "1 of 1");
+    }
   });
 });

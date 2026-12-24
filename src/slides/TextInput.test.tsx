@@ -852,3 +852,78 @@ test("a_right_click_picks_the_object_and_offers_what_can_be_done", async () => {
   expect(ops()).toEqual([{ type: "order", shapes: [2], to: "front" }]);
   view.unmount();
 });
+
+/** A 2 by 2 table under the pointer, the caret in the given cell. */
+async function intoCell(cell: [number, number]) {
+  ipc.slidesSlide.mockResolvedValue(content([layer({ kind: "table" })]));
+  ipc.slidesHitLayer.mockResolvedValue({
+    target: { ...TARGET, cell },
+    at: { paragraph: 0, offset: 0 },
+    upstream: false,
+  });
+  ipc.slidesParagraphs.mockImplementation(
+    async (_h: number, target: { cell: [number, number] }) => {
+      const [row, column] = target.cell;
+      if (row > 1 || column > 1) throw { kind: "BadPosition", message: "no such cell" };
+      return { paragraphs: [`r${row}c${column}`] };
+    }
+  );
+  return intoText();
+}
+
+const tableOps = () => ops().map((op) => (op as { op: unknown }).op);
+
+test("tab_in_the_last_cell_adds_a_row", async () => {
+  const { input, unmount } = await intoCell([1, 0]);
+  fireEvent.keyDown(input, { key: "Tab" });
+  await settled();
+  expect(ipc.slidesEdit).not.toHaveBeenCalled();
+  fireEvent.keyDown(input, { key: "Tab" });
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
+  expect(ops()).toEqual([{ type: "table", shape: 2, op: { type: "insertRows", at: 2, count: 1 } }]);
+  unmount();
+});
+
+test("shift_tab_goes_back_to_the_end_of_the_row_above", async () => {
+  const { input, unmount } = await intoCell([1, 0]);
+  fireEvent.keyDown(input, { key: "Tab", shiftKey: true });
+  await waitFor(() =>
+    expect(ipc.slidesSelection.mock.lastCall![1]).toMatchObject({
+      target: { cell: [0, 1] },
+      to: { paragraph: 0, offset: 4 },
+    })
+  );
+  unmount();
+});
+
+test("the_menu_works_on_the_cell_or_the_block_in_hand", async () => {
+  const { unmount } = await intoCell([0, 0]);
+  const enabled = (id: string) => isEnabled(getAction(id), currentContext());
+  await waitFor(() => expect(enabled("slides.table.rowBelow")).toBe(true));
+  expect(enabled("slides.table.merge")).toBe(false);
+  ipc.slidesHitLayer.mockResolvedValue({
+    target: { ...TARGET, cell: [1, 1] },
+    at: { paragraph: 0, offset: 0 },
+    upstream: false,
+  });
+  fireEvent.mouseDown(screen.getByTestId("slide-scroll"), {
+    clientX: 90,
+    clientY: 60,
+    detail: 1,
+    shiftKey: true,
+  });
+  fireEvent.mouseUp(window);
+  await waitFor(() => expect(enabled("slides.table.merge")).toBe(true));
+  act(() => void runAction(getAction("slides.table.merge"), currentContext()));
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
+  expect(tableOps()).toEqual([{ type: "mergeCells", row: 0, column: 0, rows: 2, columns: 2 }]);
+  unmount();
+});
+
+test("cells_pasted_from_a_spreadsheet_fill_the_table", async () => {
+  const { input, unmount } = await intoCell([0, 1]);
+  fireEvent.paste(input, { clipboardData: { getData: () => "a\tb\r\nc\td" } });
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
+  expect(tableOps()).toEqual([{ type: "paste", row: 0, column: 1, text: "a\tb\nc\td" }]);
+  unmount();
+});

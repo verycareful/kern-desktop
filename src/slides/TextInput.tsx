@@ -161,7 +161,7 @@ export function TextInput(props: {
       onPaste={(e) => {
         e.preventDefault();
         const text = e.clipboardData.getData("text/plain");
-        session.type(text.replace(/\r\n?/g, "\n").replace(NOT_TEXT, ""));
+        session.paste(text.replace(/\r\n?/g, "\n").replace(NOT_TEXT, ""));
       }}
     />
   );

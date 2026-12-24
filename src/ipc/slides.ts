@@ -229,8 +229,47 @@ export type Edge = "left" | "centre" | "right" | "top" | "middle" | "bottom";
 /** Where a new connector's end is. */
 export type ConnectorEnd = { at: Point };
 
+/** A block of a table's cells, rows and columns counted from 0. */
+export interface CellBlock {
+  row: number;
+  column: number;
+  rows: number;
+  columns: number;
+}
+
+export type CellFill =
+  "none" | "inherited" | { solid: { colour: ColourChoice; transparency: number } };
+
+export interface LineChange {
+  fill?: CellFill;
+  /** In points. */
+  width?: number;
+}
+
+/** A colour as given: `RRGGBB` or one of the theme's. */
+export type ColourChoice = { rgb: string } | { theme: string };
+
+export type TableOp =
+  /** Before the row or column numbered `at`, or after the last. */
+  | { type: "insertRows"; at: number; count: number }
+  | { type: "insertColumns"; at: number; count: number }
+  | { type: "deleteRows"; at: number; count: number }
+  | { type: "deleteColumns"; at: number; count: number }
+  | ({ type: "mergeCells" } & CellBlock)
+  | { type: "splitCell"; row: number; column: number; rows: number; columns: number }
+  | {
+      type: "setBorders";
+      cells: CellBlock;
+      sides: Record<"left" | "right" | "top" | "bottom" | "inside_across" | "inside_down", boolean>;
+      line: LineChange;
+    }
+  | { type: "setCellFill"; cells: CellBlock; fill: CellFill }
+  /** Text as a spreadsheet puts it on the clipboard, from the given cell on. */
+  | { type: "paste"; row: number; column: number; text: string };
+
 /** A change to the objects of a slide; boxes and distances are in slide points. */
 export type ObjectOp =
+  | { type: "table"; shape: number; op: TableOp }
   | { type: "insertShape"; geometry: { preset: string }; at: SlideBox }
   | { type: "insertTextBox"; at: SlideBox }
   | { type: "insertTable"; rows: number; columns: number; at: SlideBox }

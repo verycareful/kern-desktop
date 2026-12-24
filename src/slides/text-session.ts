@@ -35,6 +35,8 @@ import {
   type TextRange,
   type TextTarget,
   LINE_BREAK,
+  type CellBlock,
+  type TableOp,
   type Depth,
   type Edge,
   type ObjectOp,
@@ -71,6 +73,14 @@ import {
   holding,
 } from "./object-model";
 import { insertion, pictureBox, type Insertion, type SlideSize } from "./insert-model";
+import {
+  blockOf,
+  inCell,
+  neighbour,
+  tableChange,
+  type Cell,
+  type TableAction,
+} from "./table-model";
 
 // Typing and selection on one deck. Everything a key, the pointer or a toolbar asks for is a job,
 // run one after the other in the order asked: each reads the caret the one before left, so keys
@@ -101,6 +111,8 @@ export type Selection =
       upstream: boolean;
       /** What moving up and down keeps to, until the caret moves otherwise. */
       column: number | null;
+      /** In a table, the far corner of a block of cells picked with the caret's own. */
+      block?: Cell;
     };
 
 export interface TextView {
@@ -887,6 +899,16 @@ export class TextSession {
       return;
     }
     if (press.shift && s.kind === "text" && s.layer === layer.id) {
+      if (s.target.cell) {
+        const there = await slidesHitLayer(this.host.handle, this.host.slide(), layer.id, x, y);
+        const cell = there.target.cell;
+        if (cell && `${cell}` !== `${s.target.cell}`) {
+          this.select({ ...s, block: cell });
+          const { rows, columns } = blockOf(s.target.cell, cell);
+          this.host.say(`${rows} by ${columns} cells picked`);
+          return;
+        }
+      }
       const hit = await slidesHit(this.host.handle, s.target, x, y);
       this.moveTo(hit.at, true, hit.upstream);
       return;
@@ -1099,8 +1121,10 @@ export class TextSession {
       this.pickNext(shift ? -1 : 1);
       return;
     }
-    // In a table Tab goes from cell to cell, which comes with table editing.
-    if (s.target.cell) return;
+    if (s.target.cell) {
+      await this.toCell(s.layer, s.target, s.target.cell, shift ? -1 : 1);
+      return;
+    }
     const [from, to] = ordered(s.anchor, s.focus);
     let listed = from.paragraph !== to.paragraph;
     if (!listed && from.offset === 0 && samePos(from, to)) {
@@ -1109,6 +1133,69 @@ export class TextSession {
     }
     if (listed) await this.onIndent(shift ? -1 : 1);
     else if (!shift) await this.insert("\t");
+  }
+
+  /** Tab in a table: on to the next cell, with a new row past the last one. */
+  private async toCell(layer: number, target: TextTarget, from: Cell, direction: 1 | -1) {
+    let to = await neighbour(from, direction, async (cell) => {
+      try {
+        await slidesParagraphs(this.host.handle, inCell(target, cell));
+        return true;
+      } catch (e) {
+        if (!noText(e)) throw e;
+        return false;
+      }
+    });
+    if (!to) {
+      const at = from[0] + 1;
+      const op: TableOp = { type: "insertRows", at, count: 1 };
+      if (!(await this.objects({ type: "table", shape: target.shape, op }))) return;
+      to = [at, 0];
+    }
+    const next = inCell(target, to);
+    const paragraphs = await this.read(next);
+    this.select({
+      kind: "text",
+      layer,
+      target: next,
+      anchor: { paragraph: 0, offset: 0 },
+      focus: endOf(paragraphs),
+      upstream: false,
+      column: null,
+    });
+  }
+
+  /** The cells the table entries of the menu act on; none outside a table. */
+  cellsInHand(): CellBlock | null {
+    const s = this.view.selection;
+    if (s.kind !== "text" || !s.target.cell) return null;
+    return blockOf(s.target.cell, s.block ?? s.target.cell);
+  }
+
+  table(action: TableAction): void {
+    this.run(async () => {
+      const s = this.view.selection;
+      const cells = this.cellsInHand();
+      if (s.kind !== "text" || !cells) return;
+      const op = tableChange(action, cells);
+      if (!(await this.objects({ type: "table", shape: s.target.shape, op }))) return;
+      // The cell of the caret may be gone, or be another one now.
+      if (op.type !== "setBorders" && op.type !== "setCellFill") this.select(holding([s.layer]));
+    });
+  }
+
+  /** Pasted text: cells from a spreadsheet fill a table's cells, anything else is typed. */
+  paste(text: string): void {
+    this.run(async () => {
+      const s = this.view.selection;
+      if (s.kind === "text" && s.target.cell && text.includes("\t")) {
+        const [row, column] = s.target.cell;
+        const op: TableOp = { type: "paste", row, column, text };
+        await this.objects({ type: "table", shape: s.target.shape, op });
+        return;
+      }
+      this.type(text);
+    });
   }
 
   private pickNext(direction: 1 | -1): void {

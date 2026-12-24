@@ -22,6 +22,7 @@ import { usePanelsStore } from "../store/panels";
 import { folderController, type MoveTo } from "../files/folder-controller";
 import { useFolderUi } from "../files/folder-ui";
 import { SHAPES } from "../slides/insert-model";
+import type { TableAction } from "../slides/table-model";
 import type { SortBy, SortDir } from "../files/sort";
 import { orderWords, useTreeSort, type TreeSortBy } from "../files/tree-sort";
 import {
@@ -2096,6 +2097,28 @@ function slideInsert(
   };
 }
 
+// What is done to the table cell that holds the caret, or a block of cells; each is in the menu.
+function slideTable(id: TableAction, label: string): Action {
+  return {
+    id: `slides.table.${id}`,
+    label,
+    area: "Edit",
+    keys: [],
+    when: "doc",
+    docKind: "slides",
+    inEditable: true,
+    scope: "slide",
+    enabled: (c) => {
+      const deck = slidesOf(c);
+      const cells = deck?.canEdit() ? deck.text()?.cellsInHand() : null;
+      if (!cells) return false;
+      return id !== "merge" || cells.rows * cells.columns > 1;
+    },
+    refusal: (c) => (slidesOf(c) ? "Click into a table cell first." : null),
+    run: (c) => slidesOf(c)?.text()?.table(id),
+  };
+}
+
 function slideHistory(
   id: "undo" | "redo",
   label: string,
@@ -2179,6 +2202,21 @@ const slideTextActions: Action[] = [
   slideInsert("line", "Insert line", (s) => s.insertObject({ kind: "line" })),
   slideInsert("picture", "Insert picture…", (s) => s.insertPicture()),
   slideInsert("table", "Insert table…", (_, d) => d.openTable()),
+  ...(
+    [
+      ["rowAbove", "Insert row above"],
+      ["rowBelow", "Insert row below"],
+      ["columnLeft", "Insert column left"],
+      ["columnRight", "Insert column right"],
+      ["deleteRow", "Delete row"],
+      ["deleteColumn", "Delete column"],
+      ["merge", "Merge cells"],
+      ["split", "Split cell"],
+      ["borders", "All borders"],
+      ["noBorders", "No borders"],
+      ["noFill", "No cell fill"],
+    ] as const
+  ).map(([id, label]) => slideTable(id, label)),
   slideObject("copy", "Copy objects", (s) => s.copyObjects()),
   slideObject("cut", "Cut objects", (s) => s.cutObjects()),
   slideObject(
