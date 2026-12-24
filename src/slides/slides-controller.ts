@@ -40,6 +40,8 @@ export interface SlidesController {
   openLink(): void;
   /** Asks how large a new table is to be. */
   openTable(): void;
+  /** Shows or hides the panel of objects and their settings. */
+  togglePanel(): void;
   /** Moves the keyboard to one of the toolbar's boxes. */
   focusTool(tool: "font" | "size" | "colour" | "highlight"): void;
 }

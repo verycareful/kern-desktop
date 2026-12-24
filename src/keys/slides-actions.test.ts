@@ -38,6 +38,7 @@ const controller = (): SlidesController => ({
   openReplace: vi.fn(),
   openLink: vi.fn(),
   openTable: vi.fn(),
+  togglePanel: vi.fn(),
   focusTool: vi.fn(),
 });
 

@@ -927,3 +927,99 @@ test("cells_pasted_from_a_spreadsheet_fill_the_table", async () => {
   expect(tableOps()).toEqual([{ type: "paste", row: 0, column: 1, text: "a\tb\nc\td" }]);
   unmount();
 });
+
+/** Opens the panel and answers a section of it, by its title. */
+async function panelSection(title: string) {
+  act(() => void runAction(getAction("slides.insert.panel"), currentContext()));
+  return await screen.findByRole("form", { name: title });
+}
+
+const inSection = (form: HTMLElement, label: string) =>
+  Array.from(form.querySelectorAll("label"))
+    .find((l) => l.textContent!.startsWith(label))!
+    .querySelector<HTMLInputElement>("input, select")!;
+
+const press = (form: HTMLElement, name: string) =>
+  fireEvent.click(Array.from(form.querySelectorAll("button")).find((b) => b.textContent === name)!);
+
+const sent = async (times: number) => {
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(times));
+  return ops()[times - 1];
+};
+
+test("the_panel_sets_fill_line_and_effects_of_what_is_picked", async () => {
+  const { unmount } = await intoObject();
+  const fill = await panelSection("Fill");
+  fireEvent.change(inSection(fill, "Fill colour"), { target: { value: "#ff0000" } });
+  fireEvent.change(inSection(fill, "Fill transparency"), { target: { value: "25" } });
+  press(fill, "Apply");
+  expect(await sent(1)).toEqual({
+    type: "setFill",
+    shapes: [2],
+    fill: { solid: { colour: { rgb: "FF0000" }, transparency: 0.25 } },
+  });
+  press(fill, "Gradient");
+  expect(await sent(2)).toMatchObject({ fill: { gradient: { angle: 90 } } });
+  press(screen.getByRole("form", { name: "Line" }), "No line");
+  expect(await sent(3)).toEqual({ type: "setLine", shapes: [2], line: { fill: "none" } });
+  const effects = screen.getByRole("form", { name: "Effects" });
+  fireEvent.click(inSection(effects, "Shadow"));
+  fireEvent.change(inSection(effects, "Soft edges"), { target: { value: "5" } });
+  press(effects, "Apply");
+  expect(await sent(4)).toMatchObject({
+    type: "setEffects",
+    effects: { shadow: { distance: 3 }, glow: null, softEdge: 5, reflection: false },
+  });
+  unmount();
+});
+
+test("the_panel_sets_size_turn_name_and_alt_text", async () => {
+  const { unmount } = await intoObject();
+  const size = await panelSection("Size and position");
+  fireEvent.change(inSection(size, "Width"), { target: { value: "150" } });
+  fireEvent.change(inSection(size, "Rotation"), { target: { value: "30" } });
+  press(size, "Apply");
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
+  expect((ipc.slidesEdit.mock.calls[0]![1] as { op: unknown }[]).map((e) => e.op)).toEqual([
+    { type: "resize", shape: 2, to: [0, 0, 150, 100] },
+    { type: "rotate", shapes: [2], by: 30 },
+  ]);
+  const name = screen.getByRole("form", { name: "Name" });
+  fireEvent.change(inSection(name, "Object name"), { target: { value: "Logo" } });
+  press(name, "Apply");
+  expect(await sent(2)).toEqual({ type: "rename", shape: 2, name: "Logo" });
+  const alt = screen.getByRole("form", { name: "Alt text" });
+  fireEvent.change(inSection(alt, "Description"), { target: { value: "A red box" } });
+  press(alt, "Apply");
+  expect(await sent(3)).toEqual({
+    type: "setAlt",
+    shape: 2,
+    title: "",
+    description: "A red box",
+  });
+  unmount();
+});
+
+test("the_panel_changes_a_picture_and_lists_the_objects_front_first", async () => {
+  picture();
+  ipc.slidesSlide.mockResolvedValue(
+    content([
+      layer({ kind: "picture", name: "Back" }),
+      layer({ id: own(3), kind: "picture", rect: [300, 200, 100, 100], name: "Front" }),
+    ])
+  );
+  const { unmount } = await intoText();
+  const crop = await panelSection("Crop");
+  fireEvent.change(inSection(crop, "From the left"), { target: { value: "10" } });
+  press(crop, "Apply");
+  expect(await sent(1)).toEqual({
+    type: "setPicture",
+    shape: 2,
+    change: { crop: { left: 0.1, top: 0, right: 0, bottom: 0 } },
+  });
+  const listed = screen.getByRole("list", { name: /front most first/ }).querySelectorAll("button");
+  expect(Array.from(listed, (b) => b.textContent)).toEqual(["Front", "Back"]);
+  fireEvent.click(listed[0]!);
+  await waitFor(() => expect(screen.getByTestId("slide-picked")).toHaveAttribute("x", "300"));
+  unmount();
+});

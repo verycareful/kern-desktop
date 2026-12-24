@@ -20,6 +20,7 @@ import { currentPlace, notePlace, useFilePlace } from "../store/file-places";
 import { useOps } from "../ops/useOps";
 import { FontsNotice, ProblemsNotice, ProcessorNotice } from "./DeckNotices";
 import { LinkDialog } from "./LinkDialog";
+import { ObjectPanel } from "./panels/ObjectPanel";
 import { ReplaceBar } from "./ReplaceBar";
 import { SaveQuestions } from "./SaveQuestions";
 import { SlideCanvas } from "./SlideCanvas";
@@ -214,6 +215,7 @@ function DeckBody({
   const [replacing, setReplacing] = useState(0);
   const [linking, setLinking] = useState(false);
   const [sizing, setSizing] = useState(false);
+  const [panel, setPanel] = useState(false);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   // A match of find and replace to select once its slide is read.
   const [showing, setShowing] = useState<TextRange | null>(null);
@@ -338,6 +340,7 @@ function DeckBody({
         openReplace: () => setReplacing((n) => n + 1),
         openLink: () => setLinking(true),
         openTable: () => setSizing(true),
+        togglePanel: () => setPanel((open) => !open),
         focusTool: (tool) => document.getElementById(toolId(tabId, tool))?.focus(),
         findStep: (direction) => {
           const found = useSlideFind.getState();
@@ -437,6 +440,14 @@ function DeckBody({
             </aside>
           )}
         </div>
+        {panel && session && !deck.readOnly && (
+          <ObjectPanel
+            session={session}
+            view={textView}
+            layers={load.content?.layers ?? []}
+            onClose={() => setPanel(false)}
+          />
+        )}
       </div>
       {active && view.goTo && (
         <GoToPage

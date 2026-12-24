@@ -546,6 +546,35 @@ export class TextSession {
     this.select(holding(layers.filter((l) => !before.has(l.id)).map((l) => l.id)));
   }
 
+  /** Makes changes to objects of the slide in view as one step of undo. */
+  changeObjects(ops: readonly ObjectOp[]): void {
+    this.run(async () => {
+      const slide = this.host.slide();
+      await this.edit(
+        ops.map((op) => ({ type: "object", slide, op })),
+        ops.length > 1 ? "format" : undefined
+      );
+    });
+  }
+
+  /** Changes the table that holds the caret. */
+  changeTable(op: TableOp): void {
+    this.run(async () => {
+      const s = this.view.selection;
+      if (s.kind !== "text" || !s.target.cell) return;
+      await this.objects({ type: "table", shape: s.target.shape, op });
+    });
+  }
+
+  /** Picks an object by name from the list, or with `adds` puts it in or out of what is picked. */
+  pickLayer(id: number, adds: boolean): void {
+    this.run(async () => {
+      const ids = heldIds(this.view.selection);
+      if (!adds) this.select(holding([id]));
+      else this.select(holding(ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id]));
+    });
+  }
+
   private onChosen(op: (shapes: number[]) => ObjectOp): void {
     this.run(async () => {
       const layers = this.chosen();

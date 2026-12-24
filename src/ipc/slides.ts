@@ -240,11 +240,40 @@ export interface CellBlock {
 export type CellFill =
   "none" | "inherited" | { solid: { colour: ColourChoice; transparency: number } };
 
+/** Changes to a line; what is left out stays as it is. */
 export interface LineChange {
   fill?: CellFill;
   /** In points. */
   width?: number;
+  /** An `ST_PresetLineDashVal`. */
+  dash?: string;
+  /** An `ST_LineEndType`, at the line's start and end. */
+  start?: string;
+  end?: string;
 }
+
+export type ShapeFill = CellFill | { gradient: { stops: [number, ColourChoice][]; angle: number } };
+
+/** An object's effects, replacing what it had. */
+export interface ShapeEffects {
+  shadow: {
+    colour: ColourChoice;
+    transparency: number;
+    blur: number;
+    distance: number;
+    direction: number;
+  } | null;
+  glow: [ColourChoice, number] | null;
+  softEdge: number | null;
+  reflection: boolean;
+}
+
+/** Shares of one: light from -1 to 1, the rest from 0. */
+export type PictureChange =
+  | { crop: { left: number; top: number; right: number; bottom: number } }
+  | { light: { brightness: number; contrast: number } }
+  | { transparency: number }
+  | { recolour: "grayscale" | "washout" | null };
 
 /** A colour as given: `RRGGBB` or one of the theme's. */
 export type ColourChoice = { rgb: string } | { theme: string };
@@ -269,6 +298,12 @@ export type TableOp =
 
 /** A change to the objects of a slide; boxes and distances are in slide points. */
 export type ObjectOp =
+  | { type: "setFill"; shapes: number[]; fill: ShapeFill }
+  | { type: "setLine"; shapes: number[]; line: LineChange }
+  | { type: "setEffects"; shapes: number[]; effects: ShapeEffects }
+  | { type: "setPicture"; shape: number; change: PictureChange }
+  | { type: "rename"; shape: number; name: string }
+  | { type: "setAlt"; shape: number; title: string; description: string }
   | { type: "table"; shape: number; op: TableOp }
   | { type: "insertShape"; geometry: { preset: string }; at: SlideBox }
   | { type: "insertTextBox"; at: SlideBox }

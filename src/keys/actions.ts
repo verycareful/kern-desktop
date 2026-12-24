@@ -2069,7 +2069,7 @@ function slideObject(
   };
 }
 
-// What puts something new on the slide in view; each is in the menu.
+// What puts something new on the slide in view, and the panel beside it; each is in the menu.
 function slideInsert(
   id: string,
   label: string,
@@ -2217,6 +2217,7 @@ const slideTextActions: Action[] = [
       ["noFill", "No cell fill"],
     ] as const
   ).map(([id, label]) => slideTable(id, label)),
+  slideInsert("panel", "Objects and format panel", (_, d) => d.togglePanel()),
   slideObject("copy", "Copy objects", (s) => s.copyObjects()),
   slideObject("cut", "Cut objects", (s) => s.cutObjects()),
   slideObject(
