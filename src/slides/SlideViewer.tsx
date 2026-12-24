@@ -222,9 +222,9 @@ function DeckBody({
 
   // What the session asks of the view as it stands when it asks.
   const seen = { slide: slide.id, content: load.content, deck, refresh: load.refresh };
-  const now = useRef({ ...seen, mark: thumbs.mark });
+  const now = useRef({ ...seen, mark: thumbs.mark, grid: view.grid });
   useLayoutEffect(() => {
-    now.current = { ...seen, mark: thumbs.mark };
+    now.current = { ...seen, mark: thumbs.mark, grid: view.grid };
   });
   // One for each open handle, made with it so that the slide never shows without one.
   const session = useMemo(() => {
@@ -233,6 +233,7 @@ function DeckBody({
       handle,
       slide: () => now.current.slide,
       size: () => now.current.deck,
+      grid: () => now.current.grid,
       layers: () => now.current.content?.layers ?? [],
       readOnly: () => now.current.deck.readOnly,
       say: (text) => useOps.getState().notify(text),
@@ -325,6 +326,7 @@ function DeckBody({
         step: (direction) => step(direction === 1 ? "next" : "previous"),
         toggleStrip: () =>
           patch(tabId, { strip: !(useSlidesView.getState().byTab[tabId]?.strip ?? true) }),
+        toggleGrid: () => patch(tabId, { grid: !useSlidesView.getState().byTab[tabId]?.grid }),
         toggleNotes: () =>
           patch(tabId, { notes: !(useSlidesView.getState().byTab[tabId]?.notes ?? true) }),
         reload: () => deckNow.current.reload(),
@@ -418,6 +420,7 @@ function DeckBody({
             onStep={step}
             onBackend={backend}
             onMenu={(x, y) => setMenuAt({ x, y })}
+            grid={view.grid}
             onOutdated={load.refresh}
             highlight={match && match.slide === slide.id ? match.layer : undefined}
             session={session}

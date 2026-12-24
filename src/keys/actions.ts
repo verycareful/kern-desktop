@@ -1910,6 +1910,17 @@ const slideActions: Action[] = [
     run: (c) => slidesOf(c)?.toggleNotes(),
   },
   {
+    id: "slides.grid",
+    label: "Gridlines",
+    area: "View",
+    keys: ["Shift+F9"],
+    when: "doc",
+    docKind: "slides",
+    inEditable: true,
+    enabled: (c) => slidesOf(c)?.canView() ?? false,
+    run: (c) => slidesOf(c)?.toggleGrid(),
+  },
+  {
     id: "slides.goToSlide",
     label: "Go to slide…",
     area: "Navigation",

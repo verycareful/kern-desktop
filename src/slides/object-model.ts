@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import type { Point, SlideBox, SlideLayer } from "../ipc";
+import type { Guide, Point, SlideBox, SlideLayer } from "../ipc";
 import { fromLayer } from "./text-model";
 import type { Selection, TextView } from "./text-session";
 
@@ -146,4 +146,49 @@ export function moveOf(
   if (!inHand) return null;
   const [x, y, width, height] = inHand.rect;
   return ghost[2] === width && ghost[3] === height ? [ghost[0] - x, ghost[1] - y] : null;
+}
+
+/** How near a line a dragged object's side or middle snaps to it, in points. */
+export const SNAP_PT = 4;
+/** The grid's drawn lines, and the steps a dragged object takes while it shows, in points. */
+export const GRID_LINE_PT = 36;
+export const GRID_SNAP_PT = 6;
+
+/** How far one axis of a box is from the nearest line in reach, and that line. */
+function nearest(start: number, length: number, lines: readonly number[]) {
+  let best: { off: number; at: number } | null = null;
+  for (const at of lines) {
+    for (const side of [start, start + length / 2, start + length]) {
+      const off = at - side;
+      if (Math.abs(off) <= SNAP_PT && (!best || Math.abs(off) < Math.abs(best.off))) {
+        best = { off, at };
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * A moved box pulled onto the lines in reach, each axis by itself, with the lines taken. An axis
+ * no line takes keeps to the grid where one shows.
+ */
+export function snapped(
+  [x, y, width, height]: SlideBox,
+  guides: readonly Guide[],
+  grid: boolean
+): { box: SlideBox; lines: Guide[] } {
+  const lines: Guide[] = [];
+  const axis = (vertical: boolean, start: number, length: number) => {
+    const found = nearest(
+      start,
+      length,
+      guides.filter((g) => g.vertical === vertical).map((g) => g.at)
+    );
+    if (found) {
+      lines.push({ vertical, at: found.at });
+      return start + found.off;
+    }
+    return grid ? Math.round(start / GRID_SNAP_PT) * GRID_SNAP_PT : start;
+  };
+  return { box: [axis(true, x, width), axis(false, y, height), width, height], lines };
 }

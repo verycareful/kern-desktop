@@ -5,7 +5,7 @@ import { ActionMenu } from "../keys/ActionMenu";
 import { useTabs } from "../store/tabs";
 
 /** The actions a right click on a slide offers: what acts on objects and table cells, and what inserts. */
-const OFFERED = ["slides.object.", "slides.insert.", "slides.table."];
+const OFFERED = ["slides.object.", "slides.insert.", "slides.table.", "slides.grid"];
 
 // The slide's own menu. A document window has no main menu, so this is where it offers them.
 export function SlideMenu(props: { tabId: string; x: number; y: number; onClose(): void }) {

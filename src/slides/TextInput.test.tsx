@@ -14,6 +14,7 @@ const ipc = vi.hoisted(() => ({
   slidesCancel: vi.fn(),
   slidesEdit: vi.fn(),
   slidesCopy: vi.fn(),
+  slidesGuides: vi.fn(),
   slidesInsertPicture: vi.fn(),
   pickPicture: vi.fn(),
   slidesUndo: vi.fn(),
@@ -151,6 +152,7 @@ beforeEach(() => {
   });
   ipc.slidesThumbnail.mockReturnValue(new Promise(() => undefined));
   ipc.slidesCancel.mockResolvedValue({ running: true });
+  ipc.slidesGuides.mockResolvedValue({ guides: [] });
   ipc.slidesParagraphs.mockImplementation(async () => ({ paragraphs: [...text] }));
   ipc.slidesHitLayer.mockResolvedValue({
     target: TARGET,
@@ -1039,5 +1041,34 @@ test("borders_name_their_sides_as_the_engine_reads_them", async () => {
     "right",
     "top",
   ]);
+  unmount();
+});
+
+test("a_drag_snaps_to_a_line_of_the_slide_and_alt_moves_freely", async () => {
+  picture();
+  ipc.slidesGuides.mockResolvedValue({ guides: [{ vertical: true, at: 102 }] });
+  const { unmount } = await intoText();
+  dragFrom(50, 40, [150, 40]);
+  await screen.findByTestId("slide-guide");
+  expect(ipc.slidesGuides).toHaveBeenCalledWith(7, 256, [2]);
+  fireEvent.mouseUp(window);
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
+  expect(ops()).toEqual([{ type: "move", shapes: [2], by: [102, 0] }]);
+  await settled();
+  dragFrom(50, 40);
+  fireEvent.mouseMove(window, { clientX: 150, clientY: 40, altKey: true });
+  fireEvent.mouseUp(window);
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(2));
+  expect(ops()[1]).toMatchObject({ by: [expect.closeTo(99.2, 0), 0] });
+  unmount();
+});
+
+test("shift_f9_shows_the_grid_and_hides_it_again", async () => {
+  const { input, unmount } = await intoText();
+  expect(screen.queryByTestId("slide-grid")).toBeNull();
+  fireEvent.keyDown(input, { key: "F9", shiftKey: true });
+  await screen.findByTestId("slide-grid");
+  fireEvent.keyDown(input, { key: "F9", shiftKey: true });
+  await waitFor(() => expect(screen.queryByTestId("slide-grid")).toBeNull());
   unmount();
 });

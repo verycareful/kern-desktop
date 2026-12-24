@@ -18,6 +18,7 @@ export interface SlidesController {
   step(direction: 1 | -1): void;
   toggleStrip(): void;
   toggleNotes(): void;
+  toggleGrid(): void;
   /** Reads the file again. */
   reload(): void;
   canReload(): boolean;

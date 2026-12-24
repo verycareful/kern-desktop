@@ -24,6 +24,7 @@ const controller = (): SlidesController => ({
   step: vi.fn(),
   toggleStrip: vi.fn(),
   toggleNotes: vi.fn(),
+  toggleGrid: vi.fn(),
   reload: vi.fn(),
   canReload: () => true,
   canView: () => true,

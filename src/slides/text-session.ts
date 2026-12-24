@@ -14,6 +14,7 @@ import {
   slidesSelection,
   slidesSelectionStyle,
   slidesCopy,
+  slidesGuides,
   slidesInsertPicture,
   pickPicture,
   slidesSlide,
@@ -38,6 +39,7 @@ import {
   type CellBlock,
   type TableOp,
   type Depth,
+  type Guide,
   type Edge,
   type ObjectOp,
   type SlideBox,
@@ -71,6 +73,7 @@ import {
   turnedBy,
   heldIds,
   holding,
+  snapped,
 } from "./object-model";
 import { insertion, pictureBox, type Insertion, type SlideSize } from "./insert-model";
 import {
@@ -130,6 +133,8 @@ export interface TextView {
   ghost: SlideBox | null;
   /** How far the picked object is being turned, in degrees; null when it is not. */
   turn: number | null;
+  /** The lines the dragged object has snapped to. */
+  lines: readonly Guide[];
 }
 
 export const NO_TEXT_VIEW: TextView = {
@@ -141,6 +146,7 @@ export const NO_TEXT_VIEW: TextView = {
   painting: false,
   ghost: null,
   turn: null,
+  lines: [],
 };
 
 export interface TextHost {
@@ -149,6 +155,8 @@ export interface TextHost {
   slide(): number;
   /** The size of a slide in points. */
   size(): SlideSize;
+  /** The grid shows over the slide. */
+  grid(): boolean;
   /** Its layers, the back most first. */
   layers(): readonly SlideLayer[];
   /** The deck changed: draw again, and say whether there is something to save. */
@@ -177,6 +185,8 @@ type Job =
 export interface DragKeys {
   shift: boolean;
   ctrl: boolean;
+  /** Held to move freely, past lines and grid. */
+  alt?: boolean;
 }
 
 const NO_KEYS: DragKeys = { shift: false, ctrl: false };
@@ -188,6 +198,8 @@ interface Grab {
   handle: Handle | "turn" | null;
   /** Pressed among several objects: a press that was no drag leaves only this one picked. */
   narrow?: boolean;
+  /** The lines to snap to, asked for when the move starts. */
+  guides?: readonly Guide[];
 }
 
 const shapesOf = (layers: readonly SlideLayer[]) => layers.map((l) => shapeOf(l.id));
@@ -976,7 +988,7 @@ export class TextSession {
     });
   }
 
-  private dragObject(at: Point, keys: DragKeys): void {
+  private async dragObject(at: Point, keys: DragKeys): Promise<void> {
     const grab = this.grab;
     const layer = grab && this.layer(grab.layer);
     if (!grab || !layer) return;
@@ -988,10 +1000,24 @@ export class TextSession {
       return;
     }
     const [x, y, width, height] = layer.rect;
-    const ghost: SlideBox = grab.handle
-      ? resized(layer, grab.handle, toLayer(layer, at), { keep: keys.shift, centred: keys.ctrl })
-      : [x + by[0], y + by[1], width, height];
-    this.patch({ ghost });
+    if (grab.handle) {
+      const ghost = resized(layer, grab.handle, toLayer(layer, at), {
+        keep: keys.shift,
+        centred: keys.ctrl,
+      });
+      this.patch({ ghost });
+      return;
+    }
+    const moved: SlideBox = [x + by[0], y + by[1], width, height];
+    if (keys.alt) {
+      this.patch({ ghost: moved, lines: [] });
+      return;
+    }
+    grab.guides ??= (
+      await slidesGuides(this.host.handle, this.host.slide(), shapesOf(this.chosen()))
+    ).guides;
+    const { box, lines } = snapped(moved, grab.guides, this.host.grid());
+    this.patch({ ghost: box, lines });
   }
 
   /** Lets go of a dragged object: one change, and back where it was if that is refused. */
@@ -1024,13 +1050,13 @@ export class TextSession {
             }
       );
     } finally {
-      this.patch({ ghost: null });
+      this.patch({ ghost: null, lines: [] });
     }
   }
 
   private async onDrag(at: Point, keys: DragKeys): Promise<void> {
     const s = this.view.selection;
-    if (s.kind === "object") this.dragObject(at, keys);
+    if (s.kind === "object") await this.dragObject(at, keys);
     if (s.kind !== "text") return;
     const layer = this.layer(s.layer);
     if (!layer) return;

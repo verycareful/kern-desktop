@@ -417,6 +417,16 @@ export const slidesInsertPicture = (
   at: SlideBox
 ) => invoke<SlidesChanged>(cmd("slides_insert_picture"), { handle, slide, path, at });
 
+/** A line a dragged object snaps to: the slide's edges and middles and other objects'. */
+export interface Guide {
+  vertical: boolean;
+  at: number;
+}
+
+/** The lines the objects of `moving` can snap to. */
+export const slidesGuides = (handle: SlidesHandle, slide: number, moving: number[]) =>
+  invoke<{ guides: Guide[] }>(cmd("slides_guides"), { request: { handle, slide, moving } });
+
 export const slidesUndo = (handle: SlidesHandle) =>
   invoke<SlidesChanged>(cmd("slides_undo"), { request: { handle } });
 

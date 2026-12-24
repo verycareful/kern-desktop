@@ -1494,8 +1494,9 @@ const SLIDES_TEXT_COMMANDS: [&str; 15] = [
     "slides_save",
 ];
 
-/// What working with the objects of a slide adds: copying them and putting a picture on one.
-const SLIDES_OBJECT_COMMANDS: [&str; 2] = ["slides_copy", "slides_insert_picture"];
+/// What working with the objects of a slide adds: copying them, putting a picture on one and the
+/// lines a dragged object snaps to.
+const SLIDES_OBJECT_COMMANDS: [&str; 3] = ["slides_copy", "slides_insert_picture", "slides_guides"];
 
 #[test]
 fn every_window_that_shows_documents_may_open_and_edit_a_deck() {

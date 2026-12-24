@@ -97,7 +97,8 @@ describe("slides objects", function () {
     // The red rectangle is 360 by 540 at the slide's corner; its right edge picks it.
     await drag([359, 270], [459, 270]);
     await becomes("the drag did not move the rectangle", [100, 0, 360, 540]);
-    // Its bottom right handle makes it smaller.
+    // Its bottom right handle makes it smaller. (The drag above asked the engine for guides.)
+    expect(String(await said())).not.toContain("could not be done");
     await drag([460, 540], [300, 300]);
     await becomes("the handle did not size the rectangle", [100, 0, 200, 300]);
     await browser.keys(["ArrowRight"]);

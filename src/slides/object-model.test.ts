@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { expect, test } from "vitest";
 import type { SlideLayer } from "../ipc";
-import { handleAt, resized, turnedBy } from "./object-model";
+import { handleAt, resized, snapped, turnedBy } from "./object-model";
 
 const layer = (over: Partial<SlideLayer> = {}): SlideLayer => ({
   id: 1,
@@ -47,4 +47,18 @@ test("the_turning_handle_goes_round_the_middle_and_shift_steps_it", () => {
   expect(turnedBy([...box], [100, -18], [168, 50], false)).toBeCloseTo(90);
   expect(turnedBy([...box], [100, -18], [32, 50], false)).toBeCloseTo(-90);
   expect(turnedBy([...box], [100, -18], [112, -18], true)).toBe(15);
+});
+
+test("a_moved_box_snaps_its_side_or_middle_to_a_line_in_reach_and_else_to_the_grid", () => {
+  const guides = [
+    { vertical: true, at: 360 },
+    { vertical: false, at: 100 },
+  ];
+  // The middle is 3 pt short of the upright line; no level line is in reach.
+  expect(snapped([307, 200, 100, 50], guides, false)).toEqual({
+    box: [310, 200, 100, 50],
+    lines: [{ vertical: true, at: 360 }],
+  });
+  expect(snapped([20, 98, 100, 50], guides, false).box).toEqual([20, 100, 100, 50]);
+  expect(snapped([20, 200, 100, 50], guides, true).box).toEqual([18, 198, 100, 50]);
 });

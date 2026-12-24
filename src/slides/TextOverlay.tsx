@@ -45,6 +45,17 @@ export function TextOverlay(props: {
           />
         </g>
       ))}
+      {view.lines.map((line) => (
+        <line
+          key={`${line.vertical}${line.at}`}
+          className="kern-slide-guide"
+          data-testid="slide-guide"
+          x1={line.vertical ? line.at : 0}
+          y1={line.vertical ? 0 : line.at}
+          x2={line.vertical ? line.at : width}
+          y2={line.vertical ? height : line.at}
+        />
+      ))}
       <g transform={layerTransform(layer)}>
         <rect
           className="kern-slide-picked"

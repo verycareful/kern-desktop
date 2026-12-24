@@ -17,6 +17,8 @@ export interface SlidesViewStatus {
   strip: boolean;
   /** The speaker notes under the slide. */
   notes: boolean;
+  /** The grid over the slide, which dragged objects then step along. */
+  grid: boolean;
 }
 
 interface SlidesViewState {
@@ -32,6 +34,7 @@ export const SLIDES_VIEW_START: SlidesViewStatus = {
   goTo: false,
   strip: true,
   notes: true,
+  grid: false,
 };
 
 export const useSlidesView = create<SlidesViewState>()((set) => ({

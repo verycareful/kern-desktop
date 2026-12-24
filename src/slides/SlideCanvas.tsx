@@ -19,6 +19,7 @@ import { fitFactor, intersect, satisfies, wantsOf, type Held, type Want } from "
 import { fromLayer } from "./text-model";
 import type { TextSession, TextView } from "./text-session";
 import { heldIds, moveOf } from "./object-model";
+import { SlideGrid } from "./SlideGrid";
 import { TextInput } from "./TextInput";
 import { TextOverlay } from "./TextOverlay";
 import { PictureQueue, wantKey } from "./picture-queue";
@@ -65,6 +66,8 @@ export function SlideCanvas(props: {
   onBackend(backend: Backend): void;
   /** A right click, at this place of the window. */
   onMenu(x: number, y: number): void;
+  /** The grid shows over the slide. */
+  grid: boolean;
   /** A picture was refused as out of date: the slide is to be read again. */
   onOutdated(): void;
   /** The layer of the match in view, outlined. */
@@ -251,7 +254,7 @@ export function SlideCanvas(props: {
     session.press(at, { shift: e.shiftKey, ctrl: e.ctrlKey, count: e.detail });
     const move = (m: MouseEvent) => {
       const to = slidePoint(m);
-      if (to) session.drag(to, { shift: m.shiftKey, ctrl: m.ctrlKey });
+      if (to) session.drag(to, { shift: m.shiftKey, ctrl: m.ctrlKey, alt: m.altKey });
     };
     const up = () => {
       release.current();
@@ -327,6 +330,7 @@ export function SlideCanvas(props: {
                   keep={props.edited}
                 />
               ))}
+            {props.grid && <SlideGrid width={width} height={height} />}
             <TextOverlay
               view={props.view}
               layers={layers.map((l) => turnedLayer(l, props.view))}
