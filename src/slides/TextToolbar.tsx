@@ -98,7 +98,7 @@ export function TextToolbar(props: {
       )}
       <span className="kern-slide-tools-gap" />
       {button(
-        "Bold",
+        "Bold (Ctrl+B)",
         <Bold size={16} aria-hidden />,
         () => session.toggle("bold"),
         pressed("bold")

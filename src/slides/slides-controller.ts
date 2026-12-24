@@ -30,6 +30,8 @@ export interface SlidesController {
   text(): TextSession | null;
   /** Text or an object is picked, so the text tools have something to act on. */
   picked(): boolean;
+  /** The caret is in the text of a slide. */
+  typing(): boolean;
   /** The deck can be changed. */
   canEdit(): boolean;
   undoName(): string | null;

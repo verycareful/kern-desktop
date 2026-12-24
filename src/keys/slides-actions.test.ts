@@ -31,6 +31,7 @@ const controller = (): SlidesController => ({
   findStep: vi.fn(),
   text: () => null,
   picked: () => false,
+  typing: () => false,
   canEdit: () => false,
   undoName: () => null,
   redoName: () => null,

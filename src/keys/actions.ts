@@ -49,6 +49,7 @@ import {
   toolsForm,
 } from "../pdf/panel-placement";
 import { pdfController } from "../pdf/pdf-controller";
+import { onSlideText } from "./file-keys";
 import { slidesController, type SlidesController } from "../slides/slides-controller";
 import type { TextSession } from "../slides/text-session";
 import { moveTabToWindow } from "../shell/move-doc";
@@ -154,6 +155,11 @@ export type Action = {
    * "slide": on a slide's text or outside any field.
    */
   scope?: "view" | "tree" | "slide";
+  /**
+   * True while the action takes its key, pressed on `target`, ahead of an action for any tab
+   * that holds the same key (Bold while typing on a slide, over the left panel's Ctrl+B).
+   */
+  takesKey?(ctx: ActionContext, target: EventTarget | null): boolean;
   /**
    * "tab": the action's mouse binds answer only over a tab of the tab strip, and aim it at that
    * tab, not the one in front (Close tab).
@@ -2068,8 +2074,11 @@ const slideTextActions: Action[] = [
   slideHistory("undo", "Undo", ["Ctrl+Z"], (d) => d.undoName()),
   slideHistory("redo", "Redo", ["Ctrl+Y", "Ctrl+Shift+Z"], (d) => d.redoName()),
   slideText("selectAll", "Select all the text", [], (t) => t.selectAll()),
-  // Ctrl+B is the left panel's everywhere (panel.left.toggle), so Bold has no key of its own.
-  slideText("bold", "Bold", [], (t) => t.toggle("bold")),
+  // Ctrl+B is the left panel's (panel.left.toggle), except while typing in the text of a slide.
+  {
+    ...slideText("bold", "Bold", ["Ctrl+B"], (t) => t.toggle("bold")),
+    takesKey: (c, target) => onSlideText(target) && (slidesOf(c)?.typing() ?? false),
+  },
   slideText("italic", "Italic", ["Ctrl+I"], (t) => t.toggle("italic")),
   slideText("underline", "Underline", ["Ctrl+U"], (t) => t.toggle("underline")),
   slideText("strike", "Strikethrough", [], (t) => t.toggle("strike")),
@@ -2501,6 +2510,8 @@ export function overlaps(a: Action["when"], b: Action["when"]): boolean {
  * different kinds of document.
  */
 export function actionsOverlap(a: Action, b: Action): boolean {
+  // One that takes its key ahead of an action for any tab holds it beside that action.
+  if ((a.takesKey && b.when === "any") || (b.takesKey && a.when === "any")) return false;
   if (a.docKind && b.docKind && a.docKind !== b.docKind) return false;
   return overlaps(a.when, b.when);
 }

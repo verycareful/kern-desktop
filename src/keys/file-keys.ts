@@ -31,9 +31,13 @@ export function inTreeKeysArea(target: EventTarget | null): boolean {
 // act from there or from outside any field: in the find box Ctrl+Z is the box's.
 export const SLIDE_KEYS_ATTR = "data-slide-keys";
 
+/** True when the keyboard is on a slide's text. */
+export function onSlideText(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest(`[${SLIDE_KEYS_ATTR}]`) !== null;
+}
+
 function inSlideKeysArea(target: EventTarget | null): boolean {
-  if (target instanceof Element && target.closest(`[${SLIDE_KEYS_ATTR}]`)) return true;
-  return !isEditable(target);
+  return onSlideText(target) || !isEditable(target);
 }
 
 /** True when a key or mouse button aimed at `target` is in the area an action of `scope` belongs to. */

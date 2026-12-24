@@ -19,7 +19,8 @@ test("ctrl_b_is_not_bound_by_the_editors_keymaps_on_linux", () => {
 
 test("the_panel_keys_are_bound_once_in_the_action_table", () => {
   const bound = (key: string) => actions.filter((a) => a.keys.includes(key)).map((a) => a.id);
-  expect(bound("Ctrl+B")).toEqual(["panel.left.toggle"]);
+  // Bold takes it only while typing in the text of a slide (takesKey), never in the editor.
+  expect(bound("Ctrl+B")).toEqual(["panel.left.toggle", "slides.text.bold"]);
   expect(bound("Ctrl+Alt+B")).toEqual(["panel.right.toggle"]);
   expect(findDuplicateBindings()).toEqual([]);
 });

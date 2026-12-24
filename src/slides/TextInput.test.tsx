@@ -40,6 +40,7 @@ vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()),
 vi.mock("./system-fonts", () => ({ ensureSlideFonts: () => Promise.resolve() }));
 
 import { docController } from "../editor/doc-controller";
+import { getAction } from "../keys/actions";
 import { useShortcuts } from "../keys/useShortcuts";
 import { useOps } from "../ops/useOps";
 import { useTabs } from "../store/tabs";
@@ -611,5 +612,33 @@ test("the_turning_handle_and_alt_arrows_turn_the_object", async () => {
     { type: "rotate", shapes: [2], by: expect.closeTo(90, -1) },
     { type: "rotate", shapes: [2], by: 15 },
   ]);
+  unmount();
+});
+
+test("ctrl_b_bolds_while_typing_and_is_the_left_panels_elsewhere", async () => {
+  const panel = vi.spyOn(getAction("panel.left.toggle"), "run").mockImplementation(() => undefined);
+  const { input, unmount } = await intoText({ detail: 2 });
+  await screen.findByTestId("slide-selection");
+  const ctrlB = { key: "b", code: "KeyB", ctrlKey: true };
+  fireEvent.keyDown(input, ctrlB);
+  await waitFor(() =>
+    expect(ipc.slidesEdit).toHaveBeenCalledWith(
+      7,
+      [expect.objectContaining({ type: "setRunStyle", style: { bold: true } })],
+      undefined
+    )
+  );
+  expect(panel).not.toHaveBeenCalled();
+  // Outside the slide's text, with the text still selected, the key is the panel's.
+  fireEvent.keyDown(document.body, ctrlB);
+  expect(panel).toHaveBeenCalledTimes(1);
+  // With the object picked and no caret in its text, too.
+  fireEvent.keyDown(input, { key: "Escape" });
+  await waitFor(() =>
+    expect(screen.getByTestId("slide-picked")).toHaveAttribute("data-mode", "object")
+  );
+  fireEvent.keyDown(input, ctrlB);
+  expect(panel).toHaveBeenCalledTimes(2);
+  expect(ipc.slidesEdit).toHaveBeenCalledTimes(1);
   unmount();
 });

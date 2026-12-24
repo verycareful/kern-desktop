@@ -326,6 +326,7 @@ function DeckBody({
         openFind: () => useSlideFind.getState().open(tabId),
         text: () => session,
         picked: () => session !== null && session.snapshot().selection.kind !== "none",
+        typing: () => session?.snapshot().selection.kind === "text",
         canEdit: () => deckNow.current.phase === "ready" && !deckNow.current.readOnly,
         undoName: () => deckNow.current.undoName,
         redoName: () => deckNow.current.redoName,
