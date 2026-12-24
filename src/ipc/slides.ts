@@ -243,6 +243,8 @@ export type ObjectOp =
 
 export type SlideEdit =
   | { type: "object"; slide: number; op: ObjectOp }
+  /** Puts the objects last copied on a slide. */
+  | { type: "paste"; slide: number }
   | { type: "insertText"; range: TextRange; text: string; style?: RunStyle }
   | { type: "deleteText"; range: TextRange }
   | { type: "joinParagraph"; target: TextTarget; paragraph: number }
@@ -321,6 +323,10 @@ export interface SlidesSaved {
 
 export const slidesEdit = (handle: SlidesHandle, edits: SlideEdit[], name?: string) =>
   invoke<SlidesChanged>(cmd("slides_edit"), { request: { handle, edits, name } });
+
+/** Holds the objects for a later `paste` edit. */
+export const slidesCopy = (handle: SlidesHandle, slide: number, shapes: number[]) =>
+  invoke<Record<string, never>>(cmd("slides_copy"), { request: { handle, slide, shapes } });
 
 export const slidesUndo = (handle: SlidesHandle) =>
   invoke<SlidesChanged>(cmd("slides_undo"), { request: { handle } });

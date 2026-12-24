@@ -13,6 +13,8 @@ import {
   slidesRedo,
   slidesSelection,
   slidesSelectionStyle,
+  slidesCopy,
+  slidesSlide,
   slidesUndo,
   toWireError,
   type CaretMovement,
@@ -194,6 +196,7 @@ export class TextSession {
   private paragraphs: readonly string[] = [];
   private closed = false;
   private grab: Grab | null = null;
+  private copied = false;
 
   constructor(private readonly host: TextHost) {}
 
@@ -433,6 +436,54 @@ export class TextSession {
       const op: ObjectOp = { type: "delete", shapes: shapesOf(layers) };
       if (await this.objects(op)) this.select({ kind: "none" });
     });
+  }
+
+  /** Objects were copied in this deck, so there is something to paste. */
+  canPasteObjects(): boolean {
+    return this.copied;
+  }
+
+  copyObjects(): void {
+    this.run(async () => {
+      await this.takeCopy();
+    });
+  }
+
+  cutObjects(): void {
+    this.run(async () => {
+      if (this.refused() || !(await this.takeCopy())) return;
+      const op: ObjectOp = { type: "delete", shapes: shapesOf(this.chosen()) };
+      if (await this.objects(op)) this.select({ kind: "none" });
+    });
+  }
+
+  /** Puts the copied objects on the slide in view, and picks them. */
+  pasteObjects(): void {
+    this.run(async () => this.putCopy());
+  }
+
+  /** Copies the picked objects and pastes them in one go. */
+  duplicate(): void {
+    this.run(async () => {
+      if (!this.refused() && (await this.takeCopy())) await this.putCopy();
+    });
+  }
+
+  private async takeCopy(): Promise<boolean> {
+    const layers = this.chosen();
+    if (layers.length === 0) return false;
+    await slidesCopy(this.host.handle, this.host.slide(), shapesOf(layers));
+    this.copied = true;
+    return true;
+  }
+
+  private async putCopy(): Promise<void> {
+    if (!this.copied) return;
+    const slide = this.host.slide();
+    const before = new Set(this.host.layers().map((l) => l.id));
+    if (!(await this.edit([{ type: "paste", slide }]))) return;
+    const { layers } = await slidesSlide(this.host.handle, slide);
+    this.select(holding(layers.filter((l) => !before.has(l.id)).map((l) => l.id)));
   }
 
   private onChosen(op: (shapes: number[]) => ObjectOp): void {

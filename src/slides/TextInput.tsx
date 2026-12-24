@@ -79,6 +79,21 @@ export function TextInput(props: {
     } else if (ctrl && !shift && e.key.toLowerCase() === "a") {
       if (text) session.selectAll();
       else session.selectObjects();
+    } else if (!text && ctrl && !shift && e.key.toLowerCase() === "c") {
+      session.copyObjects();
+    } else if (!text && ctrl && !shift && e.key.toLowerCase() === "x") {
+      session.cutObjects();
+    } else if (!text && ctrl && !shift && e.key.toLowerCase() === "d") {
+      session.duplicate();
+    } else if (
+      !text &&
+      ctrl &&
+      !shift &&
+      e.key.toLowerCase() === "v" &&
+      session.canPasteObjects()
+    ) {
+      // With no object copied, the key is left to paste the clipboard's text.
+      session.pasteObjects();
     } else if (!text && ctrl && e.key.toLowerCase() === "g") {
       if (shift) session.ungroup();
       else session.group();

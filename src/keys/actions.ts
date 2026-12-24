@@ -2140,6 +2140,15 @@ const slideTextActions: Action[] = [
       (s) => s.chosenCount() >= DISTRIBUTED_LEAST
     )
   ),
+  slideObject("copy", "Copy objects", (s) => s.copyObjects()),
+  slideObject("cut", "Cut objects", (s) => s.cutObjects()),
+  slideObject(
+    "paste",
+    "Paste objects",
+    (s) => s.pasteObjects(),
+    (s) => s.canPasteObjects()
+  ),
+  slideObject("duplicate", "Duplicate objects", (s) => s.duplicate()),
   slideObject(
     "group",
     "Group",

@@ -13,6 +13,7 @@ const ipc = vi.hoisted(() => ({
   slidesSearch: vi.fn(),
   slidesCancel: vi.fn(),
   slidesEdit: vi.fn(),
+  slidesCopy: vi.fn(),
   slidesUndo: vi.fn(),
   slidesRedo: vi.fn(),
   slidesCompose: vi.fn(),
@@ -737,5 +738,36 @@ test("the_menu_aligns_and_distributes_what_is_picked", async () => {
   act(() => void runAction(getAction("slides.object.align.top"), currentContext()));
   await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
   expect(ops()).toEqual([{ type: "align", shapes: [2, 3], edge: "top", toSlide: false }]);
+  unmount();
+});
+
+test("ctrl_c_and_ctrl_v_copy_objects_and_pick_what_is_pasted", async () => {
+  ipc.slidesCopy.mockResolvedValue({});
+  const { input, unmount } = await intoObject();
+  fireEvent.keyDown(input, { key: "c", ctrlKey: true });
+  await waitFor(() => expect(ipc.slidesCopy).toHaveBeenCalledWith(7, 256, [2]));
+  // The deck holds one more object once it is pasted.
+  ipc.slidesSlide.mockResolvedValue(
+    content([layer(), layer({ id: own(9), rect: [20, 20, 200, 100] })])
+  );
+  fireEvent.keyDown(input, { key: "v", ctrlKey: true });
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
+  expect(ipc.slidesEdit.mock.calls[0]![1]).toEqual([{ type: "paste", slide: 256 }]);
+  await waitFor(() => expect(screen.getByTestId("slide-picked")).toHaveAttribute("x", "20"));
+  unmount();
+});
+
+test("ctrl_x_cuts_and_ctrl_d_duplicates", async () => {
+  ipc.slidesCopy.mockResolvedValue({});
+  const { input, unmount } = await intoObject();
+  fireEvent.keyDown(input, { key: "d", ctrlKey: true });
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
+  expect(ipc.slidesEdit.mock.calls[0]![1]).toEqual([{ type: "paste", slide: 256 }]);
+  fireEvent.keyDown(input, { key: "Escape" });
+  fireEvent.keyDown(input, { key: "Tab" });
+  fireEvent.keyDown(input, { key: "x", ctrlKey: true });
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(2));
+  expect(ops()[1]).toEqual({ type: "delete", shapes: [2] });
+  expect(ipc.slidesCopy).toHaveBeenCalledTimes(2);
   unmount();
 });
