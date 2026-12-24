@@ -18,6 +18,7 @@ import { GoToPage } from "../pdf/GoToPage";
 import { clampZoom, FIT_WIDTH, stepZoom, type Zoom } from "../pdf/page-geometry";
 import { currentPlace, notePlace, useFilePlace } from "../store/file-places";
 import { useOps } from "../ops/useOps";
+import { SlidePrompts } from "./SlidePrompts";
 import { FontsNotice, ProblemsNotice, ProcessorNotice } from "./DeckNotices";
 import { LinkDialog } from "./LinkDialog";
 import { ObjectPanel } from "./panels/ObjectPanel";
@@ -166,12 +167,18 @@ export function SlideViewer(props: {
         </>
       )}
       {body}
-      {active && deck.asks.length > 0 && (
+      {active && deck.asks && (
         <SaveQuestions
-          asks={deck.asks}
-          onSave={() => void deck.save([...deck.asks])}
+          asks={deck.asks.questions}
+          onSave={deck.asks.agree}
           onClose={deck.dropAsks}
         />
+      )}
+      {active && <SlidePrompts path={path} deck={deck} />}
+      {deck.phase === "ready" && deck.heldElsewhere && (
+        <div className="kern-doc-banner" role="status" data-testid="slides-held">
+          <p>{deck.heldElsewhere}</p>
+        </div>
       )}
     </section>
   );
@@ -329,7 +336,7 @@ function DeckBody({
         toggleGrid: () => patch(tabId, { grid: !useSlidesView.getState().byTab[tabId]?.grid }),
         toggleNotes: () =>
           patch(tabId, { notes: !(useSlidesView.getState().byTab[tabId]?.notes ?? true) }),
-        reload: () => deckNow.current.reload(),
+        reload: () => deckNow.current.askReload(),
         canReload: () => deckNow.current.phase === "ready",
         canView: () => deckNow.current.phase === "ready",
         openFind: () => useSlideFind.getState().open(tabId),
@@ -502,23 +509,32 @@ function useDeckDocController(
       save: () => {
         void session.current?.idle().then(() => latest.current.save());
       },
-      // Saving under another name comes with the rest of the deck's file operations.
-      askSaveAs: () => undefined,
-      canSave: () => ready() && !latest.current.readOnly && !latest.current.saving && changed(),
-      canSaveAs: () => false,
+      askSaveAs: () => {
+        void session.current?.idle().then(() => latest.current.askSaveAs());
+      },
+      canSave: () =>
+        ready() &&
+        !latest.current.readOnly &&
+        !latest.current.saving &&
+        (changed() || latest.current.change === "gone"),
+      canSaveAs: () => ready() && !latest.current.saving,
       whySaveRefused: () => {
         const d = latest.current;
         if (!ready()) return null;
         if (d.saving) return "A save is already under way.";
-        return d.readOnly ? "This presentation is read-only, so it cannot be saved." : null;
+        if (d.heldElsewhere) return d.heldElsewhere;
+        return d.readOnly
+          ? "This presentation is read-only. Use Save As to keep it in another file."
+          : null;
       },
-      closeRisk: () =>
-        ready() && changed()
-          ? { dirty: true, deleted: latest.current.change === "gone", readOnly: false }
-          : null,
+      closeRisk: () => {
+        const d = latest.current;
+        if (!ready() || !(changed() || d.change === "gone")) return null;
+        return { dirty: changed(), deleted: d.change === "gone", readOnly: d.readOnly };
+      },
       saveForClose: async () => {
         await session.current?.idle();
-        return latest.current.save();
+        return latest.current.saveForClose();
       },
       snapshot: () => null,
       settled: ready,

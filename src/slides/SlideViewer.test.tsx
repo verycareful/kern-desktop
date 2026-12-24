@@ -401,7 +401,7 @@ test("an_unchanged_deck_has_nothing_to_save_and_loses_nothing_on_closing", async
   await screen.findByTestId("slide-scroll");
   const doc = docController("t1")!;
   expect(doc.canSave()).toBe(false);
-  expect(doc.canSaveAs()).toBe(false);
+  expect(doc.canSaveAs()).toBe(true);
   expect(doc.closeRisk()).toBeNull();
   expect(doc.whySaveRefused()).toBeNull();
   unmount();

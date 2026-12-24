@@ -12,13 +12,19 @@ import type { PdfDoc } from "./usePdfDoc";
 // The question of `doc.prompt`, if there is one. They are the questions of a text document with the
 // words of a PDF, and the questions only a PDF asks (keep a copy first, a compacted copy).
 
-function ReloadPrompt(props: { path: WirePath; onReload(): void; onCancel(): void }) {
+export function ReloadPrompt(props: {
+  path: WirePath;
+  /** What is read again. */
+  what?: "PDF" | "presentation";
+  onReload(): void;
+  onCancel(): void;
+}) {
   const cancel = useRef<HTMLButtonElement>(null);
   const name = baseName(props.path);
   return (
     <Modal
       role="alertdialog"
-      label="Reload the PDF"
+      label={`Reload the ${props.what ?? "PDF"}`}
       initialFocus={cancel}
       onEscape={props.onCancel}
       testId="reload-prompt"

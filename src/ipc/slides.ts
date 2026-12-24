@@ -495,13 +495,21 @@ export const slidesFind = (
     request: { handle, query, matchCase, wholeWord },
   });
 
-/** Saves the deck over its own file, once the person agreed to what `accepted` names. */
-export const slidesSave = (handle: SlidesHandle, accepted: SaveQuestion[]) =>
+/**
+ * Saves the deck over its own file, or with `as` as the file at another path, which becomes the
+ * deck's; `replace` lets a file already there be written over. `accepted` names what the person
+ * agreed to lose.
+ */
+export const slidesSave = (
+  handle: SlidesHandle,
+  accepted: SaveQuestion[],
+  as?: { path: WirePath; replace: boolean }
+) =>
   invoke<SlidesSaved>(cmd("slides_save"), {
     handle,
-    path: null,
+    path: as?.path ?? null,
     copy: false,
-    replace: false,
+    replace: as?.replace ?? false,
     accepted,
   });
 

@@ -17,8 +17,8 @@ import type { SaveAsResult } from "./useTextDoc";
 /** The file changed on disk since it was opened: Reload, Overwrite, Save As or Cancel. */
 export function ExternalModificationPrompt(props: {
   path: WirePath;
-  /** What the document holds: its text, or the changes made to a PDF. */
-  holds?: "text" | "pdf";
+  /** What the document holds: its text, or the changes made to a PDF or a presentation. */
+  holds?: "text" | "pdf" | "slides";
   dirty: boolean;
   onReload(): void;
   onOverwrite(): void;
@@ -27,7 +27,8 @@ export function ExternalModificationPrompt(props: {
 }) {
   const cancel = useRef<HTMLButtonElement>(null);
   const name = baseName(props.path);
-  const pdf = props.holds === "pdf";
+  const changes = props.holds === "pdf" || props.holds === "slides";
+  const thing = props.holds === "slides" ? "this presentation" : "this PDF";
   return (
     <Modal
       role="alertdialog"
@@ -39,7 +40,7 @@ export function ExternalModificationPrompt(props: {
       <h2 className="kern-modal-title">{name} changed on the disk</h2>
       <p className="kern-modal-text">
         Another program changed this file after you opened it.{" "}
-        {pdf ? "Your changes were not saved." : "Your text was not saved."}
+        {changes ? "Your changes were not saved." : "Your text was not saved."}
       </p>
       <ul className="kern-modal-text">
         <li>
@@ -48,10 +49,10 @@ export function ExternalModificationPrompt(props: {
         </li>
         <li>
           Overwrite replaces what is on the disk with{" "}
-          {pdf ? "this PDF as you changed it" : "your text"}; the other changes are lost.
+          {changes ? `${thing} as you changed it` : "your text"}; the other changes are lost.
         </li>
         <li>
-          Save As keeps {pdf ? "your changes" : "your text"} in another file and leaves this one
+          Save As keeps {changes ? "your changes" : "your text"} in another file and leaves this one
           alone.
         </li>
       </ul>
