@@ -50,6 +50,8 @@ export function TextInput(props: {
     if (e.altKey && !(view.selection.kind === "object" && side && !e.ctrlKey && !e.shiftKey))
       return;
     const text = view.selection.kind === "text";
+    // With nothing picked, the keys stay the slide's and the action table's.
+    const object = view.selection.kind === "object";
     const ctrl = e.ctrlKey;
     const shift = e.shiftKey;
     if (e.altKey) {
@@ -64,9 +66,9 @@ export function TextInput(props: {
     } else if (text && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
       if (ctrl) session.moveParagraph(e.key === "ArrowUp" ? -1 : 1, shift);
       else session.move(e.key === "ArrowUp" ? "lineUp" : "lineDown", shift);
-    } else if (!text && isArrow(e.key)) {
+    } else if (object && isArrow(e.key)) {
       session.nudge(e.key, ctrl, shift);
-    } else if (!text && (e.key === "Backspace" || e.key === "Delete")) {
+    } else if (object && (e.key === "Backspace" || e.key === "Delete")) {
       session.remove();
     } else if (e.key === "Backspace" || e.key === "Delete") {
       session.erase(e.key === "Delete", ctrl);
@@ -79,11 +81,11 @@ export function TextInput(props: {
     } else if (ctrl && !shift && e.key.toLowerCase() === "a") {
       if (text) session.selectAll();
       else session.selectObjects();
-    } else if (!text && ctrl && !shift && e.key.toLowerCase() === "c") {
+    } else if (object && ctrl && !shift && e.key.toLowerCase() === "c") {
       session.copyObjects();
-    } else if (!text && ctrl && !shift && e.key.toLowerCase() === "x") {
+    } else if (object && ctrl && !shift && e.key.toLowerCase() === "x") {
       session.cutObjects();
-    } else if (!text && ctrl && !shift && e.key.toLowerCase() === "d") {
+    } else if (object && ctrl && !shift && e.key.toLowerCase() === "d") {
       session.duplicate();
     } else if (
       !text &&
@@ -94,7 +96,7 @@ export function TextInput(props: {
     ) {
       // With no object copied, the key is left to paste the clipboard's text.
       session.pasteObjects();
-    } else if (!text && ctrl && e.key.toLowerCase() === "g") {
+    } else if (object && ctrl && e.key.toLowerCase() === "g") {
       if (shift) session.ungroup();
       else session.group();
     } else {

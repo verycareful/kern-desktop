@@ -303,7 +303,6 @@ export type ObjectOp =
   | { type: "setEffects"; shapes: number[]; effects: ShapeEffects }
   | { type: "setPicture"; shape: number; change: PictureChange }
   | { type: "rename"; shape: number; name: string }
-  | { type: "setAlt"; shape: number; title: string; description: string }
   | { type: "table"; shape: number; op: TableOp }
   | { type: "insertShape"; geometry: { preset: string }; at: SlideBox }
   | { type: "insertTextBox"; at: SlideBox }

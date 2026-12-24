@@ -153,7 +153,6 @@ describe("slides objects", function () {
       ["Line", "Apply"],
       ["Effects", "Apply"],
       ["Name", "Apply"],
-      ["Alt text", "Apply"],
     ]) {
       const pressed = await browser.$(
         `//form[@aria-label="${form}"]//button[contains(., "${button}")]`

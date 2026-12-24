@@ -532,7 +532,7 @@ test("arrows_move_a_picked_object_and_shift_sizes_it", async () => {
     { type: "move", shapes: [2], by: [6, 0] },
     { type: "move", shapes: [2], by: [0, 1] },
     { type: "resize", shape: 2, to: [0, 0, 206, 100] },
-    { type: "resize", shape: 2, to: [0, 0, 200, 99] },
+    { type: "resize", shape: 2, to: [0, 0, 206, 99] },
   ]);
   expect(ipc.slidesEdit.mock.calls[0]![1]).toMatchObject([{ type: "object", slide: 256 }]);
   unmount();
@@ -770,6 +770,7 @@ test("ctrl_x_cuts_and_ctrl_d_duplicates", async () => {
   expect(ipc.slidesEdit.mock.calls[0]![1]).toEqual([{ type: "paste", slide: 256 }]);
   fireEvent.keyDown(input, { key: "Escape" });
   fireEvent.keyDown(input, { key: "Tab" });
+  await waitFor(() => expect(screen.getByTestId("slide-picked")).toBeInTheDocument());
   fireEvent.keyDown(input, { key: "x", ctrlKey: true });
   await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(2));
   expect(ops()[1]).toEqual({ type: "delete", shapes: [2] });
@@ -975,7 +976,7 @@ test("the_panel_sets_fill_line_and_effects_of_what_is_picked", async () => {
   unmount();
 });
 
-test("the_panel_sets_size_turn_name_and_alt_text", async () => {
+test("the_panel_sets_size_turn_and_name", async () => {
   const { unmount } = await intoObject();
   const size = await panelSection("Size and position");
   fireEvent.change(inSection(size, "Width"), { target: { value: "150" } });
@@ -990,15 +991,7 @@ test("the_panel_sets_size_turn_name_and_alt_text", async () => {
   fireEvent.change(inSection(name, "Object name"), { target: { value: "Logo" } });
   press(name, "Apply");
   expect(await sent(2)).toEqual({ type: "rename", shape: 2, name: "Logo" });
-  const alt = screen.getByRole("form", { name: "Alt text" });
-  fireEvent.change(inSection(alt, "Description"), { target: { value: "A red box" } });
-  press(alt, "Apply");
-  expect(await sent(3)).toEqual({
-    type: "setAlt",
-    shape: 2,
-    title: "",
-    description: "A red box",
-  });
+  expect(screen.queryByRole("form", { name: "Alt text" })).toBeNull();
   unmount();
 });
 
@@ -1070,5 +1063,40 @@ test("shift_f9_shows_the_grid_and_hides_it_again", async () => {
   await screen.findByTestId("slide-grid");
   fireEvent.keyDown(input, { key: "F9", shiftKey: true });
   await waitFor(() => expect(screen.queryByTestId("slide-grid")).toBeNull());
+  unmount();
+});
+
+test("with_nothing_picked_the_object_keys_are_left_alone", async () => {
+  const { input, unmount } = await intoObject();
+  fireEvent.keyDown(input, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByTestId("slide-picked")).toBeNull());
+  // Ctrl+G is Go to slide again, not Group.
+  fireEvent.keyDown(input, { key: "g", ctrlKey: true });
+  await waitFor(() => expect(useSlidesView.getState().byTab.t1?.goTo).toBe(true));
+  expect(ipc.slidesEdit).not.toHaveBeenCalled();
+  unmount();
+});
+
+test("a_held_sizing_key_grows_from_what_was_last_asked", async () => {
+  const { input, unmount } = await intoObject();
+  fireEvent.keyDown(input, { key: "ArrowRight", shiftKey: true });
+  fireEvent.keyDown(input, { key: "ArrowRight", shiftKey: true });
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(2));
+  expect(ops()).toEqual([
+    { type: "resize", shape: 2, to: [0, 0, 206, 100] },
+    { type: "resize", shape: 2, to: [0, 0, 212, 100] },
+  ]);
+  unmount();
+});
+
+test("a_line_change_sends_only_the_fields_that_were_set", async () => {
+  const { unmount } = await intoObject();
+  const line = await panelSection("Line");
+  press(line, "Apply");
+  expect(await sent(1)).toEqual({
+    type: "setLine",
+    shapes: [2],
+    line: { fill: { solid: { colour: { rgb: "000000" }, transparency: 0 } } },
+  });
   unmount();
 });

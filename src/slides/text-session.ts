@@ -226,6 +226,10 @@ export class TextSession {
   private closed = false;
   private grab: Grab | null = null;
   private copied = false;
+  /** The sizes last asked for by key, until a layer's revision moves on. */
+  private readonly sized = new Map<number, { revision: number; rect: SlideBox }>();
+  /** The layers read after objects were added, until the view has them too. */
+  private added: readonly SlideLayer[] = [];
 
   constructor(private readonly host: TextHost) {}
 
@@ -394,12 +398,15 @@ export class TextSession {
         return;
       }
       const slide = this.host.slide();
+      // A held key asks again before the slide is read again: grow from what was last asked for.
+      const sizes = layers.map((layer) => {
+        const asked = this.sized.get(layer.id);
+        const to = grown(asked?.revision === layer.revision ? asked.rect : layer.rect, by);
+        this.sized.set(layer.id, { revision: layer.revision, rect: to });
+        return { shape: shapeOf(layer.id), to };
+      });
       await this.edit(
-        layers.map((layer) => ({
-          type: "object",
-          slide,
-          op: { type: "resize", shape: shapeOf(layer.id), to: grown(layer.rect, by) },
-        })),
+        sizes.map((size) => ({ type: "object", slide, op: { type: "resize", ...size } })),
         "resize"
       );
     });
@@ -555,7 +562,8 @@ export class TextSession {
     const before = new Set(this.host.layers().map((l) => l.id));
     if (!(await change())) return;
     const { layers } = await slidesSlide(this.host.handle, slide);
-    this.select(holding(layers.filter((l) => !before.has(l.id)).map((l) => l.id)));
+    this.added = layers.filter((l) => !before.has(l.id));
+    this.select(holding(this.added.map((l) => l.id)));
   }
 
   /** Makes changes to objects of the slide in view as one step of undo. */
@@ -850,7 +858,9 @@ export class TextSession {
   private moveTo(to: TextPos, extend: boolean, upstream: boolean, column: number | null = null) {
     const s = this.view.selection;
     if (s.kind !== "text") return;
-    this.select({ ...s, anchor: extend ? s.anchor : to, focus: to, upstream, column });
+    // Moving the caret lets a block of cells go.
+    const block = undefined;
+    this.select({ ...s, anchor: extend ? s.anchor : to, focus: to, upstream, column, block });
   }
 
   private async read(target: TextTarget): Promise<readonly string[]> {
@@ -867,7 +877,9 @@ export class TextSession {
     const s = this.view.selection;
     if (s.kind !== "object") return [];
     const held = new Set(heldIds(s));
-    return this.host.layers().filter((l) => held.has(l.id));
+    const seen = this.host.layers();
+    const unseen = this.added.filter((l) => !seen.some((x) => x.id === l.id));
+    return [...seen, ...unseen].filter((l) => held.has(l.id));
   }
 
   /** The one object picked, where no other is picked with it. */

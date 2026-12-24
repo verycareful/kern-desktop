@@ -28,7 +28,10 @@ export function SizeSection(props: { layer: SlideLayer; onChange(ops: ObjectOp[]
       title="Size and position"
       onApply={() => {
         const shape = shapeOf(layer.id);
-        const value = (i: number) => numberIn(fields[i]!, Number(first[i]));
+        // A field left alone keeps the exact place, not the rounded one shown.
+        const exact = [...layer.rect, layer.rotation];
+        const value = (i: number) =>
+          fields[i] === first[i] ? exact[i]! : numberIn(fields[i]!, exact[i]!);
         const ops: ObjectOp[] = [];
         if (fields.slice(0, 4).some((v, i) => v !== first[i])) {
           ops.push({ type: "resize", shape, to: [value(0), value(1), value(2), value(3)] });
@@ -48,31 +51,22 @@ export function SizeSection(props: { layer: SlideLayer; onChange(ops: ObjectOp[]
   );
 }
 
+// Alt text has no section: the engine takes a title and a description together and reports only
+// the description, so writing here would drop a title the file holds.
 export function NameSection(props: { layer: SlideLayer; onChange(ops: ObjectOp[]): void }) {
-  const { layer } = props;
-  const [name, setName] = useState(layer.name);
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState(layer.alt);
-  const shape = shapeOf(layer.id);
-  const text = (label: string, value: string, set: (v: string) => void) => (
-    <label>
-      {label}
-      <input className="kern-modal-input" value={value} onChange={(e) => set(e.target.value)} />
-    </label>
-  );
+  const [name, setName] = useState(props.layer.name);
+  const shape = shapeOf(props.layer.id);
   return (
-    <>
-      <Section title="Name" onApply={() => props.onChange([{ type: "rename", shape, name }])}>
-        {text("Object name", name, setName)}
-      </Section>
-      <Section
-        title="Alt text"
-        onApply={() => props.onChange([{ type: "setAlt", shape, title, description }])}
-      >
-        {text("Title", title, setTitle)}
-        {text("Description", description, setDescription)}
-      </Section>
-    </>
+    <Section title="Name" onApply={() => props.onChange([{ type: "rename", shape, name }])}>
+      <label>
+        Object name
+        <input
+          className="kern-modal-input"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+      </label>
+    </Section>
   );
 }
 

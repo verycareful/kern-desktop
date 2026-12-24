@@ -8,7 +8,10 @@ import { numberIn, rgb, share } from "./values";
 // Fill, line and effects. The engine does not report what an object has now, so each section
 // starts at the same values and sets what it shows.
 
+/** A field left like this changes nothing. */
+const AS_IT_IS = ["", "As it is"] as const;
 const DASHES = [
+  AS_IT_IS,
   ["solid", "Solid"],
   ["dash", "Dashes"],
   ["dot", "Dots"],
@@ -16,6 +19,7 @@ const DASHES = [
   ["lgDash", "Long dashes"],
 ] as const;
 const ENDS = [
+  AS_IT_IS,
   ["none", "None"],
   ["triangle", "Triangle"],
   ["arrow", "Open arrow"],
@@ -93,20 +97,20 @@ export function FillSection(props: {
 
 export function LineSection(props: { onLine(line: LineChange): void }) {
   const [colour, setColour] = useState("#000000");
-  const [width, setWidth] = useState("1");
-  const [dash, setDash] = useState("solid");
-  const [start, setStart] = useState("none");
-  const [end, setEnd] = useState("none");
+  const [width, setWidth] = useState("");
+  const [dash, setDash] = useState("");
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
   return (
     <Section
       title="Line"
       onApply={() =>
         props.onLine({
           fill: { solid: { colour: rgb(colour), transparency: 0 } },
-          width: numberIn(width, 1),
-          dash,
-          start,
-          end,
+          ...(width.trim() !== "" && { width: numberIn(width, 1) }),
+          ...(dash && { dash }),
+          ...(start && { start }),
+          ...(end && { end }),
         })
       }
       extra={
