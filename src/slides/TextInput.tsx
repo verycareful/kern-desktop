@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Point } from "../ipc";
 import { SLIDE_KEYS_ATTR } from "../keys/file-keys";
 import { isEditable } from "../keys/text-selection";
+import { isArrow } from "./object-model";
 import type { TextSession, TextView } from "./text-session";
 
 // Takes the keys of a slide: a text area nobody sees, which the desktop's input method writes to.
@@ -57,6 +58,10 @@ export function TextInput(props: {
     } else if (text && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
       if (ctrl) session.moveParagraph(e.key === "ArrowUp" ? -1 : 1, shift);
       else session.move(e.key === "ArrowUp" ? "lineUp" : "lineDown", shift);
+    } else if (!text && isArrow(e.key)) {
+      session.nudge(e.key, ctrl, shift);
+    } else if (!text && (e.key === "Backspace" || e.key === "Delete")) {
+      session.remove();
     } else if (e.key === "Backspace" || e.key === "Delete") {
       session.erase(e.key === "Delete", ctrl);
     } else if (e.key === "Enter" && !ctrl) {

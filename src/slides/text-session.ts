@@ -31,6 +31,7 @@ import {
   type TextRange,
   type TextTarget,
   LINE_BREAK,
+  type ObjectOp,
 } from "../ipc";
 import { errorText } from "../ops/error-text";
 import {
@@ -46,6 +47,7 @@ import {
   toLayer,
   wordAt,
 } from "./text-model";
+import { ARROWS, type Arrow, FINE_NUDGE_PT, grown, NUDGE_PT } from "./object-model";
 
 // Typing and selection on one deck. Everything a key, the pointer or a toolbar asks for is a job,
 // run one after the other in the order asked: each reads the caret the one before left, so keys
@@ -288,6 +290,33 @@ export class TextSession {
   /** Tab: a list level at the start of a list paragraph, a tab in text, else the next object. */
   tab(shift: boolean): void {
     this.run(() => this.onTab(shift));
+  }
+
+  /** An arrow key with an object picked: moves it, or with `size` sizes it. */
+  nudge(arrow: Arrow, fine: boolean, size: boolean): void {
+    this.run(async () => {
+      const layer = this.picked();
+      if (!layer) return;
+      const step = fine ? FINE_NUDGE_PT : NUDGE_PT;
+      const [x, y] = ARROWS[arrow];
+      const by: Point = [x * step, y * step];
+      const shape = shapeOf(layer.id);
+      await this.objects(
+        size
+          ? { type: "resize", shape, to: grown(layer.rect, by) }
+          : { type: "move", shapes: [shape], by }
+      );
+    });
+  }
+
+  /** Takes the picked object off the slide. */
+  remove(): void {
+    this.run(async () => {
+      const layer = this.picked();
+      if (!layer) return;
+      const op: ObjectOp = { type: "delete", shapes: [shapeOf(layer.id)] };
+      if (await this.objects(op)) this.select({ kind: "none" });
+    });
   }
 
   /** Out one step: from the text to its object, from an object to nothing. */
@@ -556,6 +585,16 @@ export class TextSession {
 
   private layer(id: number): SlideLayer | undefined {
     return this.host.layers().find((l) => l.id === id);
+  }
+
+  /** The layer of the object picked, where one is picked and not typed in. */
+  private picked(): SlideLayer | undefined {
+    const s = this.view.selection;
+    return s.kind === "object" ? this.layer(s.layer) : undefined;
+  }
+
+  private objects(op: ObjectOp): Promise<SlidesChanged | null> {
+    return this.edit([{ type: "object", slide: this.host.slide(), op }]);
   }
 
   /** Puts the caret at the end of an object's text, where it can hold text. */

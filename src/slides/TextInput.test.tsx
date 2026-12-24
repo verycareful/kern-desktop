@@ -501,3 +501,41 @@ test("a_drag_and_a_shift_click_select_from_the_caret", async () => {
   expect(copied()).toBe("Hello");
   unmount();
 });
+
+/** Picks the box itself, its text left alone. */
+async function intoObject() {
+  const found = await intoText();
+  fireEvent.keyDown(found.input, { key: "Escape" });
+  await waitFor(() =>
+    expect(screen.getByTestId("slide-picked")).toHaveAttribute("data-mode", "object")
+  );
+  return found;
+}
+
+/** The object changes asked of the engine, in order. */
+const ops = () => ipc.slidesEdit.mock.calls.map((call) => (call[1] as { op: unknown }[])[0]!.op);
+
+test("arrows_move_a_picked_object_and_shift_sizes_it", async () => {
+  const { input, unmount } = await intoObject();
+  fireEvent.keyDown(input, { key: "ArrowRight" });
+  fireEvent.keyDown(input, { key: "ArrowDown", ctrlKey: true });
+  fireEvent.keyDown(input, { key: "ArrowRight", shiftKey: true });
+  fireEvent.keyDown(input, { key: "ArrowUp", shiftKey: true, ctrlKey: true });
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(4));
+  expect(ops()).toEqual([
+    { type: "move", shapes: [2], by: [6, 0] },
+    { type: "move", shapes: [2], by: [0, 1] },
+    { type: "resize", shape: 2, to: [0, 0, 206, 100] },
+    { type: "resize", shape: 2, to: [0, 0, 200, 99] },
+  ]);
+  expect(ipc.slidesEdit.mock.calls[0]![1]).toMatchObject([{ type: "object", slide: 256 }]);
+  unmount();
+});
+
+test("delete_takes_a_picked_object_off_the_slide", async () => {
+  const { input, unmount } = await intoObject();
+  fireEvent.keyDown(input, { key: "Delete" });
+  await waitFor(() => expect(screen.queryByTestId("slide-picked")).toBeNull());
+  expect(ops()).toEqual([{ type: "delete", shapes: [2] }]);
+  unmount();
+});

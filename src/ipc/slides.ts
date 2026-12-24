@@ -220,7 +220,14 @@ export type ListKind =
 export type SlideLink =
   { url: string } | { slide: number } | "nextSlide" | "previousSlide" | "firstSlide" | "lastSlide";
 
+/** A change to the objects of a slide; boxes and distances are in slide points. */
+export type ObjectOp =
+  | { type: "move"; shapes: number[]; by: Point }
+  | { type: "resize"; shape: number; to: SlideBox }
+  | { type: "delete"; shapes: number[] };
+
 export type SlideEdit =
+  | { type: "object"; slide: number; op: ObjectOp }
   | { type: "insertText"; range: TextRange; text: string; style?: RunStyle }
   | { type: "deleteText"; range: TextRange }
   | { type: "joinParagraph"; target: TextTarget; paragraph: number }
