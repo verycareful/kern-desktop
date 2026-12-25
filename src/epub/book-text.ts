@@ -50,12 +50,18 @@ function pointAt(block: Node, place: number): [Node, number] {
   return [block, block.childNodes.length];
 }
 
-export function select(block: HTMLElement, from: number, to: number = from): void {
-  const selection = window.getSelection();
-  if (!selection) return;
+/** The stretch of `block` from the place `from` to the place `to`. */
+export function rangeIn(block: Node, from: number, to: number): Range {
   const range = document.createRange();
   range.setStart(...pointAt(block, from));
   range.setEnd(...pointAt(block, to));
+  return range;
+}
+
+export function select(block: HTMLElement, from: number, to: number = from): void {
+  const selection = window.getSelection();
+  if (!selection) return;
+  const range = rangeIn(block, from, to);
   block.focus({ preventScroll: true });
   selection.removeAllRanges();
   selection.addRange(range);

@@ -3,10 +3,12 @@
 import {
   epubEdit,
   epubRedo,
+  epubReplace,
   epubUndo,
   toWireError,
   type BookChanged,
   type BookHandle,
+  type BookMatch,
   type BookOp,
 } from "../ipc";
 import { errorText } from "../ops/error-text";
@@ -83,6 +85,11 @@ export class BookSession {
   /** Does `op` after what was typed before it; null when the engine refused. */
   edit(op: BookOp): Promise<BookChanged | null> {
     return this.run(() => epubEdit(this.handle, op));
+  }
+
+  /** Puts `text` in the place of each of `matches`. */
+  replace(matches: BookMatch[], text: string): Promise<BookChanged | null> {
+    return this.run(() => epubReplace(this.handle, matches, text));
   }
 
   undo(): Promise<BookChanged | null> {

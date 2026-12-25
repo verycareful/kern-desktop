@@ -12,6 +12,10 @@ const ipc = vi.hoisted(() => ({
   epubUndo: vi.fn(),
   epubRedo: vi.fn(),
   epubSave: vi.fn(),
+  epubFind: vi.fn(),
+  epubReplace: vi.fn(),
+  spellCheck: vi.fn(),
+  spellSuggest: vi.fn(),
   docOpened: vi.fn(),
   docClosed: vi.fn(),
   on: vi.fn(),
@@ -25,6 +29,7 @@ const ipc = vi.hoisted(() => ({
 vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
 
 import { docController } from "../editor/doc-controller";
+import { useViewSettings } from "../files/view-settings";
 import { useOps } from "../ops/useOps";
 import { useTabs } from "../store/tabs";
 import { bookController } from "./book-controller";
@@ -93,6 +98,9 @@ beforeEach(() => {
   blocks = [block("Alpha"), block("Beta")];
   useOps.setState({ notice: null });
   useBookView.setState({ byTab: {} });
+  useViewSettings.setState({ loaded: true, spelling: true, spellingLanguage: "en-GB" });
+  ipc.spellCheck.mockResolvedValue([]);
+  ipc.spellSuggest.mockResolvedValue([]);
   useTabs.setState({
     tabs: [{ id: "t1", kind: "doc", path: FILE, dirty: false, format: "epub" }],
     activeId: "t1",
@@ -295,4 +303,70 @@ test("an_added_chapter_is_shown_and_the_last_one_is_not_deleted", async () => {
   await settle();
   expect(ipc.epubBlocks).toHaveBeenLastCalledWith(3, "c1");
   expect(controller().canDeleteChapter()).toBe(false);
+});
+
+const match = (chapter: string, n: number, from: number, to: number) => ({
+  chapter,
+  block: n,
+  from,
+  to,
+});
+
+const ask = async (query: string) => {
+  fireEvent.change(screen.getByLabelText("Find"), { target: { value: query } });
+  await act(async () => void fireEvent.keyDown(screen.getByLabelText("Find"), { key: "Enter" }));
+  await settle();
+};
+
+test("find_goes_through_the_matches_of_the_whole_book", async () => {
+  await edit();
+  ipc.epubFind.mockResolvedValue({ matches: [match("c1", 1, 0, 2), match("c2", 0, 0, 2)] });
+  await act(async () => controller().openFind(false));
+  await ask("Be");
+  expect(ipc.epubFind).toHaveBeenCalledWith(3, "Be", false, false);
+  expect(screen.getByRole("search").textContent).toContain("1 of 2");
+  await act(async () => controller().findStep(1));
+  await settle();
+  expect(screen.getByRole("search").textContent).toContain("2 of 2");
+  expect(ipc.epubBlocks).toHaveBeenLastCalledWith(3, "c2");
+  await act(async () => controller().findStep(1));
+  await settle();
+  expect(screen.getByRole("search").textContent).toContain("1 of 2");
+});
+
+test("replace_changes_the_match_in_view_and_replace_all_every_one", async () => {
+  await edit();
+  const matches = [match("c1", 0, 0, 2), match("c1", 1, 0, 2)];
+  ipc.epubFind.mockResolvedValue({ matches });
+  ipc.epubReplace.mockResolvedValue(changed());
+  await act(async () => controller().openFind(true));
+  fireEvent.change(screen.getByLabelText("Replace with"), { target: { value: "Zo" } });
+  await ask("Al");
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Replace" })));
+  await settle();
+  expect(ipc.epubReplace).toHaveBeenLastCalledWith(3, [matches[0]], "Zo");
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Replace all" })));
+  await settle();
+  expect(ipc.epubReplace).toHaveBeenLastCalledWith(3, matches, "Zo");
+  expect(screen.getByRole("search").textContent).toContain("Replaced 2");
+});
+
+test("an_unknown_word_is_offered_its_spellings", async () => {
+  // "Beta" starts after "Alpha" and the two breaks between the blocks.
+  ipc.spellCheck.mockResolvedValue([{ from: 7, to: 11, word: "Beta" }]);
+  ipc.spellSuggest.mockResolvedValue(["Better"]);
+  await edit();
+  await waitFor(() => expect(ipc.spellCheck).toHaveBeenCalled(), { timeout: 2000 });
+  expect(ipc.spellCheck).toHaveBeenCalledWith("Alpha\n\nBeta", "en", false);
+  await settle();
+  await act(async () => select(paragraph(1), 2));
+  await act(async () => void fireEvent.contextMenu(paragraph(1)));
+  await act(async () => void fireEvent.click(screen.getByRole("menuitem", { name: "Better" })));
+  await settle();
+  expect(ipc.epubEdit).toHaveBeenCalledWith(3, {
+    type: "setText",
+    chapter: "c1",
+    block: 1,
+    text: "Better",
+  });
 });

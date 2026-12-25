@@ -10,20 +10,34 @@ import {
   type MouseEvent,
   type MutableRefObject,
 } from "react";
-import { epubBlocks, toWireError, type BookBlock, type BookChanged, type BookStyle } from "../ipc";
+import {
+  epubBlocks,
+  toWireError,
+  type BookBlock,
+  type BookChanged,
+  type BookMatch,
+  type BookStyle,
+} from "../ipc";
+import type { MenuSection } from "../keys/ActionMenu";
 import { errorText } from "../ops/error-text";
 import { useOps } from "../ops/useOps";
 import { stepZoom } from "../pdf/page-geometry";
+import { spellSections } from "../spell/spelling";
 import { BOOK_KEYS_ATTR } from "../keys/file-keys";
 import { currentPlace, notePlace, onFlushPlace } from "../store/file-places";
 import { registerBook } from "./book-controller";
 import { followBookLink } from "./book-links";
 import { BookSession } from "./book-session";
-import { allStyled, picked, select, textOf } from "./book-text";
+import { allStyled, picked, rangeIn, select, textOf } from "./book-text";
 import { BOOK_VIEW_START, useBookView } from "./book-view";
+import { BookFindBar } from "./BookFindBar";
+import { BookMarks, type Mark } from "./BookMarks";
+import { BookMenu } from "./BookMenu";
 import { BookPage } from "./BookPage";
 import { ChapterDialog } from "./ChapterDialog";
 import type { Book } from "./useBook";
+import { useBookFind } from "./useBookFind";
+import { useBookSpelling, type Misspelling } from "./useBookSpelling";
 
 // The open book: the list of chapters, and the chapter in view, to read or to type in.
 
@@ -209,7 +223,7 @@ export function BookBody(props: {
 
   /** Does an operation, and shows what it changed with the caret where it belongs. */
   const apply = useCallback(
-    async (make: () => Promise<BookChanged | null>, stays: Place | null) => {
+    async (make: () => Promise<BookChanged | null>, stays: Place | null, here = false) => {
       locked.current = true;
       const answer = await make();
       if (!answer) {
@@ -220,7 +234,7 @@ export function BookBody(props: {
       let shows = answer.added ?? current;
       if (!list.some((c) => c.id === shows)) {
         shows = list[Math.min(at, list.length - 1)]!.id;
-      } else if (!answer.structure && answer.chapters.length > 0) {
+      } else if (!here && !answer.structure && answer.chapters.length > 0) {
         // What was undone or made again is elsewhere: it is shown.
         if (!answer.chapters.includes(shows)) shows = answer.chapters[0]!;
       }
@@ -255,10 +269,14 @@ export function BookBody(props: {
     return () => document.removeEventListener("selectionchange", keep);
   }, []);
 
+  const page = useRef<HTMLElement>(null);
+  // Counts what was typed, which moves the text under what is drawn over it.
+  const [edits, setEdits] = useState(0);
   const typed = (target: EventTarget) => {
     const element = (target as HTMLElement).closest<HTMLElement>("[data-block][contenteditable]");
     if (!element) return;
     session.typed(current, Number(element.dataset.block), textOf(element));
+    setEdits((n) => n + 1);
   };
 
   const undo = () => void apply(() => session.undo(), pickedNow());
@@ -292,6 +310,72 @@ export function BookBody(props: {
   };
   const join = (block: number) =>
     void apply(() => session.edit({ type: "join", chapter: current, block }), null);
+
+  // A match found, until the page shows its chapter and it is brought into view.
+  const sought = useRef<BookMatch | null>(null);
+  const [seekings, setSeekings] = useState(0);
+  const find = useBookFind({
+    handle,
+    session,
+    chapters,
+    current,
+    show: (match) => {
+      sought.current = match;
+      setSeekings((n) => n + 1);
+      goTo(match.chapter);
+    },
+    put: async (matches, text) =>
+      (await apply(() => session.replace(matches, text), null, true)) !== null,
+  });
+  useLayoutEffect(() => {
+    const match = sought.current;
+    if (!fresh || !match || match.chapter !== current || !page.current) return;
+    sought.current = null;
+    wanted.current = null;
+    const block = page.current.querySelector(`[data-block="${match.block}"]`);
+    if (!block) return;
+    block.scrollIntoView?.({ block: "center" });
+    // Editable text takes the keyboard with a selection, so there the box over it shows it.
+    const selection = window.getSelection();
+    if (selection && !editing) {
+      selection.removeAllRanges();
+      selection.addRange(rangeIn(block, match.from, match.to));
+    }
+  }, [fresh, loaded, current, seekings, editing]);
+
+  const spelling = useBookSpelling(page, {
+    enabled: editing && fresh,
+    language: data.language,
+    document: tabId,
+    changed: `${current}:${version}:${edits}`,
+  });
+  const marks: Mark[] = spelling.marks.map((m) => ({ ...m, kind: "spell" as const }));
+  if (find.match && find.match.chapter === current) marks.push({ ...find.match, kind: "match" });
+
+  const [menu, setMenu] = useState<{ x: number; y: number; first: MenuSection[] } | null>(null);
+  /** The unknown word the caret stands in or at an end of. */
+  const wordAtCaret = (): Misspelling | undefined => {
+    const now = box.current && picked(box.current);
+    if (!now) return undefined;
+    return spelling.marks.find(
+      (m) => m.block === now.block && m.from <= now.to && now.from <= m.to
+    );
+  };
+  const openMenu = (x: number, y: number, mark: Misspelling) => {
+    void spellSections({
+      word: mark.word,
+      language: spelling.language,
+      document: tabId,
+      replace: (text) => {
+        const element = box.current && editableBlock(box.current, mark.block);
+        if (!element || textOf(element).slice(mark.from, mark.to) !== mark.word) return;
+        const range = rangeIn(element, mark.from, mark.to);
+        range.deleteContents();
+        range.insertNode(document.createTextNode(text));
+        typed(element);
+      },
+    }).then((first) => setMenu({ x, y, first }));
+  };
 
   const [dialog, setDialog] = useState<"add" | "rename" | null>(null);
   const titleOf = (index: number) => chapters[index]?.title || `Chapter ${index + 1}`;
@@ -345,6 +429,11 @@ export function BookBody(props: {
     reload: () => book.askReload(),
     canReload: () => book.phase === "ready",
     canView: () => true,
+    openFind: (replacing: boolean) => {
+      if (replacing && !asked) patch(tabId, { editing: true });
+      find.open(replacing);
+    },
+    findStep: (direction: 1 | -1) => (find.bar ? find.step(direction) : find.open(false)),
   };
   const latest = useRef(commands);
   useLayoutEffect(() => {
@@ -379,6 +468,8 @@ export function BookBody(props: {
         reload: () => latest.current.reload(),
         canReload: () => latest.current.canReload(),
         canView: () => true,
+        openFind: (replacing) => latest.current.openFind(replacing),
+        findStep: (direction) => latest.current.findStep(direction),
       }),
     [tabId]
   );
@@ -505,6 +596,21 @@ export function BookBody(props: {
             Edit the book
           </button>
         </div>
+        {find.bar && (
+          <BookFindBar
+            question={find.question}
+            replacing={find.bar.replacing && editing}
+            status={find.status}
+            focus={find.bar.focus}
+            onChange={find.change}
+            onStep={find.step}
+            onReplace={find.replace}
+            onClose={() => {
+              find.close();
+              box.current?.focus({ preventScroll: true });
+            }}
+          />
+        )}
         <div
           ref={box}
           className="kern-book-scroll"
@@ -516,9 +622,16 @@ export function BookBody(props: {
             if (!(e.nativeEvent as InputEvent).isComposing) typed(e.target);
           }}
           onCompositionEnd={(e) => typed(e.target)}
+          onContextMenu={(e) => {
+            const mark = editing ? wordAtCaret() : undefined;
+            if (!mark) return;
+            e.preventDefault();
+            openMenu(e.clientX, e.clientY, mark);
+          }}
           data-testid="book-scroll"
         >
           <article
+            ref={page}
             {...{ [BOOK_KEYS_ATTR]: true }}
             className="kern-book-page"
             style={{ fontSize: `${zoom}em` }}
@@ -544,6 +657,11 @@ export function BookBody(props: {
                 editable={editing}
               />
             )}
+            <BookMarks
+              page={page}
+              marks={marks}
+              redraw={`${current}:${version}:${edits}:${zoom}:${fresh}`}
+            />
           </article>
           <div className="kern-book-steps">
             <button
@@ -565,6 +683,7 @@ export function BookBody(props: {
           </div>
         </div>
       </div>
+      {active && menu && <BookMenu tabId={tabId} {...menu} onClose={() => setMenu(null)} />}
       {active && dialog && (
         <ChapterDialog
           heading={dialog === "add" ? "New chapter" : "Rename the chapter"}

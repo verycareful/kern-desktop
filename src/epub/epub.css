@@ -98,6 +98,7 @@
 }
 
 .kern-book-page {
+  position: relative;
   max-width: 40em;
   margin: 0 auto;
   line-height: 1.6;
@@ -157,4 +158,23 @@
   max-width: 40em;
   margin: 24px auto 0;
   gap: 8px;
+}
+
+.kern-book-marks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.kern-book-marks > div {
+  position: absolute;
+}
+
+.kern-book-mark-spell {
+  border-bottom: 2px dotted var(--kern-code-tag);
+}
+
+.kern-book-mark-match {
+  background: var(--kern-accent-soft);
+  outline: 1px solid var(--kern-accent);
 }

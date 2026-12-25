@@ -2118,6 +2118,17 @@ const bookActions: Action[] = [
       (b) => b.typing()
     )
   ),
+  bookAction("find", "Find in the book", "Edit", ["Ctrl+F"], (b) => b.openFind(false)),
+  bookAction(
+    "replace",
+    "Replace in the book…",
+    "Edit",
+    ["Ctrl+H"],
+    (b) => b.openFind(true),
+    (b) => b.canEdit()
+  ),
+  bookAction("findNext", "Find next", "Edit", ["F3"], (b) => b.findStep(1)),
+  bookAction("findPrevious", "Find previous", "Edit", ["Shift+F3"], (b) => b.findStep(-1)),
   bookAction(
     "chapter.add",
     "New chapter…",
