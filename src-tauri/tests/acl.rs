@@ -1740,3 +1740,58 @@ fn the_windows_that_show_decks_may_read_the_date_pattern() {
         );
     }
 }
+
+/// What a window that shows a book sends.
+const BOOK_COMMANDS: [&str; 11] = [
+    "epub_open",
+    "epub_close",
+    "epub_blocks",
+    "epub_image",
+    "epub_edit",
+    "epub_undo",
+    "epub_redo",
+    "epub_find",
+    "epub_replace",
+    "epub_save",
+    "epub_cancel",
+];
+
+/// What New EPUB and New PDF in a folder call.
+const NEW_DOCUMENT_COMMANDS: [&str; 2] = ["epub_create", "pdf_new"];
+
+fn refused(e: &Env, cmd: &str) -> bool {
+    match invoke(e, &kernkraft(cmd), json!({})) {
+        Ok(_) => false,
+        Err(err) => err.as_str().is_some_and(|s| s.contains("not allowed")),
+    }
+}
+
+#[test]
+fn the_windows_that_show_books_may_read_and_edit_them() {
+    for label in ["main", "editor-1", "doc-1"] {
+        let e = env(label);
+        for cmd in BOOK_COMMANDS {
+            assert!(!refused(&e, cmd), "{label} {cmd}");
+        }
+    }
+    let e = env("settings");
+    for cmd in BOOK_COMMANDS {
+        assert!(refused(&e, cmd), "settings {cmd}");
+    }
+}
+
+#[test]
+fn only_the_windows_that_browse_folders_may_make_a_book_or_a_pdf() {
+    for label in ["main", "editor-1"] {
+        let e = env(label);
+        for cmd in NEW_DOCUMENT_COMMANDS {
+            assert!(!refused(&e, cmd), "{label} {cmd}");
+        }
+    }
+    for label in ["doc-1", "settings"] {
+        let e = env(label);
+        for cmd in NEW_DOCUMENT_COMMANDS {
+            assert!(refused(&e, cmd), "{label} {cmd}");
+        }
+    }
+}

@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use kern_lib::store::{
-    move_aside, volume_online, FolderMenu, LayoutKind, MarkdownView, NewTabDefault, Panel,
-    PanelPlacement, PanelSide, PdfLayout, PdfPanels, PdfPlace, Place, SessionTab, SessionWindow,
-    Settings, SlidesPlace, Store, TabAfterClose, TextPlace, TimeFormat, ViewMode,
+    move_aside, volume_online, BookPlace, FolderMenu, LayoutKind, MarkdownView, NewTabDefault,
+    Panel, PanelPlacement, PanelSide, PdfLayout, PdfPanels, PdfPlace, Place, SessionTab,
+    SessionWindow, Settings, SlidesPlace, Store, TabAfterClose, TextPlace, TimeFormat, ViewMode,
     DEFAULT_INTERFACE_SIZE, INTERFACE_SIZES, LEFT_WIDTH_DEFAULT, LEFT_WIDTH_MAX, LEFT_WIDTH_MIN,
     MAIN_LAYOUTS, PDF_GRID_ACROSS_DEFAULT, PDF_GRID_ACROSS_MAX, PDF_GRID_ACROSS_MIN, PLACES_CAP,
     PRUNE_TRIES, RECENTS_CAP, RIGHT_WIDTH_MAX, RIGHT_WIDTH_MIN,
@@ -2223,6 +2223,37 @@ fn a_place_in_a_deck_is_kept_and_read_back() {
     };
     store(&e).place_put(&file, &place).unwrap();
     assert_eq!(store(&e).place_get(&file).unwrap().value, Some(place));
+}
+
+#[test]
+fn a_place_in_a_book_is_kept_and_read_back() {
+    let e = env();
+    let file = wp(&e.files.join("a.epub"));
+    let place = Place {
+        book: Some(BookPlace {
+            chapter: "chapter-2".to_owned(),
+            block: 14,
+            zoom: 1.25,
+        }),
+        ..Place::default()
+    };
+    store(&e).place_put(&file, &place).unwrap();
+    assert_eq!(
+        store(&e).place_get(&file).unwrap().value,
+        Some(place.clone())
+    );
+    let unnamed = Place {
+        book: Some(BookPlace {
+            chapter: String::new(),
+            block: 0,
+            zoom: 1.0,
+        }),
+        ..Place::default()
+    };
+    assert_eq!(
+        store(&e).place_put(&file, &unnamed).unwrap_err().kind,
+        "InvalidArgument"
+    );
 }
 
 #[test]

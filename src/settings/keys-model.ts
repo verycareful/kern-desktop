@@ -23,6 +23,7 @@ export const WHERE: Record<Action["when"], string> = {
 export function whereOf(a: Action): string {
   if (a.docKind === "pdf") return "PDF documents";
   if (a.docKind === "slides") return "Presentations";
+  if (a.docKind === "epub") return "Books";
   if (a.docKind === "markdown") return "Markdown documents";
   return WHERE[a.when];
 }

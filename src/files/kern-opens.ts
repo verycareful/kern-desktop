@@ -3,10 +3,11 @@
 import { create } from "zustand";
 import { mimeOf, pathKey, type WireEntry, type WirePath } from "../ipc";
 
-// Whether Kern opens a file (text, a PDF or a PowerPoint deck), for greying Open in Kern. A listing types a file
+// Whether Kern opens a file (text, a PDF, a PowerPoint deck or a book), for greying Open in Kern. A listing types a file
 // by its name alone, and opening one also looks at its content, so the answer is asked for.
 
 const PDF_MIME = "application/pdf";
+const EPUB_MIME = "application/epub+zip";
 
 /** The PowerPoint types Kern opens (src-tauri/src/open.rs DECK_MIMES). */
 export const DECK_MIMES: ReadonlySet<string> = new Set([
@@ -55,7 +56,8 @@ export function kernMayOpen(entry: Pick<WireEntry, "path" | "modified_ms">): boo
     asking.add(key);
     void mimeOf(entry.path)
       .then((m) => {
-        const kerns = m.is_text || m.mime === PDF_MIME || DECK_MIMES.has(m.mime);
+        const kerns =
+          m.is_text || m.mime === PDF_MIME || m.mime === EPUB_MIME || DECK_MIMES.has(m.mime);
         useKernOpens.setState((s) => ({ answers: { ...s.answers, [key]: kerns } }));
       })
       .catch(() => undefined)

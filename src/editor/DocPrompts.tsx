@@ -18,7 +18,7 @@ import type { SaveAsResult } from "./useTextDoc";
 export function ExternalModificationPrompt(props: {
   path: WirePath;
   /** What the document holds: its text, or the changes made to a PDF or a presentation. */
-  holds?: "text" | "pdf" | "slides";
+  holds?: "text" | "pdf" | "slides" | "book";
   dirty: boolean;
   onReload(): void;
   onOverwrite(): void;
@@ -27,8 +27,13 @@ export function ExternalModificationPrompt(props: {
 }) {
   const cancel = useRef<HTMLButtonElement>(null);
   const name = baseName(props.path);
-  const changes = props.holds === "pdf" || props.holds === "slides";
-  const thing = props.holds === "slides" ? "this presentation" : "this PDF";
+  const changes = props.holds !== undefined && props.holds !== "text";
+  const thing =
+    props.holds === "slides"
+      ? "this presentation"
+      : props.holds === "book"
+        ? "this book"
+        : "this PDF";
   return (
     <Modal
       role="alertdialog"

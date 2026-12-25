@@ -22,6 +22,7 @@ use serde_json::{json, Value};
 
 const GLOBS2: &str = "50:text/plain:*.txt\n50:text/rust:*.rs\n50:text/markdown:*.md\n\
                       50:image/png:*.png\n\
+                      50:application/epub+zip:*.epub\n\
                       50:application/vnd.openxmlformats-officedocument.presentationml.presentation:*.pptx\n\
                       50:application/vnd.ms-powerpoint.presentation.macroEnabled.12:*.pptm\n\
                       50:application/vnd.openxmlformats-officedocument.presentationml.slideshow:*.ppsx\n\
@@ -199,6 +200,17 @@ fn a_deck_of_every_type_kern_reads_opens_in_a_kern_tab() {
     let paths: Vec<&Path> = f.iter().map(PathBuf::as_path).collect();
     let out = e.open(&paths, "inside", "default");
     assert_eq!(actions(&out), vec![json!("doc_tab"); f.len()], "{out:?}");
+    assert!(no_launches(&dir));
+}
+
+#[test]
+fn a_book_opens_in_a_kern_tab() {
+    xdg();
+    let e = env(Duration::from_secs(5));
+    let dir = e.files.join("books");
+    let f = files(&dir, &["a.epub"]);
+    let out = e.open(&[f[0].as_path()], "inside", "default");
+    assert_eq!(actions(&out), vec![json!("doc_tab")], "{out:?}");
     assert!(no_launches(&dir));
 }
 

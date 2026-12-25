@@ -155,8 +155,8 @@ const DECK_ENGINE: DocEngine<SlidesHandle, DeckData, SaveQuestion> = {
       },
     };
   },
-  close: slidesClose,
-  save: slidesSave,
+  close: (handle) => slidesClose(handle),
+  save: (...args) => slidesSave(...args),
   after(handle, path, give) {
     slidesSections(handle).then(
       (sections) => give({ sections }),

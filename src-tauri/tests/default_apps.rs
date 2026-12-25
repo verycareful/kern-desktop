@@ -132,6 +132,7 @@ fn the_handled_types_of_this_machine() {
     assert_eq!(
         handled_types(&e.db()),
         [
+            "application/epub+zip",
             "application/pdf",
             "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
             "application/vnd.ms-powerpoint.slideshow.macroEnabled.12",
@@ -299,6 +300,10 @@ fn choosing_another_app_for_text_takes_plain_text_and_what_it_declares() {
         targets(&e.base, Group::Slides, "pad.desktop").unwrap(),
         ["application/vnd.openxmlformats-officedocument.presentationml.presentation"]
     );
+    assert_eq!(
+        targets(&e.base, Group::Books, KERN).unwrap(),
+        ["application/epub+zip"]
+    );
     assert!(targets(&e.base, Group::Text, KERN)
         .unwrap()
         .iter()
@@ -338,6 +343,7 @@ fn every_text_type_and_pdf_is_listed_with_kern_always_a_choice() {
     assert_eq!(
         mimes,
         [
+            "application/epub+zip",
             "application/pdf",
             "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
             "application/vnd.ms-powerpoint.slideshow.macroEnabled.12",

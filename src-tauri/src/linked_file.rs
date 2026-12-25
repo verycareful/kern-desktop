@@ -83,7 +83,7 @@ pub async fn linked_file<R: Runtime>(
         None => LinkedFile::Missing,
         Some((true, _)) => LinkedFile::Folder,
         Some((false, path)) => match file_kind(&app, &path).await?.0 {
-            Kind::Text | Kind::Pdf | Kind::Slides => LinkedFile::File {
+            Kind::Text | Kind::Pdf | Kind::Slides | Kind::Book => LinkedFile::File {
                 path: WirePath::from(path.as_path()),
             },
             _ => LinkedFile::OtherType,

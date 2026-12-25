@@ -234,6 +234,14 @@ export interface Place {
     /** The zoom as a factor; null fits the slide. */
     zoom: number | null;
   };
+  book?: {
+    /** The chapter in view, by the id the book gives it. */
+    chapter: string;
+    /** The first block of it in view, from 0. */
+    block: number;
+    /** The zoom as a factor of the text size. */
+    zoom: number;
+  };
 }
 
 /** The place kept for the document at `path`, or null. */
@@ -323,7 +331,7 @@ export interface OpenOutcome {
  * How a document tab shows its file. Absent means text; the backend names the format when it
  * routes the file (windows.rs DocFormat) and the session keeps it.
  */
-export type DocFormat = "pdf" | "slides";
+export type DocFormat = "pdf" | "slides" | "epub";
 
 /** What a window is told to do, on kern://open. */
 export type Directive =
@@ -488,7 +496,7 @@ export const fm1Status = () => invoke<Fm1Status>("fm1_status");
 export const showInFolder = (paths: WirePath[]) => invoke<WireError[]>("show_in_folder", { paths });
 // ---- default applications (default_apps.rs) ----
 
-export type DefaultAppsGroup = "folders" | "pdf" | "slides" | "text";
+export type DefaultAppsGroup = "folders" | "pdf" | "slides" | "books" | "text";
 export interface DefaultApp {
   /** The desktop file ID. */
   id: string;

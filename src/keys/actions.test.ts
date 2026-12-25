@@ -161,12 +161,14 @@ test("every_action_is_in_a_menu_or_on_a_button_with_a_key", () => {
   useTabs.getState().openDoc(p("/a/n.md"));
   useTabs.getState().openDoc(p("/a/b.pdf"), "pdf");
   useTabs.getState().openDoc(p("/a/c.pptx"), "slides");
+  useTabs.getState().openDoc(p("/a/d.epub"), "epub");
   useTabs.getState().openTrash();
   useTabs.getState().openDocuments();
   const tabs = useTabs.getState().tabs;
   // A document action for one kind of document is in the menu of that kind (n.md is Markdown).
   const pdfTab = tabs.find((t) => t.kind === "doc" && t.format === "pdf") ?? null;
   const slidesTab = tabs.find((t) => t.kind === "doc" && t.format === "slides") ?? null;
+  const bookTab = tabs.find((t) => t.kind === "doc" && t.format === "epub") ?? null;
   const tabOf = (kind: string) => tabs.find((t) => t.kind === kind) ?? null;
   const missing: string[] = [];
   for (const a of actions) {
@@ -186,7 +188,9 @@ test("every_action_is_in_a_menu_or_on_a_button_with_a_key", () => {
                       ? pdfTab
                       : a.docKind === "slides"
                         ? slidesTab
-                        : tabOf(a.when)
+                        : a.docKind === "epub"
+                          ? bookTab
+                          : tabOf(a.when)
                 ).some((s) => s.actions.includes(a));
     const button = a.menu === false && (a.keys.length > 0 || a.id === "place.about");
     if (!inMenu && !button) missing.push(a.id);

@@ -516,6 +516,17 @@ pub struct SlidesPlace {
     pub zoom: Option<f64>,
 }
 
+/// Where the user was in a book.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BookPlace {
+    /// The chapter in view, by the id the book gives it.
+    pub chapter: String,
+    /// The first block of it in view, counted from 0.
+    pub block: u32,
+    /// The zoom of its text, [`ZOOM_MIN`] to [`ZOOM_MAX`].
+    pub zoom: f64,
+}
+
 /// How a Markdown file is shown: its text, its preview, or both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -527,7 +538,7 @@ pub enum MarkdownView {
 
 /// What is kept of the user's place in a file; also a change to it, in which
 /// a part that is absent stays as it was.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Place {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -542,6 +553,8 @@ pub struct Place {
     pub pdf: Option<PdfPlace>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub slides: Option<SlidesPlace>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub book: Option<BookPlace>,
 }
 
 impl Place {
@@ -552,6 +565,7 @@ impl Place {
         self.markdown_view = change.markdown_view.or(self.markdown_view);
         self.pdf = change.pdf.or(self.pdf);
         self.slides = change.slides.or(self.slides);
+        self.book = change.book.clone().or_else(|| self.book.take());
     }
 }
 
@@ -593,6 +607,15 @@ fn check_place(place: &Place) -> Result<(), WireError> {
     }
     if let Some(slides) = &place.slides {
         check_place_zoom(slides.zoom)?;
+    }
+    if let Some(book) = &place.book {
+        if book.chapter.is_empty() {
+            return Err(invalid(
+                "place",
+                "the chapter of a book has no id".to_owned(),
+            ));
+        }
+        check_place_zoom(Some(book.zoom))?;
     }
     Ok(())
 }
@@ -2185,7 +2208,7 @@ impl Store {
                 .entries
                 .iter()
                 .find(|e| same_path(&e.path, &key))
-                .map(|e| e.place),
+                .map(|e| e.place.clone()),
             corrupt: places.corrupt,
             changed: false,
         })
@@ -2206,7 +2229,7 @@ impl Store {
                     extra: Map::new(),
                 },
             };
-            let before = entry.place;
+            let before = entry.place.clone();
             entry.place.merge(change);
             let changed = at != Some(0) || entry.place != before;
             places.entries.insert(0, entry);

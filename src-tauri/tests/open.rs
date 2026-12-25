@@ -210,6 +210,23 @@ fn a_deck_is_shown_as_slides_and_session_json_says_so() {
 }
 
 #[test]
+fn route_sends_a_book_where_a_pdf_would_go() {
+    let t = tempfile::tempdir().unwrap();
+    let f = file(t.path(), "a.epub");
+    let reg = OpenRegistry::new();
+    assert_eq!(
+        go(&f, Origin::Inside, Gesture::Default, Kind::Book, &reg),
+        Target::DocTab(f.clone())
+    );
+    assert_eq!(
+        go(&f, Origin::Outside, Gesture::Default, Kind::Book, &reg),
+        Target::DocWindow(f.clone())
+    );
+    assert_eq!(Kind::Book.doc_format(), Some(DocFormat::Epub));
+    assert_eq!(serde_json::to_string(&DocFormat::Epub).unwrap(), "\"epub\"");
+}
+
+#[test]
 fn route_focuses_a_pdf_already_open() {
     let t = tempfile::tempdir().unwrap();
     let f = file(t.path(), "a.pdf");

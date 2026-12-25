@@ -392,7 +392,7 @@ test("a_save_that_would_lose_something_asks_first", async () => {
   enter(input, "a");
   await settled();
   await act(async () => expect(await docController("t1")!.saveForClose()).toBe(false));
-  expect(screen.getByTestId("slide-save-questions")).toHaveTextContent("signed");
+  expect(screen.getByTestId("save-questions")).toHaveTextContent("signed");
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(ipc.slidesSave).toHaveBeenLastCalledWith(7, ["removesSignature"]));
   unmount();

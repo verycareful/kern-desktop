@@ -382,8 +382,8 @@ test("every_action_appears_in_a_menu", () => {
   for (const a of everyTreeAction()) seen.add(a.id);
   // The hit actions are in the menu of a hit of a search or of the Library.
   for (const a of everyHitAction()) seen.add(a.id);
-  // The actions for PDFs or decks only are in such a tab's menu (actions.test.ts checks it).
-  for (const a of actions) if (a.docKind === "pdf" || a.docKind === "slides") seen.add(a.id);
+  // The actions for PDFs, decks or books only are in such a tab's menu (actions.test.ts checks it).
+  for (const a of actions) if (a.docKind !== undefined && a.docKind !== "markdown") seen.add(a.id);
   // The rest are buttons of the top bar (actions.test.ts checks each has a key or is About).
   for (const a of actions) if (a.menu === false) seen.add(a.id);
   expect([...seen].sort()).toEqual(actions.map((a) => a.id).sort());

@@ -40,7 +40,7 @@ use crate::default_apps::Inside;
 use crate::instance::{exit_when_drained, Launches};
 use crate::open::{
     route, DocFormat, FileId, Gesture, Held, Kind, Location, OpenRegistry, Origin, Stat, Survey,
-    Target, DECK_MIMES, PDF_MIME,
+    Target, DECK_MIMES, EPUB_MIME, PDF_MIME,
 };
 use crate::store::SessionTab;
 use crate::store_cmds::StoreState;
@@ -818,7 +818,7 @@ where
 }
 
 /// Which document the editor opens `path` as, decided by kernkraft's MIME
-/// database: a PDF, a PowerPoint deck, text, or none (`Kind::Other`). A PDF
+/// database: a PDF, a PowerPoint deck, a book, text, or none (`Kind::Other`). A PDF
 /// and a deck are told apart before text, so a type that is both is not text.
 pub(crate) async fn file_kind<R: Runtime>(
     app: &AppHandle<R>,
@@ -831,6 +831,8 @@ pub(crate) async fn file_kind<R: Runtime>(
         Kind::Pdf
     } else if DECK_MIMES.contains(&mime.mime.as_str()) {
         Kind::Slides
+    } else if mime.mime == EPUB_MIME {
+        Kind::Book
     } else if mime.is_text {
         Kind::Text
     } else {
@@ -994,7 +996,7 @@ async fn look<R: Runtime>(
             ),
             Some(path),
         )),
-        (Kind::Text | Kind::Pdf | Kind::Slides, Origin::Inside, Gesture::Default)
+        (Kind::Text | Kind::Pdf | Kind::Slides | Kind::Book, Origin::Inside, Gesture::Default)
             if window_kind(home) != Some(WindowKind::Editor) =>
         {
             let choices = match inside {

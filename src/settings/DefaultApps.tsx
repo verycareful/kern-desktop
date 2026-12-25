@@ -54,7 +54,7 @@ function Unread(props: { lists: readonly UnreadableList[] | undefined }) {
 
 const GROUPS: readonly {
   group: DefaultAppsGroup;
-  row: "default_folders" | "default_pdf" | "default_slides" | "default_text";
+  row: "default_folders" | "default_pdf" | "default_slides" | "default_books" | "default_text";
   label: string;
   note: string;
 }[] = [
@@ -71,6 +71,7 @@ const GROUPS: readonly {
     label: "Presentations",
     note: "What opens a PowerPoint presentation, show or template.",
   },
+  { group: "books", row: "default_books", label: "Books", note: "What opens an EPUB book." },
   {
     group: "text",
     row: "default_text",
@@ -280,7 +281,14 @@ export function DefaultApps() {
     <>
       <Unread lists={overview?.unreadable} />
       <Group
-        rows={["default_folders", "default_pdf", "default_slides", "default_text", "default_types"]}
+        rows={[
+          "default_folders",
+          "default_pdf",
+          "default_slides",
+          "default_books",
+          "default_text",
+          "default_types",
+        ]}
         atOnce
       >
         {GROUPS.map(({ group, row, label, note }) => (

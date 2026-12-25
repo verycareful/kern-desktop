@@ -35,7 +35,7 @@ import { SectionDialog } from "./SectionDialog";
 import { movePlace, sectionOf, type SlideVerb } from "./slide-ops";
 import { ObjectPanel } from "./panels/ObjectPanel";
 import { ReplaceBar } from "./ReplaceBar";
-import { SaveQuestions } from "./SaveQuestions";
+import { SaveQuestions } from "../editor/SaveQuestions";
 import { SlideCanvas } from "./SlideCanvas";
 import { useSlideFind } from "./slide-find";
 import { SlideFindBar } from "./SlideFindBar";
@@ -192,6 +192,7 @@ export function SlideViewer(props: {
       {body}
       {active && deck.asks && (
         <SaveQuestions
+          noun="presentation"
           asks={deck.asks.questions}
           onSave={deck.asks.agree}
           onClose={deck.dropAsks}

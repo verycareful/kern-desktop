@@ -287,7 +287,7 @@ test("a_save_that_loses_something_waits_for_a_yes", async () => {
   });
   await ready();
   await act(async () => controller().save());
-  expect(screen.getByTestId("slide-save-questions")).toBeTruthy();
+  expect(screen.getByTestId("save-questions")).toBeTruthy();
   await click("Save");
   expect(ipc.slidesSave).toHaveBeenLastCalledWith(7, ["removesSignature"]);
 });

@@ -29,6 +29,7 @@ fn folders_pdf_decks_text_and_code_are_handled() {
     for mime in [
         "inode/directory",
         "application/pdf",
+        "application/epub+zip",
         "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         "application/vnd.ms-powerpoint.template.macroEnabled.12",
         "text/plain",

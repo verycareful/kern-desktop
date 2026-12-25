@@ -52,6 +52,7 @@ import {
 } from "../pdf/panel-placement";
 import { pdfController } from "../pdf/pdf-controller";
 import { onSlideText } from "./file-keys";
+import { bookController, type BookController } from "../epub/book-controller";
 import { slidesController, type SlidesController } from "../slides/slides-controller";
 import type { TextSession } from "../slides/text-session";
 import type { SlideVerb } from "../slides/slide-ops";
@@ -91,13 +92,14 @@ export type ActionContextKind =
   "folder" | "doc" | "trash" | "documents" | "volume" | "entry" | "tree" | "hit";
 
 /** A kind of document that has actions of its own. */
-export type DocKind = "pdf" | "markdown" | "slides";
+export type DocKind = "pdf" | "markdown" | "slides" | "epub";
 
 /** The kind of document `tab` shows, when it is one with actions of its own. */
 export function docKindOf(tab: Tab | null | undefined): DocKind | undefined {
   if (tab?.kind !== "doc") return undefined;
   if (tab.format === "pdf") return "pdf";
   if (tab.format === "slides") return "slides";
+  if (tab.format === "epub") return "epub";
   return isMarkdownTab(tab) ? "markdown" : undefined;
 }
 
@@ -2024,6 +2026,76 @@ const slideActions: Action[] = [
   },
 ];
 
+function bookOf(c: ActionContext) {
+  return c.target?.kind === "doc" && c.target.format === "epub"
+    ? bookController(c.target.id)
+    : undefined;
+}
+
+function bookAction(
+  id: string,
+  label: string,
+  area: Action["area"],
+  keys: string[],
+  call: (book: BookController) => void,
+  can: (book: BookController) => boolean = (book) => book.canView()
+): Action {
+  return {
+    id: `epub.${id}`,
+    label,
+    area,
+    keys,
+    when: "doc",
+    docKind: "epub",
+    inEditable: true,
+    enabled: (c) => {
+      const book = bookOf(c);
+      return book !== undefined && can(book);
+    },
+    run: (c) => {
+      const book = bookOf(c);
+      if (book) call(book);
+    },
+  };
+}
+
+// A book's own view: the size of its text, the chapter in view and the list of chapters. The
+// keys are those the same actions have in a PDF and a deck.
+const bookActions: Action[] = [
+  bookAction("zoomIn", "Larger text", "View", ["Ctrl+=", "Ctrl+Plus", "Ctrl+Shift+Plus"], (b) =>
+    b.zoomIn()
+  ),
+  bookAction("zoomOut", "Smaller text", "View", ["Ctrl+-"], (b) => b.zoomOut()),
+  bookAction("zoomFit", "Text at its usual size", "View", ["Ctrl+0"], (b) => b.zoomReset()),
+  bookAction("chapters.toggle", "Show or hide the chapters", "Panels", ["Ctrl+Alt+5"], (b) =>
+    b.toggleChapters()
+  ),
+  bookAction(
+    "next",
+    "Next chapter",
+    "Navigation",
+    [],
+    (b) => b.step(1),
+    (b) => b.canStep(1)
+  ),
+  bookAction(
+    "previous",
+    "Previous chapter",
+    "Navigation",
+    [],
+    (b) => b.step(-1),
+    (b) => b.canStep(-1)
+  ),
+  bookAction(
+    "reload",
+    "Reload from disk",
+    "File",
+    [],
+    (b) => b.reload(),
+    (b) => b.canReload()
+  ),
+];
+
 // Typing on a slide: what the text tools do, each in the menu. Those that change text act from
 // the slide or from outside any field.
 function slideText(
@@ -2698,6 +2770,7 @@ actions.push(
   ...markdownFindActions,
   ...pdfActions,
   ...slideActions,
+  ...bookActions,
   ...slideTextActions,
   ...trashActions,
   ...placeActions,

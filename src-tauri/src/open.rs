@@ -173,6 +173,9 @@ pub const DECK_MIMES: [&str; 6] = [
     "application/vnd.ms-powerpoint.template.macroEnabled.12",
 ];
 
+/// The MIME type kernkraft's database gives an EPUB book.
+pub const EPUB_MIME: &str = "application/epub+zip";
+
 /// What a path is, resolved through links by the caller.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -183,6 +186,8 @@ pub enum Kind {
     Pdf,
     /// A PowerPoint deck ([`DECK_MIMES`]): a document tab or window too.
     Slides,
+    /// An EPUB book ([`EPUB_MIME`]): a document tab or window too.
+    Book,
     /// Any other file.
     Other,
 }
@@ -194,6 +199,7 @@ pub enum Kind {
 pub enum DocFormat {
     Pdf,
     Slides,
+    Epub,
 }
 
 impl Kind {
@@ -203,6 +209,7 @@ impl Kind {
         match self {
             Kind::Pdf => Some(DocFormat::Pdf),
             Kind::Slides => Some(DocFormat::Slides),
+            Kind::Book => Some(DocFormat::Epub),
             Kind::Folder | Kind::Text | Kind::Other => None,
         }
     }
@@ -847,11 +854,11 @@ pub fn route(
     match kind {
         Kind::Folder => Target::FolderTab(p),
         Kind::Other => Target::DefaultApp(p),
-        Kind::Text | Kind::Pdf | Kind::Slides
+        Kind::Text | Kind::Pdf | Kind::Slides | Kind::Book
             if origin == Origin::Outside || gesture == Gesture::NewWindow =>
         {
             Target::DocWindow(p)
         }
-        Kind::Text | Kind::Pdf | Kind::Slides => Target::DocTab(p),
+        Kind::Text | Kind::Pdf | Kind::Slides | Kind::Book => Target::DocTab(p),
     }
 }

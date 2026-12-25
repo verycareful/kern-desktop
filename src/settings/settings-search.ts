@@ -203,6 +203,12 @@ export const ROWS = {
     label: "Presentations",
     words: "default application powerpoint pptx slides deck open with",
   },
+  default_books: {
+    category: "files",
+    group: "Default apps",
+    label: "Books",
+    words: "default application epub ebook book reader open with",
+  },
   default_text: {
     category: "files",
     group: "Default apps",

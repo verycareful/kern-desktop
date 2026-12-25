@@ -15,7 +15,7 @@ import type { PdfDoc } from "./usePdfDoc";
 export function ReloadPrompt(props: {
   path: WirePath;
   /** What is read again. */
-  what?: "PDF" | "presentation";
+  what?: "PDF" | "presentation" | "book";
   onReload(): void;
   onCancel(): void;
 }) {
