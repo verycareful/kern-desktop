@@ -342,6 +342,15 @@ export type SlideOp =
   | { type: "hide"; slides: number[]; hidden: boolean }
   | { type: "changeLayout"; slides: number[]; layout: string }
   | { type: "reset"; slides: number[] }
+  /**
+   * The slide size in points. With `scale`, objects keep their proportions and the middle of
+   * the slide; text sizes stay.
+   */
+  | { type: "setSize"; width: number; height: number; scale: boolean }
+  /** Null follows the layout again. */
+  | { type: "setBackground"; slides: number[]; fill: ShapeFill | null }
+  /** The notes as plain text, a line for each paragraph. */
+  | { type: "setNotes"; slide: number; text: string }
   /** Names the section that starts at this slide; null takes it into the one before. */
   | { type: "setSection"; at: number; name: string | null };
 

@@ -181,10 +181,14 @@ export interface Press {
   count: number;
 }
 
+/** How long the typing of notes rests before they go to the deck, in milliseconds. */
+const NOTES_REST_MS = 1000;
+
 type Job =
   | { kind: "type"; text: string }
   | { kind: "drag"; at: Point; keys: DragKeys }
   | { kind: "compose"; text: string }
+  | { kind: "notes"; slide: number; text: string }
   | { kind: "run"; run: () => Promise<void> };
 
 /** The keys held while the pointer drags. */
@@ -237,6 +241,12 @@ export class TextSession {
   /** The layers read after objects were added, until the view has them too. */
   private added: readonly SlideLayer[] = [];
 
+  private notesDue: {
+    slide: number;
+    text: string;
+    timer: ReturnType<typeof setTimeout>;
+  } | null = null;
+
   constructor(private readonly host: TextHost) {}
 
   /** The deck this types in, as the engine names it. */
@@ -251,13 +261,19 @@ export class TextSession {
     return () => this.listeners.delete(listener);
   };
 
-  /** Typed or composed text is still on its way to the deck. */
+  /** Typed or composed text, or notes, are still on their way to the deck. */
   changing(): boolean {
-    return [this.job, ...this.jobs].some((j) => j?.kind === "type" || j?.kind === "compose");
+    return (
+      this.notesDue !== null ||
+      [this.job, ...this.jobs].some(
+        (j) => j?.kind === "type" || j?.kind === "compose" || j?.kind === "notes"
+      )
+    );
   }
 
-  /** Resolves once every job asked for is done. */
+  /** Resolves once every job asked for is done, the notes typed last among them. */
   idle(): Promise<void> {
+    this.flushNotes();
     return this.running ?? Promise.resolve();
   }
 
@@ -268,6 +284,28 @@ export class TextSession {
   close(): void {
     this.closed = true;
     this.jobs = [];
+    this.dropNotesDue();
+  }
+
+  /** The notes of `slide` as typed now; they go to the deck when the typing rests. */
+  typeNotes(slide: number, text: string): void {
+    if (this.closed || this.refused()) return;
+    if (this.notesDue && this.notesDue.slide !== slide) this.flushNotes();
+    this.dropNotesDue();
+    this.notesDue = { slide, text, timer: setTimeout(() => this.flushNotes(), NOTES_REST_MS) };
+  }
+
+  /** Sends the notes still waiting for the typing to rest. */
+  flushNotes(): void {
+    const due = this.notesDue;
+    if (!due) return;
+    this.dropNotesDue();
+    this.push({ kind: "notes", slide: due.slide, text: due.text });
+  }
+
+  private dropNotesDue(): void {
+    if (this.notesDue) clearTimeout(this.notesDue.timer);
+    this.notesDue = null;
   }
 
   // What the pointer asks.
@@ -791,6 +829,8 @@ export class TextSession {
 
   private push(job: Job): void {
     if (this.closed) return;
+    // Notes typed before this are part of the deck it acts on.
+    if (job.kind !== "notes") this.flushNotes();
     this.jobs.push(job);
     this.running ??= this.pump();
   }
@@ -828,6 +868,11 @@ export class TextSession {
         break;
       case "compose":
         await this.onCompose(job.text);
+        break;
+      case "notes":
+        await this.edit([
+          { type: "slides", op: { type: "setNotes", slide: job.slide, text: job.text } },
+        ]);
         break;
       case "drag":
         await this.onDrag(job.at, job.keys);

@@ -40,6 +40,7 @@ import { useSlideFind } from "./slide-find";
 import { SlideFindBar } from "./SlideFindBar";
 import { TableDialog } from "./TableDialog";
 import { SlideMenu } from "./SlideMenu";
+import { SlideNotes } from "./SlideNotes";
 import {
   layerOfShape,
   markAtCaret,
@@ -599,6 +600,8 @@ function DeckBody({
         // The menu key over an unknown word at the caret, ahead of what else takes the key.
         onKeyDownCapture={(e) => {
           if (e.key !== "ContextMenu" && !(e.key === "F10" && e.shiftKey)) return;
+          // The notes box opens a menu of its own.
+          if ((e.target as Element).closest("[data-testid='slide-notes']")) return;
           const mark = markAtCaret(marks, textView.selection);
           if (!mark) return;
           e.preventDefault();
@@ -654,19 +657,14 @@ function DeckBody({
             dropTab={deck.readOnly ? undefined : tabId}
           />
           {view.notes && (
-            <aside
-              className="kern-slide-notes"
-              aria-label="Speaker notes"
-              data-testid="slide-notes"
-            >
-              {load.content?.notes ? (
-                <p>{load.content.notes}</p>
-              ) : (
-                <p className="kern-slide-notes-none">
-                  {load.content ? "This slide has no notes." : ""}
-                </p>
-              )}
-            </aside>
+            <SlideNotes
+              key={`notes/${deck.opening}/${slide.id}`}
+              tabId={tabId}
+              slide={slide.id}
+              notes={load.content?.notes}
+              readOnly={deck.readOnly}
+              session={session}
+            />
           )}
         </div>
         {panel && session && !deck.readOnly && (

@@ -20,7 +20,7 @@ import type { Selection } from "./text-session";
 
 // The unknown words of the slide in view, checked after each change of the slide once it has
 // rested. The engine finds them, each in the language the deck gives its text, and says where
-// they are drawn. Speaker notes are not marked: they cannot be typed in here.
+// they are drawn. The speaker notes are marked by their own box (SlideNotes.tsx).
 
 /** An unknown word of the slide, and the boxes over it in the frame of its layer. */
 export interface SlideMark extends SlideMisspelling {

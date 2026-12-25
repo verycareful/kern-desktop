@@ -35,6 +35,7 @@ const ipc = vi.hoisted(() => ({
   slidesSave: vi.fn(),
   slidesUndo: vi.fn(),
   docOpenElsewhere: vi.fn(),
+  slidesEdit: vi.fn(),
 }));
 vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
 vi.mock("./system-fonts", () => ({ ensureSlideFonts: () => Promise.resolve() }));
@@ -160,6 +161,15 @@ beforeEach(() => {
   ipc.placeGet.mockResolvedValue(null);
   ipc.placePut.mockResolvedValue(undefined);
   ipc.docOpenElsewhere.mockResolvedValue({ state: "free" });
+  ipc.slidesEdit.mockResolvedValue({
+    redrawn: [],
+    layers: [],
+    slides: null,
+    caret: null,
+    modified: true,
+    undo: "notes",
+    redo: null,
+  });
   ipc.slidesSave.mockResolvedValue({ saved: true, asks: [], modified: false });
   ipc.slidesUndo.mockResolvedValue({
     redrawn: [],
@@ -312,4 +322,51 @@ test("a_deck_open_elsewhere_is_not_saved_from_here", async () => {
   expect(ipc.slidesSave).not.toHaveBeenCalled();
   expect(controller().canSave()).toBe(false);
   expect(controller().canSaveAs()).toBe(true);
+});
+
+const notes = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Speaker notes" });
+const typeNotes = (value: string) =>
+  act(async () => void fireEvent.change(notes(), { target: { value } }));
+const edits = () => ipc.slidesEdit.mock.calls.map((c) => c[1]).filter((e) => e.length > 0);
+const setNotes = (text: string) => [{ type: "slides", op: { type: "setNotes", slide: 256, text } }];
+
+test("the_notes_are_sent_when_the_box_is_left", async () => {
+  await ready();
+  await typeNotes("Say hello\nthen wait");
+  expect(edits()).toEqual([]);
+  await act(async () => void fireEvent.blur(notes()));
+  expect(edits()).toEqual([setNotes("Say hello\nthen wait")]);
+});
+
+test("the_notes_are_sent_when_typing_rests", async () => {
+  await ready();
+  await typeNotes("Rest");
+  await waitFor(() => expect(edits()).toEqual([setNotes("Rest")]), { timeout: 3000 });
+});
+
+test("notes_typed_and_not_yet_sent_are_unsaved_and_are_saved_first", async () => {
+  await ready();
+  await typeNotes("Last words");
+  expect(controller().closeRisk()?.dirty).toBe(true);
+  await act(async () => controller().save());
+  await waitFor(() => expect(ipc.slidesSave).toHaveBeenCalled());
+  expect(edits()).toEqual([setNotes("Last words")]);
+  expect(Math.max(...ipc.slidesEdit.mock.invocationCallOrder)).toBeLessThan(
+    ipc.slidesSave.mock.invocationCallOrder[0]!
+  );
+});
+
+test("breaks_and_control_characters_pasted_into_the_notes_are_kept_as_xml_can", async () => {
+  await ready();
+  await typeNotes("a\u000bb\u0001c\td");
+  await act(async () => void fireEvent.blur(notes()));
+  expect(edits()).toEqual([setNotes("a\nbc\td")]);
+});
+
+test("the_notes_of_a_read_only_deck_are_not_typed", async () => {
+  ipc.slidesOpen.mockResolvedValue(opened({ readOnly: true }));
+  ipc.slidesSlide.mockResolvedValue(content([layer()], { notes: "Kept" }));
+  await ready();
+  await waitFor(() => expect(notes().value).toBe("Kept"));
+  expect(notes().readOnly).toBe(true);
 });

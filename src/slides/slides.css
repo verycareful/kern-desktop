@@ -117,15 +117,31 @@
 
 .kern-slide-notes {
   flex: none;
-  max-height: 25%;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  height: 25%;
   padding: 8px 16px;
   border-top: 1px solid var(--kern-border);
-  white-space: pre-wrap;
+  /* The layer that draws the spelling marks is placed against this. */
+  position: relative;
 }
 
-.kern-slide-notes p {
-  margin: 0;
+.kern-slide-notes-box {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  resize: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.kern-slide-notes-hint {
+  margin: 4px 0 0;
+  color: var(--kern-text-dim);
+  font-size: 0.85em;
 }
 
 .kern-slide-panel {
@@ -187,10 +203,6 @@
 .kern-slide-section input:not([type]),
 .kern-slide-section select {
   width: 120px;
-}
-
-.kern-slide-notes-none {
-  color: var(--kern-text-dim);
 }
 
 /* The object picked, the selection and the caret (TextOverlay.tsx). Strokes keep their width at
