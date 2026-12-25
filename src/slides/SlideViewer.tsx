@@ -28,6 +28,7 @@ import { currentPlace, notePlace, useFilePlace } from "../store/file-places";
 import { useOps } from "../ops/useOps";
 import { SlidePrompts } from "./SlidePrompts";
 import { FontsNotice, ProblemsNotice, ProcessorNotice } from "./DeckNotices";
+import { BackgroundDialog } from "./BackgroundDialog";
 import { LayoutDialog } from "./LayoutDialog";
 import { LinkDialog } from "./LinkDialog";
 import { SectionDialog } from "./SectionDialog";
@@ -50,6 +51,7 @@ import {
 } from "./useSlideSpelling";
 import type { MenuSection } from "../keys/ActionMenu";
 import { spellSections } from "../spell/spelling";
+import { SlideSizeDialog } from "./SlideSizeDialog";
 import { SlideStrip } from "./SlideStrip";
 import { registerSlides } from "./slides-controller";
 import { SLIDES_VIEW_START, useSlidesView } from "./slides-view";
@@ -263,6 +265,7 @@ function DeckBody({
   const [replacing, setReplacing] = useState(0);
   const [linking, setLinking] = useState(false);
   const [sizing, setSizing] = useState(false);
+  const [dialog, setDialog] = useState<"size" | "background" | null>(null);
   const [panel, setPanel] = useState(false);
   const [listMenu, setListMenu] = useState<{ x: number; y: number } | null>(null);
   const [layoutFor, setLayoutFor] = useState<"new" | "layout" | null>(null);
@@ -458,6 +461,10 @@ function DeckBody({
       case "section":
       case "renameSection":
         setNaming(verb);
+        break;
+      case "size":
+      case "background":
+        setDialog(verb);
         break;
       case "removeSection":
         op({
@@ -740,6 +747,30 @@ function DeckBody({
             )
           }
           onClose={() => setNaming(null)}
+        />
+      )}
+      {active && dialog === "size" && (
+        <SlideSizeDialog
+          width={deck.width}
+          height={deck.height}
+          onSize={(width, height, scale) =>
+            session.deck({ type: "slides", op: { type: "setSize", width, height, scale } }, ids())
+          }
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {active && dialog === "background" && (
+        <BackgroundDialog
+          onFill={(fill, all) =>
+            session.deck(
+              {
+                type: "slides",
+                op: { type: "setBackground", slides: all ? ids() : [...chosen], fill },
+              },
+              ids()
+            )
+          }
+          onClose={() => setDialog(null)}
         />
       )}
       {active && sizing && (

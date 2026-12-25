@@ -5,12 +5,7 @@ import { join, slidesNew, slidesThemes, toWireError, type SlideTheme, type WireP
 import { editErrorText } from "../ops/edit-error";
 import { NameDialog } from "../ops/NameDialog";
 import { isDeckPath } from "../slides/deck-kind";
-
-/** The slide sizes offered, in points: PowerPoint's widescreen and standard. */
-const SIZES = [
-  { id: "wide", label: "Widescreen (16:9)", width: 960, height: 540 },
-  { id: "standard", label: "Standard (4:3)", width: 720, height: 540 },
-] as const;
+import { SLIDE_SIZES } from "../slides/slide-sizes";
 
 /** How many of a theme's colours are shown beside its name: the backgrounds and accents. */
 const SWATCHES = 8;
@@ -24,7 +19,7 @@ export function NewDeckDialog(props: {
 }) {
   const [themes, setThemes] = useState<readonly SlideTheme[]>([]);
   const [theme, setTheme] = useState<string | null>(null);
-  const [size, setSize] = useState<(typeof SIZES)[number]["id"]>("wide");
+  const [size, setSize] = useState<(typeof SLIDE_SIZES)[number]["id"]>("wide");
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
@@ -45,7 +40,7 @@ export function NewDeckDialog(props: {
     if (theme === null) throw toWireError("The themes are not read yet.");
     const typed = join(props.folder, name);
     const path = isDeckPath(typed) ? typed : join(props.folder, `${name}.pptx`);
-    const { width, height } = SIZES.find((s) => s.id === size)!;
+    const { width, height } = SLIDE_SIZES.find((s) => s.id === size)!;
     await slidesNew(path, theme, width, height);
     props.onMade(path);
   };
@@ -90,7 +85,7 @@ export function NewDeckDialog(props: {
           value={size}
           onChange={(e) => setSize(e.target.value as typeof size)}
         >
-          {SIZES.map((s) => (
+          {SLIDE_SIZES.map((s) => (
             <option key={s.id} value={s.id}>
               {s.label}
             </option>

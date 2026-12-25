@@ -4,8 +4,18 @@ import { menuSections } from "../keys/actions";
 import { ActionMenu, type MenuSection } from "../keys/ActionMenu";
 import { useTabs } from "../store/tabs";
 
-/** The actions a right click on a slide offers: what acts on objects and table cells, and what inserts. */
-const OFFERED = ["slides.object.", "slides.insert.", "slides.table.", "slides.grid"];
+/**
+ * The actions a right click on a slide offers: what acts on objects and table cells, what
+ * inserts, and the slide's size and background.
+ */
+const OFFERED = [
+  "slides.object.",
+  "slides.insert.",
+  "slides.table.",
+  "slides.grid",
+  "slides.slide.size",
+  "slides.slide.background",
+];
 
 // The slide's own menu, and the slide list's. A document window has no main menu, so this is
 // where it offers them.

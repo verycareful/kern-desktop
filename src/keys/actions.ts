@@ -2197,6 +2197,9 @@ const STEP_NAMES: Record<string, string> = {
   resetSlide: "resetting",
   section: "section",
   pasteSlides: "pasting slides",
+  slideSize: "slide size",
+  background: "background",
+  notes: "notes",
 };
 
 // What is done to slides as a whole: in the menu and on a right click in the slide list, where
@@ -2241,6 +2244,8 @@ const slideTextActions: Action[] = [
   slideWhole("section", "Add section here…"),
   slideWhole("renameSection", "Rename section…"),
   slideWhole("removeSection", "Remove section"),
+  slideWhole("size", "Slide size…"),
+  slideWhole("background", "Format background…"),
   slideObject("front", "Bring to front", (s) => s.order("front")),
   slideObject("forward", "Bring forward", (s) => s.order("forward")),
   slideObject("backward", "Send backward", (s) => s.order("backward")),

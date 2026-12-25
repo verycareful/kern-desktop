@@ -287,3 +287,52 @@ test("ctrl_shift_d_in_the_list_duplicates_the_slide", async () => {
   await key(1, { key: "D", code: "KeyD", ctrlKey: true, shiftKey: true });
   expect(sent()).toEqual([op({ type: "duplicate", slides: [256] })]);
 });
+
+const press = (name: string) =>
+  act(async () => void fireEvent.click(screen.getByRole("button", { name })));
+const change = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+test("the_slide_size_is_changed_and_the_objects_scaled_to_it", async () => {
+  await ready();
+  await act(async () => slidesController("t1")!.slide("size"));
+  change("Slide shape", "standard");
+  await press("OK");
+  expect(sent()).toEqual([op({ type: "setSize", width: 720, height: 540, scale: true })]);
+});
+
+test("a_slide_size_the_file_cannot_hold_is_not_applied", async () => {
+  await ready();
+  await act(async () => slidesController("t1")!.slide("size"));
+  change("Width (pt)", "71");
+  expect(screen.getByRole("button", { name: "OK" }).hasAttribute("disabled")).toBe(true);
+  change("Width (pt)", "4032");
+  await act(async () => void fireEvent.click(screen.getByLabelText("Scale the objects to fit")));
+  await press("OK");
+  expect(sent()).toEqual([op({ type: "setSize", width: 4032, height: 540, scale: false })]);
+});
+
+test("a_background_colour_goes_on_the_chosen_slides", async () => {
+  await ready();
+  await act(async () => slidesController("t1")!.slide("background"));
+  change("Colour", "#ff0000");
+  change("Transparency (%)", "25");
+  await press("Apply");
+  const fill = { solid: { colour: { rgb: "FF0000" }, transparency: 0.25 } };
+  expect(sent()).toEqual([op({ type: "setBackground", slides: [256], fill })]);
+});
+
+test("the_layouts_background_can_be_given_back_to_every_slide", async () => {
+  await ready();
+  await act(async () => slidesController("t1")!.slide("background"));
+  change("Fill", "layout");
+  await press("Apply to all slides");
+  expect(sent()).toEqual([op({ type: "setBackground", slides: [256, 257, 258], fill: null })]);
+});
+
+test("a_read_only_deck_offers_no_size_or_background", async () => {
+  ipc.slidesOpen.mockResolvedValue(opened({ readOnly: true }));
+  await ready();
+  expect(slidesController("t1")!.canSlide("size")).toBe(false);
+  expect(slidesController("t1")!.canSlide("background")).toBe(false);
+});

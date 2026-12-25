@@ -20,7 +20,9 @@ export type SlideVerb =
   | "pasteSource"
   | "section"
   | "renameSection"
-  | "removeSection";
+  | "removeSection"
+  | "size"
+  | "background";
 
 /** A named run of slides (kernkraft-pptx `Section`). */
 export interface Section {
