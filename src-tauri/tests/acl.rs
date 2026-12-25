@@ -47,6 +47,7 @@ fn env(label: &str) -> Env {
             kern_lib::store_cmds::settings_get,
             kern_lib::store_cmds::settings_set,
             kern_lib::store_cmds::spelling_word,
+            kern_lib::date_format::system_date_format,
             kern_lib::store_cmds::layout_get,
             kern_lib::store_cmds::layout_set,
             kern_lib::store_cmds::binds_get,
@@ -1720,6 +1721,22 @@ fn a_stranger_is_refused_spelling() {
         assert!(
             err.as_str().unwrap().contains("not allowed"),
             "{cmd}: {err}"
+        );
+    }
+}
+
+#[test]
+fn the_windows_that_show_decks_may_read_the_date_pattern() {
+    for label in ["main", "editor-1", "doc-1"] {
+        let e = env(label);
+        invoke(&e, "system_date_format", json!({})).unwrap();
+    }
+    for label in ["settings", "stranger"] {
+        let e = env(label);
+        let err = invoke(&e, "system_date_format", json!({})).unwrap_err();
+        assert!(
+            err.as_str().unwrap().contains("not allowed"),
+            "{label}: {err}"
         );
     }
 }

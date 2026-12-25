@@ -77,6 +77,7 @@ const COMMANDS: &[&str] = &[
     "paste_picture_stage",
     "paste_picture_discard",
     "picture_size",
+    "system_date_format",
     "pick_folder",
     "pick_save_pdf",
     "compact_stage",

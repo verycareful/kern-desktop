@@ -110,8 +110,12 @@ export interface SlideMatch {
   text: string;
 }
 
-export const slidesOpen = (path: WirePath, job?: JobId) =>
-  invoke<SlidesOpened>(cmd("slides_open"), { path, job });
+/** `dateFormat` is the system's short date pattern, which a chart's dates follow. */
+export const slidesOpen = (path: WirePath, job?: JobId, dateFormat?: string | null) =>
+  invoke<SlidesOpened>(cmd("slides_open"), { path, job, dateFormat });
+
+/** The system's short date pattern in `d`, `M`, `y`; null where its date is not all numbers. */
+export const systemDateFormat = () => invoke<string | null>("system_date_format");
 
 export const slidesClose = (handle: SlidesHandle) =>
   invoke<{ closed: boolean }>(cmd("slides_close"), { handle });

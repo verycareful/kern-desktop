@@ -14,6 +14,7 @@ import {
 } from "../ipc";
 
 const ipc = vi.hoisted(() => ({
+  systemDateFormat: vi.fn(),
   slidesOpen: vi.fn(),
   slidesClose: vi.fn(),
   slidesSections: vi.fn(),
@@ -141,6 +142,7 @@ beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     putImageData: vi.fn(),
   } as unknown as CanvasRenderingContext2D);
+  ipc.systemDateFormat.mockResolvedValue("dd/MM/yyyy");
   ipc.slidesOpen.mockResolvedValue(opened());
   ipc.slidesClose.mockResolvedValue({ closed: true });
   ipc.slidesSections.mockResolvedValue([]);
@@ -180,7 +182,7 @@ const settled = () => act(async () => undefined);
 test("a_deck_opens_on_its_first_slide_and_draws_its_layers", async () => {
   const { container, unmount } = mount();
   await waitFor(() => expect(canvases(container)).toHaveLength(1));
-  expect(ipc.slidesOpen).toHaveBeenCalledWith(FILE);
+  expect(ipc.slidesOpen).toHaveBeenCalledWith(FILE, undefined, "dd/MM/yyyy");
   expect(ipc.slidesSlide).toHaveBeenCalledWith(7, 256);
   // Fitted to the view with a margin of 16 pixels: the width, (1000 - 32) / (960 x 4/3), is
   // the tighter of the two.

@@ -4,6 +4,7 @@
 pub mod cli;
 pub mod clipboard;
 pub mod compact;
+pub mod date_format;
 pub mod default_apps;
 pub mod dnd;
 pub mod drop_rule;
@@ -216,6 +217,7 @@ pub fn run() {
             slide_picture::paste_picture_stage,
             slide_picture::paste_picture_discard,
             slide_picture::picture_size,
+            date_format::system_date_format,
             pick::pick_folder,
             pick::pick_save_pdf,
             compact::compact_stage,

@@ -42,6 +42,7 @@ import { useOps } from "../ops/useOps";
 import { tabPlace } from "../editor/useTextDoc";
 import { useDocRegistration } from "../pdf/useDocRegistration";
 import { useTabs } from "../store/tabs";
+import { chartDateFormat } from "./date-format";
 import { isDeckPath, DECK_KINDS_NOTE } from "./deck-kind";
 import type { Section } from "./slide-ops";
 import { ensureSlideFonts } from "./system-fonts";
@@ -252,7 +253,7 @@ export function useDeck(tabId: string, path: WirePath, opts: DeckOptions = {}): 
       await ensureSlideFonts();
       // Looked at before it is read, so a change while it is read is noticed.
       const before = await entryOf(at).catch(() => null);
-      const opened = await slidesOpen(at);
+      const opened = await slidesOpen(at, undefined, await chartDateFormat());
       if (mine !== generation.current) {
         close(opened.handle);
         return;

@@ -36,6 +36,7 @@ const ipc = vi.hoisted(() => ({
   slidesUndo: vi.fn(),
   docOpenElsewhere: vi.fn(),
   slidesEdit: vi.fn(),
+  systemDateFormat: vi.fn(),
 }));
 vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
 vi.mock("./system-fonts", () => ({ ensureSlideFonts: () => Promise.resolve() }));
@@ -161,6 +162,7 @@ beforeEach(() => {
   ipc.placeGet.mockResolvedValue(null);
   ipc.placePut.mockResolvedValue(undefined);
   ipc.docOpenElsewhere.mockResolvedValue({ state: "free" });
+  ipc.systemDateFormat.mockResolvedValue("dd/MM/yyyy");
   ipc.slidesEdit.mockResolvedValue({
     redrawn: [],
     layers: [],
@@ -369,4 +371,9 @@ test("the_notes_of_a_read_only_deck_are_not_typed", async () => {
   await ready();
   await waitFor(() => expect(notes().value).toBe("Kept"));
   expect(notes().readOnly).toBe(true);
+});
+
+test("a_deck_is_opened_with_the_systems_date_pattern_for_its_charts", async () => {
+  await ready();
+  expect(ipc.slidesOpen).toHaveBeenCalledWith(FILE, undefined, "dd/MM/yyyy");
 });

@@ -14,6 +14,7 @@ import {
 } from "../ipc";
 
 const ipc = vi.hoisted(() => ({
+  systemDateFormat: vi.fn(),
   slidesOpen: vi.fn(),
   slidesClose: vi.fn(),
   slidesSections: vi.fn(),
@@ -154,6 +155,7 @@ beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     putImageData: vi.fn(),
   } as unknown as CanvasRenderingContext2D);
+  ipc.systemDateFormat.mockResolvedValue("dd/MM/yyyy");
   ipc.slidesOpen.mockResolvedValue(opened());
   ipc.slidesClose.mockResolvedValue({ closed: true });
   ipc.slidesSections.mockResolvedValue([
