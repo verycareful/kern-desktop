@@ -1247,7 +1247,7 @@ ask_default_apps() {
     release_has_flags "$1" || return 0
     command -v xdg-mime >/dev/null 2>&1 || return 0
     ui_say "Web pages, images, mail and the like stay as they are. Settings, Files changes each type."
-    ui_yesno Q_FM n "Use Kern for everything it opens (folders, PDF, text and code files)?"
+    ui_yesno Q_FM n "Use Kern for everything it opens (folders, PDF, PowerPoint, EPUB, text and code files)?"
 }
 
 make_kern_default() {
