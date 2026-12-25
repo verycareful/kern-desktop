@@ -20,7 +20,17 @@ function tagOf(block: BookBlock): ElementType {
   }
 }
 
-function One({ handle, one, as }: { handle: BookHandle; one: Numbered; as?: ElementType }) {
+function One({
+  handle,
+  editable,
+  one,
+  as,
+}: {
+  handle: BookHandle;
+  editable: boolean;
+  one: Numbered;
+  as?: ElementType;
+}) {
   const { block, index } = one;
   if (block.kind === "rule") return <hr data-block={index} />;
   if (block.kind === "picture") {
@@ -33,18 +43,32 @@ function One({ handle, one, as }: { handle: BookHandle; one: Numbered; as?: Elem
       />
     );
   }
-  return <BlockText as={as ?? tagOf(block)} index={index} runs={block.runs} rtl={block.rtl} />;
+  return (
+    <BlockText
+      as={as ?? tagOf(block)}
+      index={index}
+      runs={block.runs}
+      rtl={block.rtl}
+      editable={editable}
+    />
+  );
 }
 
-function List({ handle, list }: { handle: BookHandle; list: ListPiece }) {
+interface Shared {
+  handle: BookHandle;
+  /** The text of the blocks can be typed in. */
+  editable: boolean;
+}
+
+function List({ list, ...shared }: Shared & { list: ListPiece }) {
   const Tag = list.ordered ? "ol" : "ul";
   return (
     <Tag>
       {list.items.map((item) => (
         <li key={item.index}>
-          <One handle={handle} one={item} as={item.block.kind === "listItem" ? "div" : undefined} />
+          <One {...shared} one={item} as={item.block.kind === "listItem" ? "div" : undefined} />
           {item.lists.map((under) => (
-            <List key={under.items[0]!.index} handle={handle} list={under} />
+            <List key={under.items[0]!.index} {...shared} list={under} />
           ))}
         </li>
       ))}
@@ -65,17 +89,17 @@ const keyOf = (piece: Piece): number => {
   }
 };
 
-function Shown({ handle, piece }: { handle: BookHandle; piece: Piece }) {
+function Shown({ piece, ...shared }: Shared & { piece: Piece }) {
   switch (piece.type) {
     case "block":
-      return <One handle={handle} one={piece} />;
+      return <One {...shared} one={piece} />;
     case "list":
-      return <List handle={handle} list={piece} />;
+      return <List {...shared} list={piece} />;
     case "quote":
       return (
         <blockquote>
           {piece.pieces.map((p) => (
-            <Shown key={keyOf(p)} handle={handle} piece={p} />
+            <Shown key={keyOf(p)} {...shared} piece={p} />
           ))}
         </blockquote>
       );
@@ -90,7 +114,7 @@ function Shown({ handle, piece }: { handle: BookHandle; piece: Piece }) {
                   return (
                     <Cell key={cell.blocks[0]!.index}>
                       {cell.blocks.map((one) => (
-                        <One key={one.index} handle={handle} one={one} />
+                        <One key={one.index} {...shared} one={one} />
                       ))}
                     </Cell>
                   );
@@ -103,12 +127,13 @@ function Shown({ handle, piece }: { handle: BookHandle; piece: Piece }) {
   }
 }
 
-export function BookPage(props: { handle: BookHandle; blocks: readonly BookBlock[] }) {
-  if (props.blocks.length === 0) return <p className="kern-book-missing">This chapter is empty.</p>;
+export function BookPage(props: Shared & { blocks: readonly BookBlock[] }) {
+  const { blocks, ...shared } = props;
+  if (blocks.length === 0) return <p className="kern-book-missing">This chapter is empty.</p>;
   return (
     <>
-      {groupBlocks(props.blocks).map((piece) => (
-        <Shown key={keyOf(piece)} handle={props.handle} piece={piece} />
+      {groupBlocks(blocks).map((piece) => (
+        <Shown key={keyOf(piece)} {...shared} piece={piece} />
       ))}
     </>
   );

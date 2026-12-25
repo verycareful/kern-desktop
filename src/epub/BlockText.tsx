@@ -41,9 +41,9 @@ export function BlockText(props: {
   runs: readonly BookRun[];
   /** Null where the text decides its direction. */
   rtl: boolean | null;
-  className?: string;
+  editable: boolean;
 }) {
-  const { as: Tag, index, runs, rtl, className } = props;
+  const { as: Tag, index, runs, rtl, editable } = props;
   const ref = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     ref.current!.replaceChildren(...runs.map(runNode));
@@ -51,7 +51,8 @@ export function BlockText(props: {
   return (
     <Tag
       ref={ref}
-      className={className}
+      contentEditable={editable ? "plaintext-only" : undefined}
+      spellCheck={false}
       data-block={index}
       dir={rtl === null ? "auto" : rtl ? "rtl" : "ltr"}
     />

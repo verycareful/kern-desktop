@@ -2026,6 +2026,10 @@ const slideActions: Action[] = [
   },
 ];
 
+/** The key was pressed in the text of a book. */
+const onBookText = (target: EventTarget | null) =>
+  target instanceof Element && target.closest(".kern-book-page [contenteditable]") !== null;
+
 function bookOf(c: ActionContext) {
   return c.target?.kind === "doc" && c.target.format === "epub"
     ? bookController(c.target.id)
@@ -2062,6 +2066,100 @@ function bookAction(
 // A book's own view: the size of its text, the chapter in view and the list of chapters. The
 // keys are those the same actions have in a PDF and a deck.
 const bookActions: Action[] = [
+  bookAction(
+    "edit",
+    "Edit the book",
+    "Edit",
+    ["Ctrl+E"],
+    (b) => b.toggleEditing(),
+    (b) => b.canEdit()
+  ),
+  bookAction(
+    "undo",
+    "Undo",
+    "Edit",
+    ["Ctrl+Z"],
+    (b) => b.undo(),
+    (b) => b.canUndo()
+  ),
+  bookAction(
+    "redo",
+    "Redo",
+    "Edit",
+    ["Ctrl+Y", "Ctrl+Shift+Z"],
+    (b) => b.redo(),
+    (b) => b.canRedo()
+  ),
+  ...(
+    [
+      ["bold", "Bold", "Ctrl+B"],
+      ["italic", "Italic", "Ctrl+I"],
+      ["underline", "Underline", "Ctrl+U"],
+      ["strike", "Strikethrough", "Ctrl+Shift+X"],
+    ] as const
+  ).map(([style, label, key]): Action => ({
+    ...bookAction(
+      `format.${style}`,
+      label,
+      "Edit",
+      [key],
+      (b) => b.format(style),
+      (b) => b.canFormat()
+    ),
+    // Over the panel's Ctrl+B and the like while the caret is in the book's text.
+    takesKey: (c, target) => onBookText(target) && (bookOf(c)?.typing() ?? false),
+  })),
+  ...([null, 1, 2, 3, 4, 5, 6] as const).map((level) =>
+    bookAction(
+      level === null ? "kind.paragraph" : `kind.heading${level}`,
+      level === null ? "Paragraph" : `Heading ${level}`,
+      "Edit",
+      // Ctrl+Alt+5 shows the chapters.
+      level !== null && level > 4 ? [] : [`Ctrl+Alt+${level ?? 0}`],
+      (b) => b.setKind(level),
+      (b) => b.typing()
+    )
+  ),
+  bookAction(
+    "chapter.add",
+    "New chapter…",
+    "Insert",
+    [],
+    (b) => b.addChapter(),
+    (b) => b.editing()
+  ),
+  bookAction(
+    "chapter.rename",
+    "Rename the chapter…",
+    "Edit",
+    [],
+    (b) => b.renameChapter(),
+    (b) => b.editing()
+  ),
+  bookAction(
+    "chapter.up",
+    "Move the chapter up",
+    "Edit",
+    [],
+    (b) => b.moveChapter(-1),
+    (b) => b.canMoveChapter(-1)
+  ),
+  bookAction(
+    "chapter.down",
+    "Move the chapter down",
+    "Edit",
+    [],
+    (b) => b.moveChapter(1),
+    (b) => b.canMoveChapter(1)
+  ),
+  bookAction(
+    "chapter.delete",
+    "Delete the chapter",
+    "Edit",
+    [],
+    (b) => b.deleteChapter(),
+    (b) => b.canDeleteChapter()
+  ),
   bookAction("zoomIn", "Larger text", "View", ["Ctrl+=", "Ctrl+Plus", "Ctrl+Shift+Plus"], (b) =>
     b.zoomIn()
   ),

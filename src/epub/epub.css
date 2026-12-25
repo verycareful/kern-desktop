@@ -56,9 +56,43 @@
   border-color: var(--kern-accent);
 }
 
-.kern-book-scroll {
+.kern-book-chapter-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.kern-book-main {
+  display: flex;
   flex: 1;
   min-width: 0;
+  flex-direction: column;
+}
+
+.kern-book-bar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--kern-border);
+}
+
+.kern-book-bar button[aria-pressed="true"] {
+  border-color: var(--kern-accent);
+}
+
+.kern-book-page [data-block][contenteditable] {
+  min-height: 1.6em;
+}
+
+.kern-book-page [data-block][contenteditable]:focus {
+  outline: 1px dashed var(--kern-border);
+}
+
+.kern-book-scroll {
+  flex: 1;
+  min-height: 0;
   overflow: auto;
   padding: 24px 24px 32px;
 }

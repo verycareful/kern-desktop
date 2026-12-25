@@ -14,6 +14,8 @@ export interface BookViewStatus {
   zoom: number;
   /** The list of chapters beside the text. */
   panel: boolean;
+  /** The text can be typed in. */
+  editing: boolean;
 }
 
 interface BookViewState {
@@ -22,7 +24,13 @@ interface BookViewState {
   clear(tabId: string): void;
 }
 
-export const BOOK_VIEW_START: BookViewStatus = { chapter: 0, chapters: 0, zoom: 1, panel: true };
+export const BOOK_VIEW_START: BookViewStatus = {
+  chapter: 0,
+  chapters: 0,
+  zoom: 1,
+  panel: true,
+  editing: false,
+};
 
 export const useBookView = create<BookViewState>()((set) => ({
   byTab: {},

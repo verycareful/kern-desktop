@@ -1,0 +1,298 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, expect, test, vi } from "vitest";
+import type { BookBlock, BookChanged, BookOpened, WireEntry, WirePath } from "../ipc";
+
+const ipc = vi.hoisted(() => ({
+  epubOpen: vi.fn(),
+  epubClose: vi.fn(),
+  epubBlocks: vi.fn(),
+  epubEdit: vi.fn(),
+  epubUndo: vi.fn(),
+  epubRedo: vi.fn(),
+  epubSave: vi.fn(),
+  docOpened: vi.fn(),
+  docClosed: vi.fn(),
+  on: vi.fn(),
+  entryOf: vi.fn(),
+  watchDir: vi.fn(),
+  unwatchDir: vi.fn(),
+  recentTouch: vi.fn(),
+  placeGet: vi.fn(),
+  placePut: vi.fn(),
+}));
+vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
+
+import { docController } from "../editor/doc-controller";
+import { useOps } from "../ops/useOps";
+import { useTabs } from "../store/tabs";
+import { bookController } from "./book-controller";
+import { select, textOf } from "./book-text";
+import { useBookView } from "./book-view";
+import { BookViewer } from "./BookViewer";
+
+const p = (v: string): WirePath => ({ k: "Utf8", v });
+const FILE = p("/home/a/tales.epub");
+const ENTRY = { kind: "file", len: 10, modified_ms: 1000 } as WireEntry;
+
+const block = (text: string, bold = false): BookBlock => ({
+  kind: "paragraph",
+  level: null,
+  text,
+  runs: [
+    {
+      text,
+      bold,
+      italic: false,
+      underline: false,
+      strike: false,
+      superscript: false,
+      subscript: false,
+      code: false,
+      link: null,
+    },
+  ],
+  rtl: null,
+  list: null,
+  quote: false,
+  cell: null,
+  picture: null,
+});
+
+const one = { id: "c1", title: "One", linear: true };
+const two = { id: "c2", title: "Two", linear: true };
+
+const opened: BookOpened = {
+  handle: 3,
+  title: "Tales",
+  authors: [],
+  language: "en",
+  rightToLeft: false,
+  chapters: [one, two],
+  canUndo: false,
+  canRedo: false,
+  modified: false,
+};
+
+const changed = (over: Partial<BookChanged> = {}): BookChanged => ({
+  chapters: ["c1"],
+  structure: false,
+  metadata: false,
+  added: null,
+  canUndo: true,
+  canRedo: false,
+  modified: true,
+  ...over,
+});
+
+let blocks: BookBlock[];
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  blocks = [block("Alpha"), block("Beta")];
+  useOps.setState({ notice: null });
+  useBookView.setState({ byTab: {} });
+  useTabs.setState({
+    tabs: [{ id: "t1", kind: "doc", path: FILE, dirty: false, format: "epub" }],
+    activeId: "t1",
+  });
+  ipc.epubOpen.mockResolvedValue(opened);
+  ipc.epubClose.mockResolvedValue({ closed: true });
+  ipc.epubBlocks.mockImplementation(() => Promise.resolve({ blocks }));
+  ipc.epubEdit.mockResolvedValue(changed());
+  ipc.epubSave.mockResolvedValue({ saved: true, asks: [], modified: false });
+  ipc.docOpened.mockResolvedValue({ readOnly: null });
+  ipc.docClosed.mockResolvedValue(undefined);
+  ipc.on.mockResolvedValue(() => undefined);
+  ipc.entryOf.mockResolvedValue(ENTRY);
+  ipc.watchDir.mockResolvedValue({ id: 1 });
+  ipc.unwatchDir.mockResolvedValue(undefined);
+  ipc.recentTouch.mockResolvedValue(undefined);
+  ipc.placeGet.mockResolvedValue({});
+  ipc.placePut.mockResolvedValue(undefined);
+});
+
+const settle = () => act(async () => undefined);
+const controller = () => bookController("t1")!;
+const paragraph = (n: number) =>
+  screen.getByRole("article").querySelector<HTMLElement>(`[data-block="${n}"]`)!;
+
+const edit = async () => {
+  render(<BookViewer tabId="t1" path={FILE} active />);
+  await waitFor(() => expect(ipc.epubBlocks).toHaveBeenCalled());
+  await settle();
+  await act(async () => controller().toggleEditing());
+};
+
+const type = async (n: number, text: string) => {
+  const element = paragraph(n);
+  element.textContent = text;
+  await act(async () => void fireEvent.input(element));
+};
+
+const press = async (n: number, at: number, key: string) => {
+  await act(async () => select(paragraph(n), at));
+  await act(async () => void fireEvent.keyDown(paragraph(n), { key }));
+  await settle();
+};
+
+test("the_text_can_be_typed_in_only_while_editing", async () => {
+  render(<BookViewer tabId="t1" path={FILE} active />);
+  await waitFor(() => expect(ipc.epubBlocks).toHaveBeenCalled());
+  await settle();
+  expect(paragraph(0).getAttribute("contenteditable")).toBeNull();
+  await act(
+    async () => void fireEvent.click(screen.getByRole("button", { name: "Edit the book" }))
+  );
+  expect(paragraph(0).getAttribute("contenteditable")).toBe("plaintext-only");
+});
+
+test("typed_text_is_sent_and_the_book_is_then_unsaved", async () => {
+  await edit();
+  await type(0, "Alpha!");
+  expect(ipc.epubEdit).toHaveBeenCalledWith(3, {
+    type: "setText",
+    chapter: "c1",
+    block: 0,
+    text: "Alpha!",
+  });
+  expect(useTabs.getState().tabs[0]).toMatchObject({ dirty: true });
+  // The page holds what was typed: the chapter is not read again under the caret.
+  expect(ipc.epubBlocks).toHaveBeenCalledTimes(1);
+});
+
+test("a_save_waits_for_what_is_being_typed", async () => {
+  await edit();
+  let answer!: (a: BookChanged) => void;
+  ipc.epubEdit.mockReturnValueOnce(new Promise((done) => (answer = done)));
+  await type(0, "A");
+  await type(0, "Ab");
+  expect(docController("t1")!.closeRisk()).toMatchObject({ dirty: true });
+  await act(async () => docController("t1")!.save());
+  expect(ipc.epubSave).not.toHaveBeenCalled();
+  await act(async () => answer(changed()));
+  await settle();
+  // What was typed while the first request was away goes as one, before the save.
+  expect(ipc.epubEdit).toHaveBeenLastCalledWith(3, expect.objectContaining({ text: "Ab" }));
+  expect(ipc.epubSave).toHaveBeenCalledTimes(1);
+  expect(ipc.epubEdit.mock.invocationCallOrder[1]!).toBeLessThan(
+    ipc.epubSave.mock.invocationCallOrder[0]!
+  );
+});
+
+test("text_the_book_cannot_hold_is_told_and_keeps_the_tab_open", async () => {
+  await edit();
+  let refuse!: (e: unknown) => void;
+  ipc.epubEdit.mockReturnValueOnce(new Promise((_, no) => (refuse = no)));
+  await type(0, "Alpha!");
+  let closes: boolean | undefined;
+  await act(
+    async () =>
+      void docController("t1")!
+        .saveForClose()
+        .then((ok) => (closes = ok))
+  );
+  await act(async () =>
+    refuse({ kind: "NoPlace", message: "no safe place", path: null, details: null })
+  );
+  await settle();
+  expect(closes).toBe(false);
+  expect(useOps.getState().notice?.text).toContain("What you typed was not kept");
+  // The page shows what the book holds again.
+  expect(textOf(paragraph(0))).toBe("Alpha");
+});
+
+test("enter_splits_at_the_caret_and_the_caret_follows", async () => {
+  await edit();
+  ipc.epubEdit.mockImplementationOnce(() => {
+    blocks = [block("Al"), block("pha"), block("Beta")];
+    return Promise.resolve(changed({ caret: { block: 1, offset: 0 } }));
+  });
+  await press(0, 2, "Enter");
+  expect(ipc.epubEdit).toHaveBeenCalledWith(3, {
+    type: "split",
+    chapter: "c1",
+    block: 0,
+    at: 2,
+  });
+  expect(paragraph(1).textContent).toBe("pha");
+  expect(window.getSelection()!.anchorNode!.parentElement!.closest("[data-block]")).toBe(
+    paragraph(1)
+  );
+});
+
+test("backspace_at_a_start_joins_and_delete_at_an_end_joins_the_next", async () => {
+  await edit();
+  await press(0, 0, "Backspace");
+  expect(ipc.epubEdit).not.toHaveBeenCalled();
+  await press(1, 0, "Backspace");
+  expect(ipc.epubEdit).toHaveBeenLastCalledWith(3, { type: "join", chapter: "c1", block: 1 });
+  await press(0, 5, "Delete");
+  expect(ipc.epubEdit).toHaveBeenLastCalledWith(3, { type: "join", chapter: "c1", block: 1 });
+  expect(ipc.epubEdit).toHaveBeenCalledTimes(2);
+});
+
+test("bold_is_turned_on_and_off_for_the_selection", async () => {
+  await edit();
+  await act(async () => select(paragraph(0), 1, 3));
+  await act(async () => controller().format("bold"));
+  expect(ipc.epubEdit).toHaveBeenLastCalledWith(3, {
+    type: "format",
+    chapter: "c1",
+    block: 0,
+    from: 1,
+    to: 3,
+    style: "bold",
+    on: true,
+  });
+  blocks = [block("Alpha", true)];
+  await act(async () => controller().setKind(2));
+  await settle();
+  await act(async () => select(paragraph(0), 0, 5));
+  await act(async () => controller().format("bold"));
+  expect(ipc.epubEdit).toHaveBeenLastCalledWith(3, expect.objectContaining({ on: false }));
+});
+
+test("chapter_moves_undo", async () => {
+  await edit();
+  ipc.epubEdit.mockResolvedValueOnce(changed({ structure: true, chapterList: [two, one] }));
+  await act(async () => controller().moveChapter(1));
+  await settle();
+  expect(ipc.epubEdit).toHaveBeenCalledWith(3, { type: "moveChapter", chapter: "c1", to: 1 });
+  const order = () =>
+    Array.from(
+      screen.getByRole("navigation", { name: "Chapters" }).querySelectorAll("li"),
+      (li) => li.textContent
+    );
+  expect(order()).toEqual(["Two", "One"]);
+  ipc.epubUndo.mockResolvedValueOnce(
+    changed({ structure: true, chapterList: [one, two], canUndo: false, canRedo: true })
+  );
+  expect(controller().canUndo()).toBe(true);
+  await act(async () => controller().undo());
+  await settle();
+  expect(order()).toEqual(["One", "Two"]);
+  expect(controller().canRedo()).toBe(true);
+});
+
+test("an_added_chapter_is_shown_and_the_last_one_is_not_deleted", async () => {
+  await edit();
+  await act(async () => controller().addChapter());
+  fireEvent.change(screen.getByLabelText("Chapter title"), { target: { value: " New " } });
+  const three = { id: "c3", title: "New", linear: true };
+  ipc.epubEdit.mockResolvedValueOnce(
+    changed({ chapters: ["c3"], structure: true, added: "c3", chapterList: [one, three, two] })
+  );
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Add" })));
+  await settle();
+  expect(ipc.epubEdit).toHaveBeenCalledWith(3, { type: "addChapter", at: 1, title: "New" });
+  expect(ipc.epubBlocks).toHaveBeenLastCalledWith(3, "c3");
+  ipc.epubEdit.mockResolvedValueOnce(
+    changed({ chapters: [], structure: true, chapterList: [one] })
+  );
+  await act(async () => controller().deleteChapter());
+  await settle();
+  expect(ipc.epubBlocks).toHaveBeenLastCalledWith(3, "c1");
+  expect(controller().canDeleteChapter()).toBe(false);
+});
