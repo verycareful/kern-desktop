@@ -393,3 +393,34 @@ fn a_word_added_to_the_dictionary_is_known_at_once_and_every_window_is_told() {
         .unwrap();
     assert_eq!(unknown(), ["kernkraft"]);
 }
+
+#[test]
+fn the_language_nobody_picked_is_answered_and_never_written() {
+    let e = env();
+    let stored = || -> Value {
+        let text = fs::read_to_string(e.config.join("settings.json")).unwrap();
+        serde_json::from_str(&text).unwrap()
+    };
+    let got = e.call("settings_get", json!({})).unwrap();
+    assert!(got["spelling_language"].is_string(), "{got}");
+    let set = e
+        .call("settings_set", json!({"patch": {"editor_zoom": 1.5}}))
+        .unwrap();
+    assert_eq!(set["spelling_language"], got["spelling_language"]);
+    assert_eq!(
+        e.expect(EVENT_SETTINGS_CHANGED)["spelling_language"],
+        got["spelling_language"]
+    );
+    assert_eq!(stored()["spelling_language"], Value::Null);
+    let added = e
+        .call("spelling_word", json!({"word": "kernkraft", "add": true}))
+        .unwrap();
+    assert_eq!(added["spelling_language"], got["spelling_language"]);
+    assert_eq!(stored()["spelling_language"], Value::Null);
+    e.call(
+        "settings_set",
+        json!({"patch": {"spelling_language": "en-US"}}),
+    )
+    .unwrap();
+    assert_eq!(stored()["spelling_language"], json!("en-US"));
+}

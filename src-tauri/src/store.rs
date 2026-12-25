@@ -78,9 +78,6 @@ pub const INTERFACE_SIZES: [u32; 5] = [80, 90, 100, 110, 125];
 /// The size before the user picks one: a step below the webview's normal size.
 pub const DEFAULT_INTERFACE_SIZE: u32 = 90;
 
-/// The language spelling is checked in until the user picks one: one of the bundled dictionaries.
-pub const DEFAULT_SPELLING_LANGUAGE: &str = "en-US";
-
 /// The longest language tag taken; BCP 47 (RFC 5646, 4.4.1) asks for at least this much room.
 const LANGUAGE_TAG_MOST: usize = 35;
 
@@ -301,8 +298,10 @@ pub struct Settings {
     pub show_errors: bool,
     /// Whether editors of prose underline words their dictionary does not know.
     pub spelling: bool,
-    /// The language tag spelling is checked in where the file names none, such as `en-GB`.
-    pub spelling_language: String,
+    /// The language tag spelling is checked in where the file names none, such as `en-GB`;
+    /// `None` until the user picks one, which the commands answer as the system's
+    /// (spelling_language.rs).
+    pub spelling_language: Option<String>,
     /// The words the user added to the dictionary; they count in every language.
     pub spelling_words: Vec<String>,
     /// Editor zoom factor, [`ZOOM_MIN`] to [`ZOOM_MAX`]; 1.0 is the theme's
@@ -378,7 +377,7 @@ impl Default for Settings {
             word_wrap: false,
             show_errors: true,
             spelling: true,
-            spelling_language: DEFAULT_SPELLING_LANGUAGE.to_owned(),
+            spelling_language: None,
             spelling_words: Vec::new(),
             editor_zoom: 1.0,
             view_mode: ViewMode::default(),
@@ -1003,7 +1002,10 @@ fn check_zoom(z: &f32) -> Result<(), String> {
 }
 
 /// A language tag such as `en-GB`, or the name of a dictionary such as `sr_Latn_RS`.
-fn check_language(tag: &String) -> Result<(), String> {
+fn check_language(tag: &Option<String>) -> Result<(), String> {
+    let Some(tag) = tag else {
+        return Ok(());
+    };
     let letters = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
     if !tag.is_empty() && tag.len() <= LANGUAGE_TAG_MOST && tag.chars().all(letters) {
         Ok(())

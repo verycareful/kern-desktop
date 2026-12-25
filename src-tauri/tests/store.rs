@@ -2322,7 +2322,7 @@ fn a_word_is_added_to_the_dictionary_once_and_taken_out_again() {
     let e = env();
     let s = store(&e);
     assert!(s.settings_get().unwrap().value.spelling);
-    assert_eq!(s.settings_get().unwrap().value.spelling_language, "en-US");
+    assert_eq!(s.settings_get().unwrap().value.spelling_language, None);
     assert!(s.spelling_word("Kernkraft", true).unwrap().changed);
     assert!(!s.spelling_word("Kernkraft", true).unwrap().changed);
     s.spelling_word("zoxide", true).unwrap();

@@ -104,7 +104,7 @@ export const useViewSettings = create<ViewSettingsState>()(() => ({
   editorZoom: 1,
   showErrors: true,
   spelling: true,
-  spellingLanguage: "en-US",
+  spellingLanguage: "en-GB",
   spellingWords: [],
   newTabFolder: null,
   newTabDefault: "folder",

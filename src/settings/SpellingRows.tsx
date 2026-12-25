@@ -52,7 +52,7 @@ export function SpellingRows(props: { settings: Settings }) {
         <Row
           id="spelling_language"
           htmlFor="spelling-language"
-          note="For text that does not name its own. English comes with Kern; other languages are read from the system's Hunspell dictionaries."
+          note="For text that does not name its own. Until you pick one, the system's language, or British English where there is no dictionary for it. English comes with Kern; other languages are read from the system's Hunspell dictionaries."
         >
           <select
             id="spelling-language"

@@ -23,6 +23,7 @@ pub mod remove;
 pub mod restart;
 pub mod session;
 pub mod slide_picture;
+pub mod spelling_language;
 pub mod store;
 pub mod store_cmds;
 pub mod whats_new;
