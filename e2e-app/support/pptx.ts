@@ -56,7 +56,7 @@ function theme(): string {
 }
 
 /** A zip of stored entries (PKWARE APPNOTE 4.3). */
-function zip(parts: [string, string][]): Buffer {
+export function zip(parts: [string, string][]): Buffer {
   const locals: Buffer[] = [];
   const central: Buffer[] = [];
   let offset = 0;
