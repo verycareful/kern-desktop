@@ -36,16 +36,25 @@ export function onSlideText(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(`[${SLIDE_KEYS_ATTR}]`) !== null;
 }
 
+/** Marks a book's text, whose editing keys are the book's. */
+export const BOOK_KEYS_ATTR = "data-book-keys";
+
+/** True when the keyboard is on a book's text. */
+export function onBookText(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest(`[${BOOK_KEYS_ATTR}]`) !== null;
+}
+
 function inSlideKeysArea(target: EventTarget | null): boolean {
   return onSlideText(target) || !isEditable(target);
 }
 
 /** True when a key or mouse button aimed at `target` is in the area an action of `scope` belongs to. */
 export function inScope(
-  scope: "view" | "tree" | "slide" | undefined,
+  scope: "view" | "tree" | "slide" | "book" | undefined,
   target: EventTarget | null
 ): boolean {
   if (scope === "slide") return inSlideKeysArea(target);
+  if (scope === "book") return onBookText(target) || !isEditable(target);
   if (scope === "view") return inFileKeysArea(target);
   if (scope === "tree") return inTreeKeysArea(target);
   return true;

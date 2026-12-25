@@ -14,6 +14,7 @@ import { epubBlocks, toWireError, type BookBlock, type BookChanged, type BookSty
 import { errorText } from "../ops/error-text";
 import { useOps } from "../ops/useOps";
 import { stepZoom } from "../pdf/page-geometry";
+import { BOOK_KEYS_ATTR } from "../keys/file-keys";
 import { currentPlace, notePlace, onFlushPlace } from "../store/file-places";
 import { registerBook } from "./book-controller";
 import { followBookLink } from "./book-links";
@@ -518,6 +519,7 @@ export function BookBody(props: {
           data-testid="book-scroll"
         >
           <article
+            {...{ [BOOK_KEYS_ATTR]: true }}
             className="kern-book-page"
             style={{ fontSize: `${zoom}em` }}
             lang={data.language || undefined}

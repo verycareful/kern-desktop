@@ -51,7 +51,7 @@ import {
   toolsForm,
 } from "../pdf/panel-placement";
 import { pdfController } from "../pdf/pdf-controller";
-import { onSlideText } from "./file-keys";
+import { onBookText, onSlideText } from "./file-keys";
 import { bookController, type BookController } from "../epub/book-controller";
 import { slidesController, type SlidesController } from "../slides/slides-controller";
 import type { TextSession } from "../slides/text-session";
@@ -158,9 +158,10 @@ export type Action = {
    * "view": the shortcut acts only while the keyboard is in the folder view or the tab row
    * (keys/file-keys.ts). "tree": only while it is in the folder tree, aimed at the tree's current
    * row (the pointer's row for a mouse button). Menus are not limited.
-   * "slide": on a slide's text or outside any field.
+   * "slide": on a slide's text or outside any field. "book": on a book's text or outside any
+   * field.
    */
-  scope?: "view" | "tree" | "slide";
+  scope?: "view" | "tree" | "slide" | "book";
   /**
    * True while the action takes its key, pressed on `target`, ahead of an action for any tab
    * that holds the same key (Bold while typing on a slide, over the left panel's Ctrl+B).
@@ -2026,10 +2027,6 @@ const slideActions: Action[] = [
   },
 ];
 
-/** The key was pressed in the text of a book. */
-const onBookText = (target: EventTarget | null) =>
-  target instanceof Element && target.closest(".kern-book-page [contenteditable]") !== null;
-
 function bookOf(c: ActionContext) {
   return c.target?.kind === "doc" && c.target.format === "epub"
     ? bookController(c.target.id)
@@ -2052,6 +2049,7 @@ function bookAction(
     when: "doc",
     docKind: "epub",
     inEditable: true,
+    scope: "book",
     enabled: (c) => {
       const book = bookOf(c);
       return book !== undefined && can(book);

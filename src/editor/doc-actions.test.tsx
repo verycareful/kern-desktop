@@ -101,7 +101,11 @@ test("the_folder_keys_do_not_fire_while_the_focus_is_in_the_editor", () => {
   ]) {
     const hits = actions.filter(
       (a) =>
-        a.keys.includes(key) && appliesTo(a, doc) && a.inEditable === true && a.scope !== "slide"
+        a.keys.includes(key) &&
+        appliesTo(a, doc) &&
+        a.inEditable === true &&
+        a.scope !== "slide" &&
+        a.scope !== "book"
     );
     expect(
       hits.map((a) => a.id),
