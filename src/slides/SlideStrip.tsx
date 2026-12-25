@@ -140,17 +140,19 @@ export function SlideStrip(props: {
         ? "delete"
         : plain && e.key === "Enter"
           ? "new"
-          : ctrl && e.key === "ArrowUp"
-            ? to[0]
-            : ctrl && e.key === "ArrowDown"
-              ? to[1]
-              : ctrl && !e.shiftKey && e.code === "KeyC"
-                ? "copy"
-                : ctrl && !e.shiftKey && e.code === "KeyX"
-                  ? "cut"
-                  : ctrl && !e.shiftKey && e.code === "KeyV"
-                    ? "paste"
-                    : null;
+          : ctrl && e.shiftKey && e.code === "KeyD"
+            ? "duplicate"
+            : ctrl && e.key === "ArrowUp"
+              ? to[0]
+              : ctrl && e.key === "ArrowDown"
+                ? to[1]
+                : ctrl && !e.shiftKey && e.code === "KeyC"
+                  ? "copy"
+                  : ctrl && !e.shiftKey && e.code === "KeyX"
+                    ? "cut"
+                    : ctrl && !e.shiftKey && e.code === "KeyV"
+                      ? "paste"
+                      : null;
     if (verb === null) return false;
     e.preventDefault();
     e.stopPropagation();

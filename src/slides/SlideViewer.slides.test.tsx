@@ -279,3 +279,11 @@ test("a_read_only_deck_changes_no_slides_and_can_still_copy_them", async () => {
   expect(sent()).toEqual([]);
   expect(slidesController("t1")!.canSlide("copy")).toBe(true);
 });
+
+test("ctrl_shift_d_in_the_list_duplicates_the_slide", async () => {
+  await ready();
+  await key(1, { key: "d", code: "KeyD", ctrlKey: true });
+  expect(sent()).toEqual([]);
+  await key(1, { key: "D", code: "KeyD", ctrlKey: true, shiftKey: true });
+  expect(sent()).toEqual([op({ type: "duplicate", slides: [256] })]);
+});
