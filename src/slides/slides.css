@@ -252,6 +252,14 @@
   fill: var(--kern-accent);
 }
 
+/* A shape's adjustment handle: PowerPoint's yellow diamond, the slide's colour under it. */
+.kern-slide-adjust {
+  fill: #ffd34d;
+  stroke: #5a4500;
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
 .kern-slide-selection {
   fill: var(--kern-accent);
   fill-opacity: 0.3;

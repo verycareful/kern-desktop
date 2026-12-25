@@ -102,6 +102,25 @@ export function TextOverlay(props: {
             r={HANDLE_PT / 2}
           />
         )}
+        {selection.kind === "object" &&
+          single &&
+          !view.ghost &&
+          view.turn === null &&
+          view.adjusters.map((at, i) => {
+            const moving = view.adjusting?.handle === i;
+            const [ax, ay] = moving ? view.adjusting!.at : at;
+            const [cx, cy] = [x + ax, y + ay];
+            const r = HANDLE_PT / 2;
+            return (
+              <polygon
+                key={i}
+                className="kern-slide-adjust"
+                data-testid="slide-adjust-handle"
+                data-moving={moving}
+                points={`${cx},${cy - r} ${cx + r},${cy} ${cx},${cy + r} ${cx - r},${cy}`}
+              />
+            );
+          })}
         {view.quads.map((quad, i) => (
           <polygon
             key={i}

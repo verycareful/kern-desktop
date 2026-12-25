@@ -215,7 +215,7 @@ beforeEach(() => {
   ipc.slidesSpelling.mockResolvedValue({ marks: [], missing: [] });
   ipc.spellSuggest.mockResolvedValue(["Hallo"]);
   ipc.slidesObjects.mockResolvedValue({ objects: [] });
-  ipc.slidesObjectDetails.mockResolvedValue({ shape: -1, adjustments: [] });
+  ipc.slidesObjectDetails.mockResolvedValue({ shape: -1, adjustments: [], handles: [] });
 });
 
 afterEach(() => {
@@ -1028,6 +1028,7 @@ test("the_panel_changes_a_picture_and_lists_the_objects_front_first", async () =
     effects: null,
     textBox: null,
     adjustments: [],
+    handles: [],
   });
   ipc.slidesSlide.mockResolvedValue(
     content([
@@ -1184,4 +1185,51 @@ test("the menu key over an unknown word at the caret offers its spelling", async
   fireEvent.keyDown(input, { key: "F10", code: "F10", shiftKey: true });
   fireEvent.click(await screen.findByRole("menuitem", { name: "Ignore" }));
   expect(screen.queryByTestId("slide-misspelled")).toBeNull();
+});
+
+/** A box away from the slide's corner with one adjustment handle on its top side. */
+const withHandle = () => {
+  ipc.slidesSlide.mockResolvedValue(content([layer({ rect: [20, 10, 200, 100] })]));
+  ipc.slidesObjectDetails.mockResolvedValue({
+    shape: 2,
+    adjustments: [{ name: "adj", value: 16667 }],
+    handles: [{ at: [50, 0], polar: false, first: "adj", second: null }],
+  });
+};
+
+test("a_dragged_adjustment_handle_sends_where_it_was_let_go", async () => {
+  withHandle();
+  const { input, unmount } = await intoText();
+  fireEvent.keyDown(input, { key: "Escape" });
+  await screen.findByTestId("slide-adjust-handle");
+  dragFrom(70.5, 10, [100.5, 10]);
+  await waitFor(() =>
+    expect(screen.getByTestId("slide-adjust-handle").getAttribute("data-moving")).toBe("true")
+  );
+  expect(ipc.slidesEdit).not.toHaveBeenCalled();
+  fireEvent.mouseUp(window);
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
+  await settled();
+  // In the points `slides_object_details` gives handles in: from the box's corner.
+  expect(ops()).toEqual([
+    {
+      type: "dragHandle",
+      shape: 2,
+      handle: 0,
+      to: [expect.closeTo(79.7, 0), expect.closeTo(0, 0)],
+    },
+  ]);
+  unmount();
+});
+
+test("a_press_on_a_handle_without_a_drag_changes_nothing", async () => {
+  withHandle();
+  const { input, unmount } = await intoText();
+  fireEvent.keyDown(input, { key: "Escape" });
+  await screen.findByTestId("slide-adjust-handle");
+  dragFrom(70.5, 10, [71, 10]);
+  fireEvent.mouseUp(window);
+  await settled();
+  expect(ipc.slidesEdit).not.toHaveBeenCalled();
+  unmount();
 });

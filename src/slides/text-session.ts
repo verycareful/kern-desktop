@@ -9,6 +9,7 @@ import {
   slidesHit,
   slidesHitLayer,
   slidesMoveCaret,
+  slidesObjectDetails,
   slidesParagraphs,
   slidesRedo,
   slidesSelection,
@@ -63,6 +64,7 @@ import {
   wordAt,
 } from "./text-model";
 import {
+  HANDLE_PT,
   ARROWS,
   type Arrow,
   DRAG_SLOP_PT,
@@ -141,6 +143,10 @@ export interface TextView {
   turn: number | null;
   /** The lines the dragged object has snapped to. */
   lines: readonly Guide[];
+  /** Where the picked shape's adjustment handles stand, from its box's corner. */
+  adjusters: readonly Point[];
+  /** The adjustment handle being dragged, and where it is now; null when none is. */
+  adjusting: { handle: number; at: Point } | null;
 }
 
 export const NO_TEXT_VIEW: TextView = {
@@ -153,6 +159,8 @@ export const NO_TEXT_VIEW: TextView = {
   ghost: null,
   turn: null,
   lines: [],
+  adjusters: [],
+  adjusting: null,
 };
 
 export interface TextHost {
@@ -201,16 +209,21 @@ export interface DragKeys {
 
 const NO_KEYS: DragKeys = { shift: false, ctrl: false };
 
-/** An object held by the pointer: by a handle to size it, else to move it. */
+/**
+ * An object held by the pointer: by a handle to size, turn or reshape it, else to move it.
+ */
 interface Grab {
   layer: number;
   from: Point;
-  handle: Handle | "turn" | null;
+  handle: Handle | "turn" | { adjust: number } | null;
   /** Pressed among several objects: a press that was no drag leaves only this one picked. */
   narrow?: boolean;
   /** The lines to snap to, asked for when the move starts. */
   guides?: readonly Guide[];
 }
+
+const isAdjust = (handle: Grab["handle"]): handle is { adjust: number } =>
+  handle !== null && typeof handle === "object" && "adjust" in handle;
 
 const shapesOf = (layers: readonly SlideLayer[]) => layers.map((l) => shapeOf(l.id));
 
@@ -903,6 +916,7 @@ export class TextSession {
       caret: within ? this.view.caret : null,
       quads: [],
       style: within ? this.view.style : null,
+      adjusters: within ? this.view.adjusters : [],
     });
   }
 
@@ -968,12 +982,16 @@ export class TextSession {
     this.grab = null;
     const held = this.picked();
     const local = held && toLayer(held, at);
+    // The adjustment handles stand over the sizing ones.
+    const adjust = held && local ? this.adjusterAt(held, local) : -1;
     const handle =
-      held && local
-        ? byRotateHandle(held.rect, local)
-          ? "turn"
-          : handleAt(held.rect, local)
-        : null;
+      adjust >= 0
+        ? { adjust }
+        : held && local
+          ? byRotateHandle(held.rect, local)
+            ? "turn"
+            : handleAt(held.rect, local)
+          : null;
     if (held && handle) {
       // The press put the keyboard on the slide; saying the selection again takes it back.
       this.patch({ selection: { ...this.view.selection } });
@@ -1051,18 +1069,31 @@ export class TextSession {
     });
   }
 
+  /** The adjustment handle of the picked shape by a point of its frame; -1 for none. */
+  private adjusterAt(layer: SlideLayer, [px, py]: Point): number {
+    const [left, top] = layer.rect;
+    return this.view.adjusters.findIndex(
+      ([x, y]) => Math.abs(px - left - x) <= HANDLE_PT && Math.abs(py - top - y) <= HANDLE_PT
+    );
+  }
+
   private async dragObject(at: Point, keys: DragKeys): Promise<void> {
     const grab = this.grab;
     const layer = grab && this.layer(grab.layer);
     if (!grab || !layer) return;
     const by: Point = [at[0] - grab.from[0], at[1] - grab.from[1]];
-    const moving = this.view.ghost || this.view.turn !== null;
+    const moving = this.view.ghost || this.view.turn !== null || this.view.adjusting !== null;
     if (!moving && Math.hypot(...by) <= DRAG_SLOP_PT) return;
     if (grab.handle === "turn") {
       this.patch({ turn: turnedBy(layer.rect, grab.from, at, keys.shift) });
       return;
     }
     const [x, y, width, height] = layer.rect;
+    if (isAdjust(grab.handle)) {
+      const [px, py] = toLayer(layer, at);
+      this.patch({ adjusting: { handle: grab.handle.adjust, at: [px - x, py - y] } });
+      return;
+    }
     if (grab.handle) {
       const ghost = resized(layer, grab.handle, toLayer(layer, at), {
         keep: keys.shift,
@@ -1096,6 +1127,18 @@ export class TextSession {
         }
       } finally {
         this.patch({ turn: null });
+      }
+      return;
+    }
+    if (grab && isAdjust(grab.handle)) {
+      const { adjusting } = this.view;
+      try {
+        if (layer && adjusting) {
+          const { handle, at } = adjusting;
+          await this.objects({ type: "dragHandle", shape: shapeOf(layer.id), handle, to: at });
+        }
+      } finally {
+        this.patch({ adjusting: null });
       }
       return;
     }
@@ -1474,6 +1517,18 @@ export class TextSession {
   }
 
   /** Reads where the caret and the selection are drawn, and the look of what is selected. */
+  /** The handles of the one shape picked, which change what its outline holds. */
+  private async readAdjusters(s: Selection): Promise<void> {
+    const layer = this.picked();
+    if (!layer || (layer.kind !== "shape" && layer.kind !== "connector")) return;
+    const details = await slidesObjectDetails(
+      this.host.handle,
+      this.host.slide(),
+      shapeOf(layer.id)
+    );
+    if (this.view.selection === s) this.patch({ adjusters: details.handles.map((h) => h.at) });
+  }
+
   private async refresh(): Promise<void> {
     const s = this.view.selection;
     if (s.kind === "none") return;
@@ -1486,6 +1541,7 @@ export class TextSession {
         if (!noText(e)) throw e;
       }
     }
+    if (s.kind === "object") await this.readAdjusters(s);
     // An object picked shows the look of all its text.
     const range = await this.formatRange();
     let caret: CaretShape | null = null;

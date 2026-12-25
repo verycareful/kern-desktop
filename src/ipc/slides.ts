@@ -308,6 +308,8 @@ export type ObjectOp =
   | { type: "setTextBox"; shapes: number[]; change: TextBoxChange }
   /** Sets one adjustment of a preset shape, by its guide's name. */
   | { type: "setAdjust"; shape: number; guide: string; value: number }
+  /** Puts handle `handle` of `ObjectDetails.handles` at `to`, in the same points. */
+  | { type: "dragHandle"; shape: number; handle: number; to: Point }
   | { type: "table"; shape: number; op: TableOp }
   | { type: "insertShape"; geometry: { preset: string }; at: SlideBox }
   | { type: "insertTextBox"; at: SlideBox }
@@ -556,6 +558,11 @@ export interface ObjectDetails {
   } | null;
   textBox: TextBox | null;
   adjustments: { name: string; value: number }[];
+  /**
+   * Where the handles that change the adjustments stand: points from the box's corner, before
+   * it is turned or mirrored. A `dragHandle` operation names one by its place here.
+   */
+  handles: { at: Point; polar: boolean; first: string | null; second: string | null }[];
 }
 
 export const slidesObjects = (handle: SlidesHandle, slide: number) =>
