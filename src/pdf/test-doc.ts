@@ -70,6 +70,7 @@ export function testController(over: Partial<PdfController> = {}): PdfController
     hasPageSelection: () => true,
     removeSelection: vi.fn(),
     askMerge: vi.fn(),
+    askBlankPages: vi.fn(),
     askExtract: vi.fn(),
     askSplit: vi.fn(),
     canPageFiles: () => true,

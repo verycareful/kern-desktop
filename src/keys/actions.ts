@@ -19,7 +19,7 @@ import { baseName } from "../ops/labels";
 import { showOpenErrors } from "../ops/open-error-store";
 import { activeTab, tabTitle, useTabs, type Tab, type TabsState } from "../store/tabs";
 import { usePanelsStore } from "../store/panels";
-import { folderController, type MoveTo } from "../files/folder-controller";
+import { folderController, type FolderController, type MoveTo } from "../files/folder-controller";
 import { useFolderUi } from "../files/folder-ui";
 import { SHAPES } from "../slides/insert-model";
 import type { TableAction } from "../slides/table-model";
@@ -668,6 +668,24 @@ const folderActions: Action[] = [
     enabled: (c) => controllerOf(c)?.canCreate() ?? false,
     run: (c) => controllerOf(c)?.newPresentation(),
   },
+  ...(
+    [
+      ["folder.new.pdf", "New PDF…", (f: FolderController) => f.newPdf()],
+      ["folder.new.book", "New book…", (f: FolderController) => f.newBook()],
+    ] as const
+  ).map(([id, label, make]): Action => ({
+    id,
+    scope: "view",
+    label,
+    area: "Create",
+    keys: [],
+    when: "folder",
+    enabled: (c) => controllerOf(c)?.canCreate() ?? false,
+    run: (c) => {
+      const folder = controllerOf(c);
+      if (folder) make(folder);
+    },
+  })),
   {
     id: "folder.select.all",
     label: "Select all",
@@ -928,6 +946,20 @@ const treeActions: Action[] = [
     "New presentation…",
     "Create",
     (o) => o.newPresentation(),
+    () => treeMenuFolder() !== null
+  ),
+  treeOp(
+    "tree.new.pdf",
+    "New PDF…",
+    "Create",
+    (o) => o.newPdf(),
+    () => treeMenuFolder() !== null
+  ),
+  treeOp(
+    "tree.new.book",
+    "New book…",
+    "Create",
+    (o) => o.newBook(),
     () => treeMenuFolder() !== null
   ),
   treeOp(
@@ -2696,6 +2728,16 @@ const pdfActions: Action[] = [
     when: "doc",
     enabled: (c) => (pdfOf(c)?.canEdit() && pdfOf(c)?.hasPageSelection()) ?? false,
     run: (c) => pdfOf(c)?.removeSelection(),
+  },
+  {
+    id: "pdf.page.insertBlank",
+    label: "Add blank pages…",
+    area: "Edit",
+    keys: [],
+    when: "doc",
+    docKind: "pdf",
+    enabled: (c) => pdfOf(c)?.canEdit() ?? false,
+    run: (c) => pdfOf(c)?.askBlankPages(),
   },
   {
     id: "pdf.merge",

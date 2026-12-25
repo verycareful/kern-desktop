@@ -14,6 +14,8 @@ export interface TreeFileOps {
   newFolder(): void;
   newFile(): void;
   newPresentation(): void;
+  newPdf(): void;
+  newBook(): void;
   rename(): void;
   copy(): void;
   cut(): void;

@@ -70,6 +70,8 @@ test("a_file_not_shown_says_why", async () => {
     newFolder: vi.fn(),
     newFile: vi.fn(),
     newPresentation: vi.fn(),
+    newPdf: vi.fn(),
+    newBook: vi.fn(),
     rename: vi.fn(),
     copy: vi.fn(),
     cut: vi.fn(),

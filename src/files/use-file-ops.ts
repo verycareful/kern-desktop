@@ -91,6 +91,8 @@ type FileOpsController = Pick<
   | "newFolder"
   | "newFile"
   | "newPresentation"
+  | "newPdf"
+  | "newBook"
   | "canRename"
   | "rename"
   | "copy"
@@ -147,7 +149,9 @@ export function useFileOps(args: FileOpsArgs) {
     };
   }, []);
 
-  const [naming, setNaming] = useState<"folder" | "file" | "presentation" | null>(null);
+  const [naming, setNaming] = useState<"folder" | "file" | "presentation" | "pdf" | "book" | null>(
+    null
+  );
   const [renaming, setRenaming] = useState<RenameState | null>(null);
   const renamingNow = useRef<RenameState | null>(null);
   useLayoutEffect(() => {
@@ -336,7 +340,8 @@ export function useFileOps(args: FileOpsArgs) {
   const submitName = useCallback(
     async (name: string) => {
       const kind = naming;
-      if (!kind || kind === "presentation") return;
+      // The other kinds have dialogs of their own.
+      if (kind !== "folder" && kind !== "file") return;
       const make = kind === "folder" ? createDir : createFile;
       const to = await make(latest.current.folder, name);
       if (!alive.current) return;
@@ -385,6 +390,8 @@ export function useFileOps(args: FileOpsArgs) {
       newFolder: () => latest.current.ready() && setNaming("folder"),
       newFile: () => latest.current.ready() && setNaming("file"),
       newPresentation: () => latest.current.ready() && setNaming("presentation"),
+      newPdf: () => latest.current.ready() && setNaming("pdf"),
+      newBook: () => latest.current.ready() && setNaming("book"),
       canRename: () => latest.current.selected().length === 1,
       rename: startRename,
       copy: () => void put("copy"),
@@ -406,7 +413,7 @@ export function useFileOps(args: FileOpsArgs) {
     closeNaming: () => setNaming(null),
     submitName,
     folder: args.folder,
-    madeDeck: (path: WirePath) => {
+    madeDocument: (path: WirePath) => {
       setNaming(null);
       showResult([path]);
       void openPaths([path], "inside", "kern").then((outcomes) => {

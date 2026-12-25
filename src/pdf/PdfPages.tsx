@@ -426,6 +426,8 @@ export function PdfPages(props: {
         hasPageSelection: () => selectedPages(tabId).length > 0,
         removeSelection,
         askMerge: () => usePageDialog.getState().open(tabId, { kind: "merge" }),
+        askBlankPages: () =>
+          usePageDialog.getState().open(tabId, { kind: "blank", page: shownPage() }),
         askExtract: () => askPageFile("extract"),
         askSplit: () => askPageFile("split"),
         canPageFiles: () =>

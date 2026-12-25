@@ -389,6 +389,8 @@ test("the_tree_menu_lists_what_applies_to_a_folder_a_file_and_the_empty_part", a
     "Open terminal here",
     "New file",
     "New presentation…",
+    "New PDF…",
+    "New book…",
     "New folder",
     "CutCtrl+X",
     "CopyCtrl+C",
@@ -414,6 +416,8 @@ test("the_tree_menu_lists_what_applies_to_a_folder_a_file_and_the_empty_part", a
   expect(labels(await treeMenuOn(null))).toEqual([
     "New file",
     "New presentation…",
+    "New PDF…",
+    "New book…",
     "New folder",
     "PasteCtrl+V",
     "Open terminal here",

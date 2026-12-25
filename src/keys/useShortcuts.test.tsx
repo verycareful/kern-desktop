@@ -237,6 +237,8 @@ test("the_keys_of_the_file_operations_are_scoped_to_the_view_and_undo_is_not", (
       "folder.delete",
       "folder.new.file",
       "folder.new.presentation",
+      "folder.new.pdf",
+      "folder.new.book",
       "folder.new.folder",
       "folder.openWith",
       "folder.paste",

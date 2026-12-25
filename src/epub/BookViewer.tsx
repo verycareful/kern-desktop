@@ -14,6 +14,7 @@ import type { Settled } from "../pdf/PdfViewer";
 import { useFilePlace } from "../store/file-places";
 import type { BookSession } from "./book-session";
 import { BookBody } from "./BookBody";
+import { takeNewBook, useBookView } from "./book-view";
 import { BOOK_NAME_NOTE, useBook, type Book } from "./useBook";
 import "../pdf/pdf.css";
 import "./epub.css";
@@ -59,6 +60,10 @@ export function BookViewer(props: {
   });
   const placeRead = useFilePlace(tabId, path);
   const session = useRef<BookSession | null>(null);
+  const ready = book.phase === "ready";
+  useEffect(() => {
+    if (ready && takeNewBook(path)) useBookView.getState().patch(tabId, { editing: true });
+  }, [ready, path, tabId]);
   useBookDocController(tabId, book, session);
   useEffect(() => {
     if (book.phase === "failed") {

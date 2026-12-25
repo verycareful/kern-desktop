@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { create } from "zustand";
+import { pathKey, type WirePath } from "../ipc";
+
+// Books just made, which open ready to type in.
+const made = new Set<string>();
+
+export const editNewBook = (path: WirePath) => void made.add(pathKey(path));
+
+/** True once for a book `editNewBook` named. */
+export const takeNewBook = (path: WirePath): boolean => made.delete(pathKey(path));
 
 // What the status bar and the actions see of a book tab: the chapter in view out of the book's
 // chapters, how large its text is, and whether the list of chapters is shown. Keyed by tab id

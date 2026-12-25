@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
+import { BlankPagesDialog } from "./BlankPagesDialog";
 import { MergeDialog } from "./MergeDialog";
 import { usePageDialog } from "./pdf-page-dialog";
 import { RangeDialog } from "./RangeDialog";
@@ -12,6 +13,11 @@ export function PageFileDialogs(props: { tabId: string; doc: PdfDoc }) {
   const close = usePageDialog((s) => s.close);
   if (!dialog || doc.phase !== "ready") return null;
   if (dialog.kind === "merge") return <MergeDialog doc={doc} onClose={() => close(tabId)} />;
+  if (dialog.kind === "blank") {
+    return (
+      <BlankPagesDialog tabId={tabId} doc={doc} page={dialog.page} onClose={() => close(tabId)} />
+    );
+  }
   return (
     <RangeDialog
       key={dialog.kind}
