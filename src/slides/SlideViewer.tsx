@@ -36,6 +36,7 @@ import { movePlace, sectionOf, type SlideVerb } from "./slide-ops";
 import { ObjectPanel } from "./panels/ObjectPanel";
 import { ReplaceBar } from "./ReplaceBar";
 import { RichViews } from "./rich/RichViews";
+import { InkOverlay } from "./rich/InkOverlay";
 import type { RichView } from "./rich/rich-view";
 import { SaveQuestions } from "../editor/SaveQuestions";
 import { SlideCanvas } from "./SlideCanvas";
@@ -647,6 +648,17 @@ function DeckBody({
             key={`${deck.opening}/${slide.id}`}
             handle={handle}
             slide={slide.id}
+            overlay={
+              rich === "ink" &&
+              !deck.readOnly && (
+                <InkOverlay
+                  session={session}
+                  slide={slide.id}
+                  width={deck.width}
+                  height={deck.height}
+                />
+              )
+            }
             width={deck.width}
             height={deck.height}
             content={load.content}

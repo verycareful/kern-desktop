@@ -441,3 +441,13 @@
 .kern-slide-grid-data input {
   width: 6rem;
 }
+
+.kern-slide-ink {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  /* A finger or a pen draws rather than scrolls. */
+  touch-action: none;
+  cursor: crosshair;
+}

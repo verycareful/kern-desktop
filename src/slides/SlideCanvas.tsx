@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { PICTURE_DROP_ATTR } from "./picture-drop";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   slidesCancel,
   slidesRender,
@@ -59,6 +67,8 @@ export function SlideCanvas(props: {
   width: number;
   height: number;
   content?: SlideContent;
+  /** What lies over the slide and takes the pointer, such as the ink being drawn. */
+  overlay?: ReactNode;
   error?: WireError;
   zoom: Zoom;
   /** What the status bar shows and a step of the zoom starts from. */
@@ -356,6 +366,7 @@ export function SlideCanvas(props: {
               view={props.view}
               at={foot && [foot[0] * cssPerPt, foot[1] * cssPerPt]}
             />
+            {props.overlay}
           </div>
         </div>
       )}

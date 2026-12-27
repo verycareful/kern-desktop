@@ -6,6 +6,7 @@ import { ChartPanel } from "./ChartPanel";
 import { CommentsPanel } from "./CommentsPanel";
 import { DiagramPanel } from "./DiagramPanel";
 import { EquationPanel } from "./EquationPanel";
+import { InkPanel } from "./InkPanel";
 import { HeaderFooterDialog } from "./HeaderFooterDialog";
 import type { RichView } from "./rich-view";
 
@@ -30,6 +31,8 @@ export function RichViews({ open, ...props }: RichProps & { open: RichView }) {
       return <CommentsPanel {...props} />;
     case "chart":
       return <ChartPanel {...props} />;
+    case "ink":
+      return <InkPanel {...props} />;
     case "diagram":
       return <DiagramPanel {...props} />;
     case "equation":

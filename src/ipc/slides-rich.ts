@@ -135,7 +135,22 @@ export type ChartOp =
   | { type: "setStyle"; style: number }
   | { type: "setPart"; part: ChartPart };
 
+/** In slide points, with the pen's pressure from 0 to 1 where it says one. */
+export type StrokePoint = [x: number, y: number, pressure?: number];
+
+export type InkOp =
+  | {
+      type: "addStroke";
+      points: StrokePoint[];
+      /** "RRGGBB". */
+      colour: string;
+      width: number;
+      highlighter: boolean;
+    }
+  | { type: "eraseStroke"; path: StrokePoint[]; radius: number; whole: boolean };
+
 export type RichEdit =
+  | { type: "object"; slide: number; op: InkOp }
   | {
       type: "object";
       slide: number;
