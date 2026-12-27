@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
+
+/** What the palette writes into the equation, in UnicodeMath, and what each is called. */
+export const PALETTE: readonly (readonly [symbol: string, name: string])[] = [
+  ["a/b", "Fraction"],
+  ["x^2", "Superscript"],
+  ["x_i", "Subscript"],
+  ["√(x)", "Square root"],
+  ["∑_(i=1)^n ", "Sum"],
+  ["∏_(i=1)^n ", "Product"],
+  ["∫_a^b ", "Integral"],
+  ["lim┬(x→0) ", "Limit"],
+  ["(■(a&b@c&d))", "Matrix"],
+  ["α", "Alpha"],
+  ["β", "Beta"],
+  ["γ", "Gamma"],
+  ["δ", "Delta"],
+  ["θ", "Theta"],
+  ["λ", "Lambda"],
+  ["μ", "Mu"],
+  ["π", "Pi"],
+  ["σ", "Sigma"],
+  ["φ", "Phi"],
+  ["ω", "Omega"],
+  ["±", "Plus or minus"],
+  ["×", "Times"],
+  ["÷", "Divided by"],
+  ["≤", "Less than or equal"],
+  ["≥", "Greater than or equal"],
+  ["≠", "Not equal"],
+  ["≈", "About equal"],
+  ["∞", "Infinity"],
+  ["→", "Arrow"],
+  ["∂", "Partial"],
+  ["∇", "Nabla"],
+  ["∈", "Element of"],
+];

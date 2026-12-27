@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import type { SlidesHandle } from "../../ipc";
-import type { TextSession } from "../text-session";
+import type { TextSession, TextView } from "../text-session";
 import { CommentsPanel } from "./CommentsPanel";
+import { EquationPanel } from "./EquationPanel";
+import { HeaderFooterDialog } from "./HeaderFooterDialog";
 import type { RichView } from "./rich-view";
 
 export interface RichProps {
   session: TextSession;
+  /** What is picked on the slide. */
+  view: TextView;
   handle: SlidesHandle;
   /** The slide in view. */
   slide: number;
@@ -16,9 +20,13 @@ export interface RichProps {
   onClose(): void;
 }
 
-export function RichViews({ view, ...props }: RichProps & { view: RichView }) {
-  switch (view) {
+export function RichViews({ open, ...props }: RichProps & { open: RichView }) {
+  switch (open) {
     case "comments":
       return <CommentsPanel {...props} />;
+    case "equation":
+      return <EquationPanel {...props} />;
+    case "headerFooter":
+      return <HeaderFooterDialog {...props} />;
   }
 }

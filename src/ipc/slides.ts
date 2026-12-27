@@ -589,8 +589,20 @@ export const slidesCompose = (handle: SlidesHandle, range: TextRange, text: stri
 export const slidesCommit = (handle: SlidesHandle) =>
   invoke<Record<string, never>>(cmd("slides_commit"), { request: { handle } });
 
+/** An equation in a shape's text, which holds one U+FFFC for it. */
+export interface SlideEquation {
+  paragraph: number;
+  offset: number;
+  /** The equation in UnicodeMath. */
+  linear: string;
+  /** It stands on a line of its own. */
+  display: boolean;
+}
+
 export const slidesParagraphs = (handle: SlidesHandle, target: TextTarget) =>
-  invoke<{ paragraphs: string[] }>(cmd("slides_paragraphs"), { request: { handle, target } });
+  invoke<{ paragraphs: string[]; equations: SlideEquation[] }>(cmd("slides_paragraphs"), {
+    request: { handle, target },
+  });
 
 export const slidesCaret = (
   handle: SlidesHandle,

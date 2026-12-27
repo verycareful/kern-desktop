@@ -3,7 +3,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { SlideComments } from "../../ipc";
-import type { TextSession } from "../text-session";
+import type { TextSession, TextView } from "../text-session";
 
 const ipc = vi.hoisted(() => ({
   slidesComments: vi.fn(),
@@ -34,6 +34,7 @@ function show(readOnly = false) {
   render(
     <CommentsPanel
       session={{ send } as unknown as TextSession}
+      view={{ selection: { kind: "none" } } as TextView}
       handle={7}
       slide={256}
       edits={0}

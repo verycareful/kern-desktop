@@ -189,6 +189,15 @@ export interface Press {
   count: number;
 }
 
+export interface SlideDraft {
+  /** Draws the edit; rejects with why it cannot be made, and changes nothing then. */
+  apply(edit: SlideEdit): Promise<SlidesChanged | null>;
+  /** Ends the draft, leaving `edit`, the same change in its final form. */
+  keep(edit: SlideEdit): Promise<void>;
+  /** Ends the draft, taking back what it drew. */
+  drop(): Promise<void>;
+}
+
 /** How long the typing of notes rests before they go to the deck, in milliseconds. */
 const NOTES_REST_MS = 1000;
 
@@ -260,7 +269,19 @@ export class TextSession {
     timer: ReturnType<typeof setTimeout>;
   } | null = null;
 
-  constructor(private readonly host: TextHost) {}
+  private readonly host: TextHost;
+  /** How many changes to the deck have been told to the host. */
+  private made = 0;
+
+  constructor(host: TextHost) {
+    this.host = {
+      ...host,
+      changed: (answer) => {
+        this.made += 1;
+        host.changed(answer);
+      },
+    };
+  }
 
   /** The deck this types in, as the engine names it. */
   get handle(): SlidesHandle {
@@ -1200,6 +1221,46 @@ export class TextSession {
         }
       });
     });
+  }
+
+  /**
+   * An edit that is drawn while it is still being written: however often it is applied anew, it
+   * ends as one step of undo, or none. A change made to the deck by anything else leaves what was
+   * drawn until then in it.
+   */
+  draft(): SlideDraft {
+    let drawn = 0;
+    let stamp = 0;
+    const inTurn = <T>(run: () => Promise<T>, closed: T) =>
+      new Promise<T>((resolve, reject) => {
+        if (this.closed) return resolve(closed);
+        this.run(() => run().then(resolve, reject));
+      });
+    const takeBack = async () => {
+      if (stamp === this.made) {
+        for (; drawn > 0; drawn -= 1) this.host.changed(await slidesUndo(this.host.handle));
+      }
+      drawn = 0;
+    };
+    return {
+      apply: (edit) =>
+        inTurn(async () => {
+          if (stamp !== this.made) drawn = 0;
+          const answer = await this.edit([edit]);
+          if (answer) {
+            drawn += 1;
+            stamp = this.made;
+          }
+          return answer;
+        }, null),
+      keep: (edit) =>
+        inTurn(async () => {
+          if (drawn < 2 || stamp !== this.made) return;
+          await takeBack();
+          await this.edit([edit]);
+        }, undefined),
+      drop: () => inTurn(takeBack, undefined),
+    };
   }
 
   private refused(): boolean {

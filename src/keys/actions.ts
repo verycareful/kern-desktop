@@ -2278,7 +2278,8 @@ function slideRich(
   view: RichView,
   label: string,
   area: Action["area"],
-  keys: string[] = []
+  keys: string[] = [],
+  changes = false
 ): Action {
   return {
     id: `slides.rich.${view}`,
@@ -2289,7 +2290,7 @@ function slideRich(
     docKind: "slides",
     inEditable: true,
     scope: "slide",
-    enabled: (c) => slidesOf(c)?.canView() ?? false,
+    enabled: (c) => (changes ? slidesOf(c)?.canEdit() : slidesOf(c)?.canView()) ?? false,
     run: (c) => slidesOf(c)?.openRich(view),
   };
 }
@@ -2535,6 +2536,8 @@ const slideTextActions: Action[] = [
   ).map(([id, label]) => slideTable(id, label)),
   slideInsert("panel", "Objects and format panel", (_, d) => d.togglePanel()),
   slideRich("comments", "Comments", "View", ["Ctrl+Alt+M"]),
+  slideRich("equation", "Equation…", "Insert", ["Alt+="], true),
+  slideRich("headerFooter", "Header and footer…", "Insert", [], true),
   slideObject("copy", "Copy objects", (s) => s.copyObjects()),
   slideObject("cut", "Cut objects", (s) => s.cutObjects()),
   slideObject(

@@ -690,7 +690,8 @@ function DeckBody({
         )}
         {rich && session && (
           <RichViews
-            view={rich}
+            open={rich}
+            view={textView}
             session={session}
             handle={handle}
             slide={slide.id}
