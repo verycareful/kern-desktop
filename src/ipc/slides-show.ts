@@ -253,3 +253,42 @@ export const slidesMedia = (handle: SlidesHandle, slide: number) =>
 /** Where the show's window reads a clip's bytes from. */
 export const mediaUrl = (handle: SlidesHandle, slide: number, shape: number): string =>
   `kern-media://localhost/${handle}/${slide}/${shape}`;
+
+// The animations and the transition of a slide, as the editor lists and changes them.
+
+export type EffectStart = "onClick" | "withPrevious" | "afterPrevious";
+export type EffectClass = "entrance" | "emphasis" | "exit" | "path" | "media";
+
+export interface Effect {
+  shape: number;
+  /** The shape whose click starts it, where it is not part of the slide's own steps. */
+  trigger: number | null;
+  start: EffectStart;
+  class: EffectClass;
+  preset: number | null;
+  effect: string | null;
+  /** Milliseconds. */
+  duration: number | null;
+  delay: number;
+  path: string | null;
+}
+
+export type TimingOp =
+  | { type: "addEffect"; shape: number; class: EffectClass; effect: string; start: EffectStart }
+  | { type: "removeEffect"; effect: number }
+  | { type: "reorderEffect"; effect: number; to: number }
+  | { type: "setStart"; effect: number; start: EffectStart }
+  | { type: "setDuration" | "setDelay"; effect: number; ms: number }
+  | { type: "setPath"; effect: number; path: string }
+  | {
+      type: "setTransition";
+      change: { kind?: string; duration?: number; onClick?: boolean; after?: number | null };
+    }
+  | { type: "applyToAll" };
+
+export const slidesAnimations = (handle: SlidesHandle, slide: number) =>
+  invoke<{ effects: Effect[] }>(cmd("slides_animations"), { handle, slide });
+
+/** The transition by which the slide arrives. */
+export const slidesTransitionOf = (handle: SlidesHandle, slide: number) =>
+  invoke<TransitionInfo>(cmd("slides_transition"), { request: { handle, slide } });

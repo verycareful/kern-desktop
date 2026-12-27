@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import type { SlideLayer, SlidesHandle } from "../../ipc";
 import type { TextSession, TextView } from "../text-session";
+import { AnimationPanel } from "./AnimationPanel";
 import { ChartPanel } from "./ChartPanel";
 import { CommentsPanel } from "./CommentsPanel";
 import { DiagramPanel } from "./DiagramPanel";
@@ -28,6 +29,8 @@ export interface RichProps {
 
 export function RichViews({ open, ...props }: RichProps & { open: RichView }) {
   switch (open) {
+    case "animation":
+      return <AnimationPanel {...props} />;
     case "comments":
       return <CommentsPanel {...props} />;
     case "chart":

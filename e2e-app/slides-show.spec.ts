@@ -170,4 +170,39 @@ describe("slide show", function () {
       });
     await browser.keys(["Escape"]).catch(() => undefined);
   });
+
+  it("a_transition_chosen_in_the_panel_is_written_and_plays_in_the_show", async () => {
+    const file = path.join(testDir("slides-transition"), "talk.pptx");
+    writeFileSync(file, deck(["First", "Second"]));
+    expect(kern([file]).status).toBe(0);
+    const ws = await waitForWindows((w) => w.some((x) => x.kind === "doc"), "a document window");
+    const doc = only(ws, "doc").handle;
+    await focusWindow(doc);
+    await browser.$('[data-testid="slide-stage"]').waitForExist({ timeout: SHOWS_WITHIN_MS });
+    const press = (key: string, mods: string) =>
+      browser.execute(`
+        const key = { key: "${key}", ${mods} bubbles: true, cancelable: true };
+        setTimeout(() => window.dispatchEvent(new KeyboardEvent("keydown", key)), 0);
+      `);
+
+    await (await browser.$('[data-testid="slide-strip"] button[aria-label="Slide 2"]')).click();
+    await press("a", 'code: "KeyA", ctrlKey: true, altKey: true,');
+    const effect = await browser.$('select[aria-label="Transition effect"]');
+    await effect.waitForExist({ timeout: SHOWS_WITHIN_MS });
+    await effect.selectByAttribute("value", "push");
+    await browser.waitUntil(async () => (await effect.getValue()) === "push", {
+      timeout: SHOWS_WITHIN_MS,
+      timeoutMsg: "the transition was not written",
+    });
+
+    await press("F5", 'code: "F5",');
+    await showWindow();
+    await browser.$('[data-testid="show-stage"]').waitForExist({ timeout: SHOWS_WITHIN_MS });
+    await browser.keys(["PageDown"]);
+    const change = await browser.$('[data-testid="show-change"]');
+    await change.waitForExist({ timeout: SHOWS_WITHIN_MS, timeoutMsg: "no transition played" });
+    await change.waitForExist({ reverse: true, timeout: SHOWS_WITHIN_MS });
+    expect(await browser.$('[data-testid="show"] [role="status"]').isExisting()).toBe(false);
+    await browser.keys(["Escape"]).catch(() => undefined);
+  });
 });

@@ -1853,6 +1853,13 @@ fn a_show_is_started_by_a_deck_window_and_reads_only() {
         assert!(refused.contains("not allowed"), "{denied}: {refused}");
     }
     // The engine answers for itself: no such deck is open here.
+    // The deck's own window lists what the show will play.
+    for read in ["slides_animations", "slides_transition"] {
+        let refused = invoke(&env, &format!("plugin:kernkraft-tauri|{read}"), json!({}))
+            .unwrap_err()
+            .to_string();
+        assert!(!refused.contains("not allowed"), "{read}: {refused}");
+    }
     let drawn = ask(
         "plugin:kernkraft-tauri|slides_show",
         json!({ "request": { "handle": 7, "op": { "type": "next" } } }),

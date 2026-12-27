@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
+import type { TimingOp } from "./slides-show";
 import { invoke } from "./invoke";
 import type { SlideBox, SlidesChanged, SlidesHandle, TextPos, TextTarget } from "./slides";
 import type { WirePath } from "./wire-path";
@@ -182,6 +183,7 @@ export type DesignOp =
     };
 
 export type RichEdit =
+  | { type: "timing"; slide: number; op: TimingOp }
   | { type: "design"; op: DesignOp }
   | { type: "object"; slide: number; op: InkOp }
   | {
