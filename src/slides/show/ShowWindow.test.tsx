@@ -210,3 +210,16 @@ test("a slide change never waits for media", async () => {
   expect(ipc.slidesMedia).toHaveBeenLastCalledWith(7, 258);
   expect(screen.getByTestId("show-stage")).toBeInTheDocument();
 });
+
+test("a step gone back to shows as it ended and is not played again", async () => {
+  await start();
+  ipc.slidesShow.mockResolvedValueOnce(
+    standing({ type: "step" }, { step: 1, clicks: 1, duration: 5000 })
+  );
+  await press(" ");
+  ipc.slidesShow.mockResolvedValueOnce(
+    standing({ type: "step" }, { step: 0, clicks: 1, duration: 5000 })
+  );
+  await press("ArrowLeft");
+  expect(ipc.slidesFrame).toHaveBeenLastCalledWith(7, 256, 0, undefined, []);
+});

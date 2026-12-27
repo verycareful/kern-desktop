@@ -157,7 +157,7 @@ export function ShowWindow() {
 
   // The animations of the step, and those a click on an object started, played by the clock.
   const slide = shown?.slide;
-  const clock = useRef({ key: "", step: 0, fired: new Map<number, number>() });
+  const clock = useRef({ slide: 0, at: 0, key: "", step: 0, fired: new Map<number, number>() });
   useEffect(() => {
     const at = configNow.current;
     if (!at || !standing || slide === undefined || standing.slide !== slide || change) return;
@@ -167,8 +167,12 @@ export function ShowWindow() {
     const held = clock.current;
     const now = performance.now();
     if (held.key !== key) {
+      // A step gone back to shows as it ended, as a slide gone back to does.
+      const back = held.slide === slide && standing.step < held.at;
       held.key = key;
-      held.step = shownNow.current?.ended ? -Infinity : now;
+      held.slide = slide;
+      held.at = standing.step;
+      held.step = back || shownNow.current?.ended ? -Infinity : now;
       held.fired.clear();
     }
     for (const f of standing.fired) {
