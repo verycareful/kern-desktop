@@ -39,6 +39,8 @@ const ipc = vi.hoisted(() => ({
   slidesEdit: vi.fn(),
   slidesLayouts: vi.fn(),
   slidesCopySlides: vi.fn(),
+  slidesDesign: vi.fn(),
+  slidesThemes: vi.fn(),
 }));
 vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
 vi.mock("./system-fonts", () => ({ ensureSlideFonts: () => Promise.resolve() }));
@@ -337,4 +339,41 @@ test("a_read_only_deck_offers_no_size_or_background", async () => {
   await ready();
   expect(slidesController("t1")!.canSlide("size")).toBe(false);
   expect(slidesController("t1")!.canSlide("background")).toBe(false);
+});
+
+const MASTER = 2 ** 31;
+const DESIGN = {
+  masters: [
+    {
+      page: MASTER,
+      name: "Office",
+      colours: { dk1: "000000", lt1: "FFFFFF" },
+      heading: "Carlito",
+      body: "Carlito",
+      layouts: [{ page: MASTER + 1, layout: "l1", name: "Title Slide", kind: "title", slides: 1 }],
+    },
+  ],
+};
+
+test("escape or back leaves master view without loss", async () => {
+  ipc.slidesDesign.mockResolvedValue(DESIGN);
+  ipc.slidesThemes.mockResolvedValue({ themes: [] });
+  await ready();
+  await act(async () => slidesController("t1")!.step(1));
+  await settled();
+  await act(async () => slidesController("t1")!.openRich("master"));
+  await waitFor(() => expect(ipc.slidesSlide).toHaveBeenCalledWith(7, MASTER));
+  // A change made there is in the deck, and leaving takes nothing back.
+  const name = await screen.findByLabelText("Name of this master or layout");
+  fireEvent.change(name, { target: { value: "Mine" } });
+  await act(async () => void fireEvent.submit(name.closest("form")!));
+  await settled();
+  await act(async () => void fireEvent.keyDown(document.body, { key: "Escape" }));
+  await settled();
+  expect(screen.queryByLabelText("Name of this master or layout")).toBeNull();
+  expect(thumb(2).getAttribute("aria-current")).toBeTruthy();
+  expect(sent()).toEqual([
+    [{ type: "design", op: { type: "rename", page: MASTER, name: "Mine" } }],
+  ]);
+  expect(ipc.slidesUndo).not.toHaveBeenCalled();
 });

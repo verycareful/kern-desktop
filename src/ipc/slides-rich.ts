@@ -149,7 +149,40 @@ export type InkOp =
     }
   | { type: "eraseStroke"; path: StrokePoint[]; radius: number; whole: boolean };
 
+export interface SlideMaster {
+  /** Draws and edits like a slide's id. */
+  page: number;
+  name: string;
+  /** By theme name, `dk1` to `folHlink`, each "RRGGBB". */
+  colours: Record<string, string>;
+  heading: string;
+  body: string;
+  layouts: { page: number; layout: string; name: string; kind: string; slides: number }[];
+}
+
+export const slidesDesign = (handle: SlidesHandle) =>
+  invoke<{ masters: SlideMaster[] }>(cmd("slides_design"), { request: { handle } });
+
+export type DesignOp =
+  | { type: "setColours"; master: number; colours: Record<string, string> }
+  | { type: "setFonts"; master: number; heading: string; body: string }
+  | { type: "applyTheme"; master: number; name: string }
+  | { type: "addLayout"; master: number; name: string }
+  | { type: "addMaster"; like: number }
+  | { type: "delete"; page: number }
+  | { type: "rename"; page: number; name: string }
+  | {
+      type: "addPlaceholder";
+      page: number;
+      kind: string;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    };
+
 export type RichEdit =
+  | { type: "design"; op: DesignOp }
   | { type: "object"; slide: number; op: InkOp }
   | {
       type: "object";

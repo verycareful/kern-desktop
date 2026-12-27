@@ -11,6 +11,7 @@ import {
 } from "react";
 import {
   slidesCopySlides,
+  slidesDesign,
   toWireError,
   type Location,
   type SlideOp,
@@ -36,6 +37,7 @@ import { movePlace, sectionOf, type SlideVerb } from "./slide-ops";
 import { ObjectPanel } from "./panels/ObjectPanel";
 import { ReplaceBar } from "./ReplaceBar";
 import { RichViews } from "./rich/RichViews";
+import { useRead } from "./rich/useRead";
 import { InkOverlay } from "./rich/InkOverlay";
 import type { RichView } from "./rich/rich-view";
 import { SaveQuestions } from "../editor/SaveQuestions";
@@ -224,7 +226,21 @@ function DeckBody({
   /** Where the document controller reaches the typing under way. */
   session: React.RefObject<TextSession | null>;
 }) {
-  const { handle, slides } = deck;
+  const { handle } = deck;
+  const [rich, setRich] = useState<RichView | null>(null);
+  // Master view shows the masters and layouts where the slides are, each drawn and edited as one.
+  const master = rich === "master";
+  const design = useRead(`${handle}/${master}`, deck.edits, () =>
+    master && handle !== undefined ? slidesDesign(handle) : Promise.resolve(null)
+  );
+  const pages = useMemo(
+    () =>
+      design.value?.masters.flatMap((m) =>
+        [m, ...m.layouts].map((p) => ({ id: p.page, name: p.name, hidden: false }))
+      ),
+    [design.value]
+  );
+  const slides = (master && pages) || deck.slides;
   // The deck opens at the slide and zoom it was left at, as far as it still has that slide.
   const [left] = useState(() => currentPlace(tabId).slides);
   // The slide in view is kept by its id, so that it stays in view when slides are added, moved
@@ -258,6 +274,22 @@ function DeckBody({
     left?.zoom != null ? { fit: false, factor: clampZoom(left.zoom) } : FIT_WIDTH
   );
   const slide = slides[shown]!;
+  // The slide to come back to from master view.
+  const back = useRef(place);
+  const openRich = (view: RichView | null) => {
+    const next = view === rich ? null : view;
+    if (next === "master") {
+      back.current = place;
+      setPlace({ id: undefined, index: 0 });
+    } else if (master) {
+      setPlace(back.current);
+    }
+    setRich(next);
+  };
+  const openRichNow = useRef(openRich);
+  useLayoutEffect(() => {
+    openRichNow.current = openRich;
+  });
   const load = useSlideContent(deck, slide.id);
   const view = useSlidesView((s) => s.byTab[tabId] ?? SLIDES_VIEW_START);
   const patch = useSlidesView((s) => s.patch);
@@ -271,7 +303,6 @@ function DeckBody({
   const [sizing, setSizing] = useState(false);
   const [dialog, setDialog] = useState<"size" | "background" | null>(null);
   const [panel, setPanel] = useState(false);
-  const [rich, setRich] = useState<RichView | null>(null);
   const [listMenu, setListMenu] = useState<{ x: number; y: number } | null>(null);
   const [layoutFor, setLayoutFor] = useState<"new" | "layout" | null>(null);
   const [naming, setNaming] = useState<"section" | "renameSection" | null>(null);
@@ -357,8 +388,9 @@ function DeckBody({
   }, [session, showing, slide.id, load.content]);
 
   useEffect(() => {
+    if (master) return;
     notePlace(tabId, { slides: { slide: slide.id, zoom: zoom.fit ? null : zoom.factor } });
-  }, [tabId, slide.id, zoom]);
+  }, [tabId, slide.id, zoom, master]);
   useEffect(() => {
     patch(tabId, { slide: shown, slides: slides.length });
   }, [patch, tabId, shown, slides.length]);
@@ -388,6 +420,7 @@ function DeckBody({
 
   const ids = () => slides.map((s) => s.id);
   const canSlide = (verb: SlideVerb) => {
+    if (master) return false;
     if (verb === "copy") return true;
     if (deck.readOnly || session === null) return false;
     const section = sectionOf(deck.sections, slide.id);
@@ -399,6 +432,7 @@ function DeckBody({
     return true;
   };
   const slideDo = (verb: SlideVerb) => {
+    if (master) return;
     if (!session || !canSlide(verb)) return;
     const list = [...chosen];
     const op = (o: SlideOp) => session.deck({ type: "slides", op: o }, ids());
@@ -481,6 +515,7 @@ function DeckBody({
     }
   };
   const dropSlides = (index: number) => {
+    if (master) return;
     const rest = slides.slice(0, index).filter((s) => !chosen.has(s.id)).length;
     const order = ids();
     const kept = order.filter((id) => !chosen.has(id));
@@ -559,7 +594,7 @@ function DeckBody({
         openLink: () => setLinking(true),
         openTable: () => setSizing(true),
         togglePanel: () => setPanel((open) => !open),
-        openRich: (view) => setRich((now) => (now === view ? null : view)),
+        openRich: (view) => openRichNow.current(view),
         focusTool: (tool) => document.getElementById(toolId(tabId, tool))?.focus(),
         findStep: (direction) => {
           const found = useSlideFind.getState();
@@ -574,6 +609,18 @@ function DeckBody({
     (b: Parameters<Deck["learned"]>[0]["backend"]) => deckNow.current.learned({ backend: b }),
     []
   );
+
+  // Escape leaves master view once nothing on the page is picked; what was changed stays.
+  useEffect(() => {
+    if (!master || !active) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (session && session.snapshot().selection.kind !== "none") return;
+      openRichNow.current(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [master, active, session]);
 
   const giveBack = () =>
     document
@@ -680,7 +727,7 @@ function DeckBody({
             edited={deck.edits > 0}
             dropTab={deck.readOnly ? undefined : tabId}
           />
-          {view.notes && (
+          {view.notes && !master && (
             <SlideNotes
               key={`notes/${deck.opening}/${slide.id}`}
               tabId={tabId}
@@ -710,7 +757,7 @@ function DeckBody({
             slide={slide.id}
             edits={deck.edits}
             readOnly={deck.readOnly}
-            onClose={() => setRich(null)}
+            onClose={() => openRich(null)}
           />
         )}
       </div>
