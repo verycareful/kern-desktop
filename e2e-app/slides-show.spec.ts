@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
+//
+// The slide show in the real app: F5 opens its window, the engine draws the slide in it, keys move
+// through the deck to the black end screen and out, and nothing is fetched from outside the app.
+// The window is granted its commands by capabilities/show.json, so a missing grant shows here.
+
+import { writeFileSync } from "node:fs";
+import path from "node:path";
+import { expect } from "@wdio/globals";
+import { focusWindow, freshAppPerTest, kern, only, waitForWindows } from "./support/app";
+import { deck } from "./support/pptx";
+import { testDir } from "./support/world";
+
+/** The debug build indexes the system's fonts before the first deck of a window, which is slow. */
+const SHOWS_WITHIN_MS = 80_000;
+
+/** The colour the show's pictures paint a quarter across and three quarters down. */
+const SAMPLE = `
+  const stage = document.querySelector('[data-testid="show-stage"]');
+  if (!stage) return null;
+  const box = stage.getBoundingClientRect();
+  const x = box.left + 0.25 * box.width;
+  const y = box.top + 0.75 * box.height;
+  let found = null;
+  for (const canvas of stage.querySelectorAll("canvas")) {
+    const c = canvas.getBoundingClientRect();
+    if (x < c.left || x > c.right || y < c.top || y > c.bottom) continue;
+    const px = Math.floor(((x - c.left) / c.width) * canvas.width);
+    const py = Math.floor(((y - c.top) / c.height) * canvas.height);
+    const [r, g, b, a] = canvas.getContext("2d").getImageData(px, py, 1, 1).data;
+    if (a === 255) found = [r, g, b].join(",");
+  }
+  return found;
+`;
+
+const said = () => browser.execute("return document.body.innerText") as Promise<string>;
+
+/** The handle of the window showing the deck, once there is one. */
+async function showWindow(): Promise<string> {
+  let found = "";
+  await browser.waitUntil(
+    async () => {
+      for (const handle of await browser.getWindowHandles()) {
+        await browser.switchToWindow(handle);
+        if (await browser.$('[data-testid="show"]').isExisting()) found = handle;
+      }
+      return found !== "";
+    },
+    { timeout: SHOWS_WITHIN_MS, timeoutMsg: "no show window" }
+  );
+  await browser.switchToWindow(found);
+  return found;
+}
+
+describe("slide show", function () {
+  this.timeout(300_000);
+  freshAppPerTest();
+
+  it("f5_shows_the_deck_and_the_last_click_ends_on_black_then_leaves", async () => {
+    const file = path.join(testDir("slides-show"), "talk.pptx");
+    writeFileSync(file, deck(["First", "Second"]));
+    expect(kern([file]).status).toBe(0);
+    const ws = await waitForWindows((w) => w.some((x) => x.kind === "doc"), "a document window");
+    const doc = only(ws, "doc").handle;
+    await focusWindow(doc);
+    await browser
+      .$('[data-testid="slide-stage"] canvas')
+      .waitForExist({ timeout: SHOWS_WITHIN_MS });
+
+    await browser.execute(`
+      const key = { key: "F5", code: "F5", bubbles: true, cancelable: true };
+      setTimeout(() => window.dispatchEvent(new KeyboardEvent("keydown", key)), 0);
+    `);
+    await showWindow();
+    await browser.waitUntil(async () => (await browser.execute(SAMPLE)) === "255,0,0", {
+      timeout: SHOWS_WITHIN_MS,
+      timeoutMsg: "the slide was not drawn in the show",
+    });
+
+    const fetched = (await browser.execute(
+      "return performance.getEntriesByType('resource').map((e) => e.name)"
+    )) as string[];
+    expect(
+      fetched.filter((u) => !/^(tauri:|ipc:|asset:|data:|blob:|http:\/\/ipc\.localhost)/.test(u))
+    ).toEqual([]);
+
+    await browser.keys(["PageDown"]);
+    await browser.keys(["PageDown"]);
+    const end = await browser.$('[data-testid="show-end"]');
+    await end.waitForExist({ timeout: SHOWS_WITHIN_MS }).catch(async () => {
+      throw new Error(`no end screen; the show said: ${await said()}`);
+    });
+    const open = (await browser.getWindowHandles()).length;
+    // The window goes with this key, so the driver may find no window to finish the key in.
+    await browser.keys(["PageDown"]).catch(() => undefined);
+    await browser.switchToWindow(doc);
+    await browser.waitUntil(async () => (await browser.getWindowHandles()).length === open - 1, {
+      timeout: SHOWS_WITHIN_MS,
+      timeoutMsg: "the show window did not close",
+    });
+  });
+});
