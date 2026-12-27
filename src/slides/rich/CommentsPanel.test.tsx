@@ -35,6 +35,7 @@ function show(readOnly = false) {
     <CommentsPanel
       session={{ send } as unknown as TextSession}
       view={{ selection: { kind: "none" } } as TextView}
+      layers={[]}
       handle={7}
       slide={256}
       edits={0}

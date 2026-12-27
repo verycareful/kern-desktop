@@ -1263,6 +1263,29 @@ export class TextSession {
     };
   }
 
+  /** Makes a change that adds an object to the slide in view, and picks what it added. */
+  addObject(edit: SlideEdit): void {
+    this.run(() => this.add(edit));
+  }
+
+  /** Puts a picture somewhere by a command of its own, in its turn among the edits. */
+  picture(put: () => Promise<SlidesChanged>): Promise<void> {
+    return new Promise((resolve, reject) => {
+      if (this.closed) return resolve();
+      this.run(async () => {
+        if (this.refused()) return resolve();
+        await put().then((answer) => {
+          if (!this.closed) this.host.changed(answer);
+          resolve();
+        }, reject);
+      });
+    });
+  }
+
+  slideSize(): SlideSize {
+    return this.host.size();
+  }
+
   private refused(): boolean {
     if (!this.host.readOnly()) return false;
     this.host.say("This presentation is read-only, so it is not changed.");

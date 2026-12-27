@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { invoke } from "./invoke";
-import type { SlidesHandle, TextPos, TextTarget } from "./slides";
+import type { SlideBox, SlidesChanged, SlidesHandle, TextPos, TextTarget } from "./slides";
+import type { WirePath } from "./wire-path";
 
 // Comments and the other rich content of a deck: what is read about it, and the edits it takes
 // through `slides_edit`.
@@ -61,7 +62,59 @@ export interface FooterSettings {
 export const slidesHeaderFooter = (handle: SlidesHandle, slide: number) =>
   invoke<{ slide: FooterSettings }>(cmd("slides_header_footer"), { request: { handle, slide } });
 
+export interface Named {
+  id: string;
+  name: string;
+}
+
+export interface DiagramGallery {
+  layouts: (Named & { category: string })[];
+  colours: Named[];
+  styles: Named[];
+}
+
+export interface DiagramItem {
+  id: string;
+  /** `\n` starts a paragraph and U+000B breaks a line. */
+  text: string;
+  assistant: boolean;
+  children: DiagramItem[];
+}
+
+export interface Diagram {
+  layout: string;
+  colours: string;
+  style: string;
+  reversed: boolean;
+  items: DiagramItem[];
+}
+
+export const slidesDiagramGallery = () => invoke<DiagramGallery>(cmd("slides_diagram_gallery"));
+
+export const slidesDiagram = (handle: SlidesHandle, slide: number, shape: number) =>
+  invoke<Diagram>(cmd("slides_diagram"), { request: { handle, slide, shape } });
+
+export const slidesDiagramPicture = (
+  handle: SlidesHandle,
+  slide: number,
+  shape: number,
+  point: string,
+  path: WirePath
+) => invoke<SlidesChanged>(cmd("slides_diagram_picture"), { handle, slide, shape, point, path });
+
+export type DiagramOp =
+  | { type: "addPoint"; near?: string; place?: "after" | "before" | "below"; text: string }
+  | { type: "removePoint" | "promote" | "demote"; point: string }
+  | { type: "movePoint"; point: string; by: number }
+  | { type: "setText"; point: string; text: string }
+  | { type: "reverse" | "toShapes" }
+  | { type: "setLayout" | "fromText"; layout: string }
+  | { type: "setColours"; colours: string }
+  | { type: "setStyle"; style: string };
+
 export type RichEdit =
+  | { type: "object"; slide: number; op: { type: "insertDiagram"; layout: string; at: SlideBox } }
+  | { type: "diagram"; slide: number; shape: number; op: DiagramOp }
   | { type: "comment"; slide: number; op: CommentOp }
   | EquationEdit
   | {

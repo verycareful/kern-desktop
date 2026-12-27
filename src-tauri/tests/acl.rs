@@ -1579,7 +1579,13 @@ const SLIDES_LIST_COMMANDS: [&str; 3] =
     ["slides_layouts", "slides_objects", "slides_object_details"];
 
 /// What the panels and dialogs of a deck's rich content read.
-const SLIDES_RICH_COMMANDS: [&str; 2] = ["slides_comments", "slides_header_footer"];
+const SLIDES_RICH_COMMANDS: [&str; 5] = [
+    "slides_comments",
+    "slides_header_footer",
+    "slides_diagram",
+    "slides_diagram_gallery",
+    "slides_diagram_picture",
+];
 
 /// What New presentation in a folder calls.
 const SLIDES_NEW_COMMANDS: [&str; 2] = ["slides_themes", "slides_new"];

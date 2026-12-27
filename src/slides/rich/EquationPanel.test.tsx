@@ -24,6 +24,7 @@ const show = () =>
     <EquationPanel
       session={session}
       view={view}
+      layers={[]}
       handle={7}
       slide={256}
       edits={0}

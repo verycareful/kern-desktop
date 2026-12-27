@@ -383,6 +383,8 @@ export type SlideEdit =
 export interface SlidesChanged {
   /** Slides to be drawn again as a whole. */
   redrawn: number[];
+  /** The shapes an edit of objects made or changed. */
+  shapes?: number[];
   layers: { slide: number; layer: number; revision: number }[];
   slides: SlideInfo[] | null;
   caret: (TextPos & { target: TextTarget }) | null;

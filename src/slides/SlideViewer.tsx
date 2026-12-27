@@ -692,6 +692,7 @@ function DeckBody({
           <RichViews
             open={rich}
             view={textView}
+            layers={load.content?.layers ?? []}
             session={session}
             handle={handle}
             slide={slide.id}

@@ -22,6 +22,7 @@ test("the dialog opens with what the slide has and writes it to this slide", asy
     <HeaderFooterDialog
       session={{ send } as unknown as TextSession}
       view={{ selection: { kind: "none" } } as TextView}
+      layers={[]}
       handle={7}
       slide={256}
       edits={0}
