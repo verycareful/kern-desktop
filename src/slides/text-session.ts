@@ -1072,7 +1072,9 @@ export class TextSession {
           ? byRotateHandle(held.rect, local)
             ? "turn"
             : (handleAt(held.rect, local) ??
-              (held.kind === "model" && bySpinHandle(held.rect, local) ? "spin" : null))
+              (held.kind === "model" && !this.host.readOnly() && bySpinHandle(held.rect, local)
+                ? "spin"
+                : null))
           : null;
     if (held && handle) {
       // The press put the keyboard on the slide; saying the selection again takes it back.
@@ -1176,7 +1178,6 @@ export class TextSession {
     }
     const [x, y, width, height] = layer.rect;
     if (grab.handle === "spin") {
-      if (this.refused()) return;
       const shape = shapeOf(layer.id);
       grab.turns ??= (await slidesModelInfo(this.host.handle, this.host.slide(), shape)).turns;
       const drag = spunBy(layer.rect, toLayer(layer, grab.from), toLayer(layer, at));

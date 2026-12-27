@@ -61,20 +61,22 @@ export function ModelPanel(props: RichProps) {
               </button>
             ))}
           </section>
-          {AXES.map((axis, at) => (
-            <TurnField
-              // A turn made elsewhere starts the field over with it.
-              key={`${axis}/${info.value!.turns[at]}`}
-              label={`${axis} rotation`}
-              degrees={info.value!.turns[at]!}
-              disabled={readOnly}
-              onSet={(degrees) => {
-                const turns: Turns = [...info.value!.turns];
-                turns[at] = degrees;
-                set(turns);
-              }}
-            />
-          ))}
+          <div className="kern-slide-dialog-fields">
+            {AXES.map((axis, at) => (
+              <TurnField
+                // A turn made elsewhere starts the field over with it.
+                key={`${axis}/${info.value!.turns[at]}`}
+                label={`${axis} rotation`}
+                degrees={info.value!.turns[at]!}
+                disabled={readOnly}
+                onSet={(degrees) => {
+                  const turns: Turns = [...info.value!.turns];
+                  turns[at] = degrees;
+                  set(turns);
+                }}
+              />
+            ))}
+          </div>
           <button
             type="button"
             className="kern-button"
