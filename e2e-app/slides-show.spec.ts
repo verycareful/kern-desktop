@@ -136,9 +136,7 @@ describe("slide show", function () {
     await (await browser.$("button=End show")).click().catch(() => undefined);
   });
 
-  // Skipped: WebKitGTK asks the kern-media scheme for the clip and then refuses the source, so
-  // no clip plays from it.
-  it.skip("a_clip_in_the_deck_is_read_and_decoded_through_kern_media", async () => {
+  it("a_clip_in_the_deck_is_read_and_decoded_by_the_system", async () => {
     const file = path.join(testDir("slides-clip"), "talk.pptx");
     writeFileSync(file, deck(["First"], true));
     expect(kern([file]).status).toBe(0);

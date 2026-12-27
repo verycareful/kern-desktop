@@ -11,6 +11,9 @@ import { readSlideFrame, type SlideInfo, type SlidePicture, type SlidesHandle } 
 
 const cmd = (name: string) => `plugin:kernkraft-tauri|${name}`;
 
+/** The bytes of the little-endian length at the head of an answer of bytes. */
+const FRAME_LENGTH_BYTES = 4;
+
 export interface ShowConfig {
   handle: SlidesHandle;
   /** The slide to begin on; null for the first shown. */
@@ -250,9 +253,20 @@ export interface MediaClip {
 export const slidesMedia = (handle: SlidesHandle, slide: number) =>
   invoke<{ clips: MediaClip[] }>(cmd("slides_media"), { handle, slide });
 
-/** Where the show's window reads a clip's bytes from. */
-export const mediaUrl = (handle: SlidesHandle, slide: number, shape: number): string =>
-  `kern-media://localhost/${handle}/${slide}/${shape}`;
+/** The `size` bytes of a clip the deck holds. */
+export const slidesMediaBytes = async (
+  handle: SlidesHandle,
+  slide: number,
+  shape: number,
+  size: number
+): Promise<Uint8Array<ArrayBuffer>> => {
+  const frame = await invokeBytes(cmd("slides_media_bytes"), {
+    request: { handle, slide, shape, from: 0, length: size },
+  });
+  // The length of the answer's head, the head and then the bytes, as a picture comes.
+  const head = new DataView(frame.buffer, frame.byteOffset).getUint32(0, true);
+  return new Uint8Array(frame.subarray(FRAME_LENGTH_BYTES + head));
+};
 
 // The animations and the transition of a slide, as the editor lists and changes them.
 

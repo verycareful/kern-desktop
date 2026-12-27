@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  mediaUrl,
   slidesMedia,
+  slidesMediaBytes,
   toWireError,
   type MediaClip,
   type SlideLayer,
@@ -100,6 +100,29 @@ function Clip(props: {
     problem.current = props.onProblem;
   });
   const linked = !clip.source.embedded;
+  // The system's player takes no scheme of the app's own, so the whole clip is read into the
+  // page and played from there.
+  const [url, setUrl] = useState<string>();
+  /** A press that came before the bytes did. */
+  const wanted = useRef(clip.start === "automatically");
+  useEffect(() => {
+    if (!clip.source.embedded) return;
+    const { size, contentType } = clip.source;
+    let current = true;
+    let made: string | undefined;
+    slidesMediaBytes(handle, held.slide, clip.shape, size).then(
+      (bytes) => {
+        if (!current) return;
+        made = URL.createObjectURL(new Blob([bytes], { type: contentType }));
+        setUrl(made);
+      },
+      (e: unknown) => current && problem.current(errorText(toWireError(e)))
+    );
+    return () => {
+      current = false;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [handle, held.slide, clip]);
   const cannot = () => {
     const kind = clip.source.embedded ? clip.source.contentType : "a linked file";
     problem.current(`Kern cannot play ${clip.name} (${kind}): the system's web view refused it.`);
@@ -111,16 +134,19 @@ function Clip(props: {
     void el.play()?.catch(cannot);
   };
   useEffect(() => {
-    if (clip.start === "automatically" && !linked) play();
-    // Once, when the clip comes on screen.
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!url || !wanted.current) return;
+    wanted.current = false;
+    play();
+    // Once, when the clip's bytes are there.
+  }, [url]); // eslint-disable-line react-hooks/exhaustive-deps
   const seen = useRef(pressed);
   useEffect(() => {
     if (pressed === seen.current) return;
     seen.current = pressed;
     if (linked) {
       problem.current(`${clip.name} is a linked file outside the presentation, not opened.`);
-    } else if (player.current?.paused) play();
+    } else if (!url) wanted.current = !wanted.current;
+    else if (player.current?.paused) play();
     else player.current?.pause();
   }, [pressed]); // eslint-disable-line react-hooks/exhaustive-deps
   if (linked) return null;
@@ -131,7 +157,7 @@ function Clip(props: {
       className="kern-show-media"
       data-testid="show-media"
       data-playing={playing && here && clip.kind === "video"}
-      src={mediaUrl(handle, held.slide, clip.shape)}
+      src={url}
       preload="auto"
       muted={clip.mute}
       loop={clip.loop && !clip.trimStart && !clip.trimEnd}

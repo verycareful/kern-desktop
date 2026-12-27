@@ -17,6 +17,7 @@ const ipc = vi.hoisted(() => ({
   tellShow: vi.fn(),
   onShow: vi.fn(),
   slidesMedia: vi.fn(),
+  slidesMediaBytes: vi.fn(),
 }));
 vi.mock("../../ipc", async (orig) => ({ ...(await orig<typeof import("../../ipc")>()), ...ipc }));
 
@@ -222,4 +223,33 @@ test("a step gone back to shows as it ended and is not played again", async () =
   );
   await press("ArrowLeft");
   expect(ipc.slidesFrame).toHaveBeenLastCalledWith(7, 256, 0, undefined, []);
+});
+
+test("a clip is read into the page and played from there", async () => {
+  const made = vi.fn(() => "blob:clip");
+  const revoked = vi.fn();
+  Object.assign(URL, { createObjectURL: made, revokeObjectURL: revoked });
+  ipc.slidesMedia.mockResolvedValue({
+    clips: [
+      {
+        shape: 9,
+        name: "Chime",
+        kind: "audio",
+        source: { embedded: true, contentType: "audio/wav", size: 3 },
+        trimStart: 0,
+        trimEnd: 0,
+        volume: 1,
+        mute: false,
+        start: "whenClicked",
+        loop: false,
+        acrossSlides: false,
+      },
+    ],
+  });
+  ipc.slidesMediaBytes.mockResolvedValue(new Uint8Array([1, 2, 3]));
+  await start();
+  expect(ipc.slidesMediaBytes).toHaveBeenCalledWith(7, 256, 9, 3);
+  expect(screen.getByTestId("show-media")).toHaveAttribute("src", "blob:clip");
+  cleanup();
+  expect(revoked).toHaveBeenCalledWith("blob:clip");
 });
