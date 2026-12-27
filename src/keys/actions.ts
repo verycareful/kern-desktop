@@ -2537,6 +2537,7 @@ const slideTextActions: Action[] = [
   slideInsert("panel", "Objects and format panel", (_, d) => d.togglePanel()),
   slideRich("comments", "Comments", "View", ["Ctrl+Alt+M"]),
   slideRich("equation", "Equation…", "Insert", ["Alt+="], true),
+  slideRich("chart", "Chart…", "Insert", [], true),
   slideRich("diagram", "SmartArt…", "Insert", [], true),
   slideRich("headerFooter", "Header and footer…", "Insert", [], true),
   slideObject("copy", "Copy objects", (s) => s.copyObjects()),

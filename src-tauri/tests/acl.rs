@@ -1579,7 +1579,8 @@ const SLIDES_LIST_COMMANDS: [&str; 3] =
     ["slides_layouts", "slides_objects", "slides_object_details"];
 
 /// What the panels and dialogs of a deck's rich content read.
-const SLIDES_RICH_COMMANDS: [&str; 5] = [
+const SLIDES_RICH_COMMANDS: [&str; 6] = [
+    "slides_chart_data",
     "slides_comments",
     "slides_header_footer",
     "slides_diagram",

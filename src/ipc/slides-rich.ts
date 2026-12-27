@@ -112,7 +112,36 @@ export type DiagramOp =
   | { type: "setColours"; colours: string }
   | { type: "setStyle"; style: string };
 
+export type CellValue = number | string | null;
+
+export const slidesChartData = (handle: SlidesHandle, slide: number, shape: number) =>
+  invoke<{ sheet: string; cells: CellValue[][] }>(cmd("slides_chart_data"), {
+    request: { handle, slide, shape },
+  });
+
+export type ChartStacking = "none" | "stacked" | "percent";
+
+export type ChartPart =
+  | { type: "title"; text: string }
+  | { type: "legend"; at: "right" | "left" | "top" | "bottom" | null }
+  | { type: "dataLabels" | "gridlines"; shown: boolean }
+  | { type: "axisTitle"; axis: "category" | "value"; text: string };
+
+export type ChartOp =
+  | { type: "setCells"; cells: { reference: string; value: CellValue }[] }
+  | { type: "setRange"; range: string }
+  | { type: "switchRowsColumns" }
+  | { type: "setKind"; kind: string; stacking?: ChartStacking }
+  | { type: "setStyle"; style: number }
+  | { type: "setPart"; part: ChartPart };
+
 export type RichEdit =
+  | {
+      type: "object";
+      slide: number;
+      op: { type: "insertChart"; kind: string; stacking: ChartStacking; at: SlideBox };
+    }
+  | { type: "chart"; slide: number; shape: number; op: ChartOp }
   | { type: "object"; slide: number; op: { type: "insertDiagram"; layout: string; at: SlideBox } }
   | { type: "diagram"; slide: number; shape: number; op: DiagramOp }
   | { type: "comment"; slide: number; op: CommentOp }

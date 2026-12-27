@@ -432,3 +432,12 @@
   grid-template-columns: repeat(auto-fill, minmax(3rem, 1fr));
   gap: 2px;
 }
+
+.kern-slide-grid-data {
+  overflow: auto;
+  max-height: 40vh;
+}
+
+.kern-slide-grid-data input {
+  width: 6rem;
+}
