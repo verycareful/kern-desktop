@@ -2432,6 +2432,8 @@ const STEP_NAMES: Record<string, string> = {
   resetSlide: "resetting",
   section: "section",
   pasteSlides: "pasting slides",
+  insertModel: "3D model",
+  turnModel: "turning the model",
   slideSize: "slide size",
   background: "background",
   notes: "notes",
@@ -2541,6 +2543,7 @@ const slideTextActions: Action[] = [
   ),
   slideInsert("line", "Insert line", (s) => s.insertObject({ kind: "line" })),
   slideInsert("picture", "Insert picture…", (s) => s.insertPicture()),
+  slideInsert("model", "Insert 3D model…", (s) => s.insertModel()),
   slideInsert("table", "Insert table…", (_, d) => d.openTable()),
   ...(
     [

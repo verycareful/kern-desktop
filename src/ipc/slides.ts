@@ -68,6 +68,7 @@ export type LayerKind =
   | "chart"
   | "diagram"
   | "object"
+  | "model"
   | "other";
 
 /** One object of a slide, drawn upright; the app turns it about the middle of `rect`. */
@@ -465,6 +466,17 @@ export const slidesInsertPicture = (
   path: WirePath,
   at: SlideBox
 ) => invoke<SlidesChanged>(cmd("slides_insert_picture"), { handle, slide, path, at });
+
+/** Asks for a 3-D model file (binary glTF). Null when the chooser is closed. */
+export const pickModel = (title: string) => invoke<WirePath | null>("pick_model", { title });
+
+/** Puts the `.glb` model on a slide, fitted into the box. */
+export const slidesInsertModel = (
+  handle: SlidesHandle,
+  slide: number,
+  path: WirePath,
+  at: SlideBox
+) => invoke<SlidesChanged>(cmd("slides_insert_model"), { handle, slide, path, at });
 
 /** A line a dragged object snaps to: the slide's edges and middles and other objects'. */
 export interface Guide {

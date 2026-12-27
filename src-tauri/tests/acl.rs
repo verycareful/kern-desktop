@@ -91,6 +91,7 @@ fn env(label: &str) -> Env {
             kern_lib::pick::pick_pdfs,
             kern_lib::pick::pick_picture,
             kern_lib::pick::pick_captions,
+            kern_lib::pick::pick_model,
             kern_lib::slide_picture::paste_picture_stage,
             kern_lib::slide_picture::paste_picture_discard,
             kern_lib::slide_picture::picture_size,
@@ -1312,12 +1313,13 @@ const PDF_VIEW_COMMANDS: [&str; 16] = [
 const PDF_FILE_COMMANDS: [&str; 3] = ["pdf_merge", "pdf_extract", "pdf_split"];
 
 /// Kern's own file chooser commands (pick.rs), which the page operations use to name files.
-const PICK_COMMANDS: [&str; 5] = [
+const PICK_COMMANDS: [&str; 6] = [
     "pick_pdfs",
     "pick_folder",
     "pick_save_pdf",
     "pick_picture",
     "pick_captions",
+    "pick_model",
 ];
 
 /// What putting a picture on a slide calls beyond the chooser: the clipboard's picture, staged and
@@ -1599,6 +1601,34 @@ const SLIDES_RICH_COMMANDS: [&str; 7] = [
     "slides_diagram_gallery",
     "slides_diagram_picture",
 ];
+
+/// What a deck's 3-D models add: putting one on a slide, asking what it carries and drawing it
+/// turned or partway through an animation.
+const SLIDES_MODEL_COMMANDS: [&str; 3] = [
+    "slides_insert_model",
+    "slides_model_info",
+    "slides_model_picture",
+];
+
+#[test]
+fn the_windows_that_edit_decks_may_work_with_3d_models_and_the_show_may_only_draw_them() {
+    for (label, allowed) in [
+        ("doc-1", &SLIDES_MODEL_COMMANDS[..]),
+        ("editor-1", &SLIDES_MODEL_COMMANDS[..]),
+        ("show", &SLIDES_MODEL_COMMANDS[1..]),
+        ("settings", &[]),
+    ] {
+        let e = env(label);
+        for cmd in SLIDES_MODEL_COMMANDS {
+            let answered = invoke(&e, &kernkraft(cmd), json!({}));
+            let refused = answered
+                .err()
+                .and_then(|err| err.as_str().map(|s| s.contains("not allowed")))
+                .unwrap_or(false);
+            assert_eq!(!refused, allowed.contains(&cmd), "{label} {cmd}");
+        }
+    }
+}
 
 /// What New presentation in a folder calls.
 const SLIDES_NEW_COMMANDS: [&str; 2] = ["slides_themes", "slides_new"];

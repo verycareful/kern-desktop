@@ -17,6 +17,8 @@ import {
   slidesCopy,
   slidesGuides,
   slidesInsertPicture,
+  slidesInsertModel,
+  pickModel,
   pickPicture,
   pictureSize,
   pastePictureStage,
@@ -81,7 +83,7 @@ import {
   holding,
   snapped,
 } from "./object-model";
-import { insertion, pictureBox, type Insertion, type SlideSize } from "./insert-model";
+import { insertion, modelBox, pictureBox, type Insertion, type SlideSize } from "./insert-model";
 import {
   blockOf,
   inCell,
@@ -628,6 +630,20 @@ export class TextSession {
       const slide = this.host.slide();
       const at = pictureBox(this.host.size(), picked.width, picked.height);
       await this.adding(slide, () => this.insertFile(slide, picked.path, at));
+    });
+  }
+
+  /** Asks for a 3-D model file and puts it in the middle of the slide in view. */
+  insertModel(): void {
+    this.run(async () => {
+      if (this.refused()) return;
+      const path = await pickModel("Insert 3D model");
+      if (!path) return;
+      const slide = this.host.slide();
+      const at = modelBox(this.host.size());
+      await this.adding(slide, () =>
+        this.put(() => slidesInsertModel(this.host.handle, slide, path, at))
+      );
     });
   }
 
@@ -1497,8 +1513,13 @@ export class TextSession {
     });
   }
 
-  private async insertFile(slide: number, path: WirePath, at: SlideBox) {
-    const answer = await slidesInsertPicture(this.host.handle, slide, path, at);
+  private insertFile(slide: number, path: WirePath, at: SlideBox) {
+    return this.put(() => slidesInsertPicture(this.host.handle, slide, path, at));
+  }
+
+  /** A change made by a command of its own, told to the host unless the deck closed meanwhile. */
+  private async put(change: () => Promise<SlidesChanged>): Promise<SlidesChanged | null> {
+    const answer = await change();
     if (this.closed) return null;
     this.host.changed(answer);
     return answer;

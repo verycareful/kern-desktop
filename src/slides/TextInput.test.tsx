@@ -19,6 +19,8 @@ const ipc = vi.hoisted(() => ({
   slidesGuides: vi.fn(),
   slidesInsertPicture: vi.fn(),
   pickPicture: vi.fn(),
+  pickModel: vi.fn(),
+  slidesInsertModel: vi.fn(),
   pastePictureStage: vi.fn(),
   pastePictureDiscard: vi.fn(),
   slidesUndo: vi.fn(),
@@ -854,6 +856,28 @@ test("a_closed_chooser_inserts_nothing", async () => {
   await waitFor(() => expect(ipc.pickPicture).toHaveBeenCalled());
   await settled();
   expect(ipc.slidesInsertPicture).not.toHaveBeenCalled();
+  unmount();
+});
+
+test("a_chosen_model_goes_mid_slide_half_as_high_as_the_slide", async () => {
+  const file = p("/home/a/duck.glb");
+  ipc.pickModel.mockResolvedValue(file);
+  ipc.slidesInsertModel.mockResolvedValue(answer({ undo: "insertModel" }));
+  const { unmount } = await intoText();
+  act(() => void runAction(getAction("slides.insert.model"), currentContext()));
+  await waitFor(() => expect(ipc.slidesInsertModel).toHaveBeenCalledTimes(1));
+  // A square half as high as the 960 by 540 slide, in its middle.
+  expect(ipc.slidesInsertModel).toHaveBeenCalledWith(7, 256, file, [345, 135, 270, 270]);
+  unmount();
+});
+
+test("a_closed_model_chooser_inserts_nothing", async () => {
+  ipc.pickModel.mockResolvedValue(null);
+  const { unmount } = await intoText();
+  act(() => void runAction(getAction("slides.insert.model"), currentContext()));
+  await waitFor(() => expect(ipc.pickModel).toHaveBeenCalled());
+  await settled();
+  expect(ipc.slidesInsertModel).not.toHaveBeenCalled();
   unmount();
 });
 

@@ -41,6 +41,15 @@ export function pictureBox(slide: SlideSize, width: number, height: number): Sli
   return middle(slide, w * by, h * by);
 }
 
+/** The share of the slide's shorter side the box of a new 3-D model takes. */
+const MODEL_SHARE = 1 / 2;
+
+/** The box of a new 3-D model: a square mid slide, which the engine fits the model into. */
+export function modelBox(slide: SlideSize): SlideBox {
+  const side = Math.min(slide.width, slide.height) * MODEL_SHARE;
+  return middle(slide, side, side);
+}
+
 const middle = (slide: SlideSize, width: number, height: number): SlideBox => [
   (slide.width - width) / 2,
   (slide.height - height) / 2,

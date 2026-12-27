@@ -2,7 +2,8 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 
 //! The system's file chooser, for the operations that name files: the files Merge joins, the
-//! folder Split writes into, where Extract and Merge write, and the picture put on a slide.
+//! folder Split writes into, where Extract and Merge write, and the picture, captions or 3-D model
+//! put on a slide.
 //!
 //! The chooser is the `dialog` plugin's builder, called from Kern's own commands and not through
 //! the plugin's `open` and `save` commands. Those two add every file and folder they return to the
@@ -100,6 +101,19 @@ pub async fn pick_captions<R: Runtime>(
     title: String,
 ) -> Result<Option<WirePath>, WireError> {
     let builder = start_in(&window, &title, &None)?.add_filter("WebVTT captions", &["vtt"]);
+    builder
+        .blocking_pick_file()
+        .map(|picked| path_of(picked).map(|path| WirePath::from(path.as_path())))
+        .transpose()
+}
+
+/// Asks for a 3-D model in binary glTF. `None` when the chooser is closed.
+#[tauri::command]
+pub async fn pick_model<R: Runtime>(
+    window: WebviewWindow<R>,
+    title: String,
+) -> Result<Option<WirePath>, WireError> {
+    let builder = start_in(&window, &title, &None)?.add_filter("3D models", &["glb", "GLB"]);
     builder
         .blocking_pick_file()
         .map(|picked| path_of(picked).map(|path| WirePath::from(path.as_path())))
