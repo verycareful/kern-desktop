@@ -86,6 +86,9 @@ const COMMANDS: &[&str] = &[
     "linked_file",
     "heading_ask",
     "heading_take",
+    "show_start",
+    "show_info",
+    "show_end",
 ];
 
 fn main() {

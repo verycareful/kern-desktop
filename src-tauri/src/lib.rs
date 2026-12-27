@@ -23,6 +23,7 @@ pub mod print_settings;
 pub mod remove;
 pub mod restart;
 pub mod session;
+pub mod show;
 pub mod slide_picture;
 pub mod spelling_language;
 pub mod store;
@@ -84,6 +85,8 @@ pub fn run() {
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(StateFlags::all() - StateFlags::MAXIMIZED)
+                // The show covers its screen each time; it has no place to keep.
+                .with_denylist(&[show::SHOW])
                 .build(),
         )
         // Hands an address in a PDF's link to the application the system picks. A window may use
@@ -104,6 +107,7 @@ pub fn run() {
             whats_new::record_first_launch(app.handle());
             app.manage(windows::WindowState::default());
             app.manage(compact::CompactState::from_env());
+            app.manage(show::Shows::default());
             app.manage(linked_file::HeadingState::default());
             session::manage(app.handle());
             if let Err(e) = windows::announce_releases(app.handle()) {
@@ -226,6 +230,9 @@ pub fn run() {
             linked_file::linked_file,
             linked_file::heading_ask,
             linked_file::heading_take,
+            show::show_start,
+            show::show_info,
+            show::show_end,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Kern")

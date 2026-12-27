@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, expect, test, vi } from "vitest";
+import type { ShowMove, Standing } from "../../ipc";
+
+const ipc = vi.hoisted(() => ({
+  showInfo: vi.fn(),
+  showEnd: vi.fn(),
+  slidesShow: vi.fn(),
+  slidesFrame: vi.fn(),
+  slidesSlide: vi.fn(),
+  slidesRenderPart: vi.fn(),
+  slidesStill: vi.fn(),
+  slidesTransition: vi.fn(),
+  openUrl: vi.fn(),
+}));
+vi.mock("../../ipc", async (orig) => ({ ...(await orig<typeof import("../../ipc")>()), ...ipc }));
+
+import { clickCommand, keyCommand } from "./show-input";
+import { restingMatrix, triangleMatrix } from "./show-geometry";
+import { ShowWindow } from "./ShowWindow";
+
+const SLIDES = [
+  { id: 256, name: "Title", hidden: false },
+  { id: 257, name: "Plan", hidden: true },
+  { id: 258, name: "End", hidden: false },
+];
+
+const standing = (move: ShowMove, over: Partial<Standing> = {}): Standing => ({
+  move,
+  slide: 256,
+  step: 0,
+  clicks: 0,
+  duration: 0,
+  fired: [],
+  triggers: [],
+  following: null,
+  advanceAfter: null,
+  transition: null,
+  blank: null,
+  presenter: false,
+  kiosk: false,
+  ...over,
+});
+
+const arrive = standing({ type: "slide", from: null, to: 256, forward: true });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  ipc.showInfo.mockResolvedValue({
+    handle: 7,
+    from: null,
+    presenter: false,
+    width: 960,
+    height: 540,
+    slides: SLIDES,
+  });
+  ipc.showEnd.mockResolvedValue(undefined);
+  ipc.slidesFrame.mockResolvedValue({ duration: 0, layers: [] });
+  ipc.slidesSlide.mockResolvedValue({ background: null, layers: [], notes: "" });
+  ipc.slidesShow.mockResolvedValueOnce(arrive);
+});
+
+const press = async (key: string) => {
+  await act(async () => {
+    fireEvent.keyDown(window, { key });
+  });
+};
+
+const start = async () => {
+  await act(async () => {
+    render(<ShowWindow />);
+  });
+};
+
+test("the last click ends on a black slide then leaves", async () => {
+  await start();
+  ipc.slidesShow.mockResolvedValueOnce(standing({ type: "end" }, { slide: null }));
+  await press(" ");
+  expect(screen.getByTestId("show-end")).toHaveTextContent("End of slide show");
+  expect(ipc.showEnd).not.toHaveBeenCalled();
+  ipc.slidesShow.mockResolvedValueOnce(standing({ type: "exit" }, { slide: null }));
+  await press(" ");
+  expect(ipc.showEnd).toHaveBeenCalledWith(7);
+});
+
+test("escape ends the show", async () => {
+  await start();
+  await press("Escape");
+  expect(ipc.showEnd).toHaveBeenCalledWith(7);
+});
+
+test("a link asks before it opens, and a program is never run", async () => {
+  await start();
+  ipc.slidesShow.mockResolvedValueOnce(standing({ type: "url", url: "https://example.org/a" }));
+  await press(" ");
+  expect(screen.getByRole("alertdialog")).toHaveTextContent("https://example.org/a");
+  expect(ipc.openUrl).not.toHaveBeenCalled();
+  await press("Escape");
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(ipc.showEnd).not.toHaveBeenCalled();
+  ipc.slidesShow.mockResolvedValueOnce(standing({ type: "refused", why: "program", macro: null }));
+  await press(" ");
+  expect(screen.getByRole("status")).toHaveTextContent("Kern does not run programs");
+});
+
+test("keys ask for moves, numbers go to a slide and Home skips hidden ones", () => {
+  const state = { digits: "" };
+  expect(keyCommand("PageDown", state, SLIDES)).toEqual({ type: "next" });
+  expect(keyCommand("PageUp", state, SLIDES)).toEqual({ type: "previous" });
+  expect(keyCommand(".", state, SLIDES)).toEqual({ type: "blank", colour: "black" });
+  expect(keyCommand("w", state, SLIDES)).toEqual({ type: "blank", colour: "white" });
+  expect(keyCommand("2", state, SLIDES)).toBeNull();
+  expect(keyCommand("Enter", state, SLIDES)).toEqual({ type: "goTo", slide: 257 });
+  expect(keyCommand("Enter", state, SLIDES)).toEqual({ type: "next" });
+  expect(keyCommand("End", state, SLIDES)).toEqual({ type: "goTo", slide: 258 });
+});
+
+test("a click names the front most object under it", () => {
+  const layer = (id: number) => ({
+    id,
+    revision: 1,
+    rect: [10, 10, 100, 100] as [number, number, number, number],
+    bounds: [10, 10, 100, 100] as [number, number, number, number],
+    rotation: 0,
+    flip: [false, false] as [boolean, boolean],
+    kind: "shape" as const,
+    name: "",
+    alt: "",
+  });
+  const layers = [layer(2 ** 32 + 4), layer(3 * 2 ** 32 + 9)];
+  expect(clickCommand(layers, [50, 50])).toEqual({
+    type: "click",
+    origin: "slide",
+    shape: 9,
+    at: [50, 50],
+  });
+  expect(clickCommand(layers, [500, 50])).toEqual({ type: "clickThrough" });
+});
+
+test("a turned layer and a transition triangle map as drawn", () => {
+  const turned = restingMatrix({
+    id: 1,
+    revision: 1,
+    rect: [0, 0, 10, 10],
+    bounds: [0, 0, 10, 10],
+    rotation: 90,
+    flip: [false, false],
+    kind: "shape",
+    name: "",
+    alt: "",
+  });
+  [0, 1, -1, 0, 10, 0].forEach((v, i) => expect(turned[i]).toBeCloseTo(v));
+  const moved = triangleMatrix(
+    [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+    ],
+    [
+      [5, 5],
+      [7, 5],
+      [5, 8],
+    ]
+  );
+  expect(moved).toEqual([2, 0, 0, 3, 5, 5]);
+});

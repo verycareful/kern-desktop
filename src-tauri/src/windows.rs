@@ -2560,12 +2560,14 @@ pub fn page_reloading<R: Runtime>(app: &AppHandle<R>, label: &str) {
 /// that is gone is forgotten.
 pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
     match event {
-        WindowEvent::CloseRequested { api, .. } => {
+        // The show has nothing to lose, so it closes without a question.
+        WindowEvent::CloseRequested { api, .. } if window.label() != crate::show::SHOW => {
             api.prevent_close();
             ask_to_close(window);
         }
         WindowEvent::Destroyed => {
             let app = window.app_handle();
+            crate::show::window_gone(app, window.label());
             crate::zoom::forget(app, window.label());
             crate::error_log::forget_webview(window.label());
             crate::session::window_gone(app, window.label());

@@ -44,6 +44,7 @@ const controller = (): SlidesController => ({
   focusTool: vi.fn(),
   slide: vi.fn(),
   canSlide: vi.fn(() => true),
+  present: vi.fn(),
 });
 
 const IDS = [
@@ -67,6 +68,21 @@ const openDeck = () => {
   useTabs.getState().openDoc(p("/a/talk.pptx"), "slides");
   return useTabs.getState().activeId as string;
 };
+
+test("f5_shows_the_deck_from_the_start_and_shift_f5_from_this_slide", () => {
+  useTabs.getState().openDoc(p("/a/talk.pptx"), "slides");
+  const id = useTabs.getState().activeId as string;
+  const c = controller();
+  const off = registerSlides(id, c);
+  expect(getAction("slides.show.start")!.keys).toEqual(["F5"]);
+  expect(getAction("slides.show.current")!.keys).toEqual(["Shift+F5"]);
+  runAction(getAction("slides.show.start")!, currentContext());
+  runAction(getAction("slides.show.current")!, currentContext());
+  expect(c.present).toHaveBeenNthCalledWith(1, "start");
+  expect(c.present).toHaveBeenNthCalledWith(2, "current");
+  expect(findDuplicateBindings()).toEqual([]);
+  off();
+});
 
 test("the_deck_actions_run_on_the_viewer_of_the_active_deck", () => {
   const id = openDeck();

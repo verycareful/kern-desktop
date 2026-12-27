@@ -24,6 +24,8 @@ export interface SlidesController {
   /** The verb has something to do now. */
   canSlide(verb: SlideVerb): boolean;
   toggleNotes(): void;
+  /** Starts the slide show, from the first slide shown or from the one in view. */
+  present(from: "start" | "current"): void;
   toggleGrid(): void;
   /** Reads the file again. */
   reload(): void;

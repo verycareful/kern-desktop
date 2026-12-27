@@ -13,3 +13,4 @@ export * from "./slides-rich";
 export * from "./spell";
 export * from "./wire-path";
 export * from "./window-label";
+export * from "./slides-show";

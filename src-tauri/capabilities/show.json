@@ -1,0 +1,22 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "show",
+  "description": "Capability for the slide show's window: what it is to show and ending it (show_info, show_end), the engine's show, frames, transitions and pictures of the deck (slides_show, slides_frame, slides_transition, slides_still, slides_morph_picture, slides_slide, slides_render), the theme, and a link the person agrees to open (open_url, which takes web, mail and phone addresses only). It changes nothing in the deck and reaches no file.",
+  "windows": ["show"],
+  "permissions": [
+    "core:default",
+    "allow-show-info",
+    "allow-show-end",
+    "allow-log-error",
+    "allow-settings-get",
+    "kernkraft-tauri:allow-theme-get",
+    "kernkraft-tauri:allow-open-url",
+    "kernkraft-tauri:allow-slides-show",
+    "kernkraft-tauri:allow-slides-frame",
+    "kernkraft-tauri:allow-slides-transition",
+    "kernkraft-tauri:allow-slides-still",
+    "kernkraft-tauri:allow-slides-morph-picture",
+    "kernkraft-tauri:allow-slides-slide",
+    "kernkraft-tauri:allow-slides-render"
+  ]
+}

@@ -40,6 +40,7 @@ fn env(label: &str) -> Env {
         .plugin(zoom::plugin())
         .manage(kern_lib::linked_file::HeadingState::default())
         .manage(kern_lib::compact::CompactState::default())
+        .manage(kern_lib::show::Shows::default())
         .manage(StoreState::new(Store::new(config, state)))
         // Focus through Tauri only: the mock runtime has no GTK window.
         .manage(WindowState::new(kern_lib::windows::ADOPT_TIMEOUT))
@@ -100,6 +101,9 @@ fn env(label: &str) -> Env {
             kern_lib::linked_file::linked_file,
             kern_lib::linked_file::heading_ask,
             kern_lib::linked_file::heading_take,
+            kern_lib::show::show_start,
+            kern_lib::show::show_info,
+            kern_lib::show::show_end,
         ])
         .build(tauri::generate_context!())
         .unwrap();
@@ -1808,4 +1812,54 @@ fn only_the_windows_that_browse_folders_may_make_a_book_or_a_pdf() {
             assert!(refused(&e, cmd), "{label} {cmd}");
         }
     }
+}
+
+/// A show is started by a window that holds a deck, is one at a time, and its
+/// own window may draw the deck and do nothing to it.
+#[test]
+fn a_show_is_started_by_a_deck_window_and_reads_only() {
+    let env = env("editor-1");
+    let config = json!({ "config": {
+        "handle": 7, "from": null, "presenter": false,
+        "width": 960.0, "height": 540.0, "slides": []
+    } });
+    invoke(&env, "show_start", config.clone()).unwrap();
+    let again = invoke(&env, "show_start", config).unwrap_err();
+    assert_eq!(again["kind"], "Busy");
+    let show = tauri::Manager::get_webview_window(&env.app, "show").unwrap();
+    let ask = |cmd: &str, args: Value| {
+        get_ipc_response(
+            &show,
+            InvokeRequest {
+                cmd: cmd.to_string(),
+                callback: CallbackFn(0),
+                error: CallbackFn(1),
+                url: "tauri://localhost".parse().unwrap(),
+                body: InvokeBody::Json(args),
+                headers: Default::default(),
+                invoke_key: INVOKE_KEY.to_string(),
+            },
+        )
+        .map(|body| body.deserialize::<Value>().unwrap())
+    };
+    assert_eq!(ask("show_info", json!({})).unwrap()["handle"], 7);
+    for denied in ["slides_edit", "slides_save", "slides_open", "show_start"] {
+        let cmd = if denied.starts_with("slides_") {
+            format!("plugin:kernkraft-tauri|{denied}")
+        } else {
+            denied.to_owned()
+        };
+        let refused = ask(&cmd, json!({})).unwrap_err().to_string();
+        assert!(refused.contains("not allowed"), "{denied}: {refused}");
+    }
+    // The engine answers for itself: no such deck is open here.
+    let drawn = ask(
+        "plugin:kernkraft-tauri|slides_show",
+        json!({ "request": { "handle": 7, "op": { "type": "next" } } }),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(!drawn.contains("not allowed"), "{drawn}");
+    // The window that holds the deck ends it too.
+    invoke(&env, "show_end", json!({ "handle": 7 })).unwrap();
 }

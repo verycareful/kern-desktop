@@ -34,6 +34,11 @@ export function isSettingsWindow(): boolean {
   return currentWindowLabel() === "settings";
 }
 
+/** Whether this page is the window of a slide show. */
+export function isShowWindow(): boolean {
+  return currentWindowLabel() === "show";
+}
+
 /** The label tabs of this window are registered under: the page's own, or "main" in the browser preview. */
 export function tabWindow(): string {
   return currentWindowLabel() ?? "main";

@@ -11,6 +11,8 @@ import {
 } from "react";
 import {
   slidesCopySlides,
+  showEnd,
+  showStart,
   slidesDesign,
   toWireError,
   type Location,
@@ -258,9 +260,16 @@ function DeckBody({
     setPlace({ id: slides[shown]!.id, index: shown });
   }
   const slidesNow = useRef(slides);
+  const shownNow = useRef(shown);
   useLayoutEffect(() => {
     slidesNow.current = slides;
+    shownNow.current = shown;
   });
+  // A show of this deck ends with it: the engine's deck it reads is closed.
+  useEffect(() => {
+    if (handle === undefined) return;
+    return () => void showEnd(handle)?.catch(() => undefined);
+  }, [handle]);
   const setCurrent = useCallback((to: number | ((at: number) => number)) => {
     setPlace((old) => {
       const list = slidesNow.current;
@@ -580,6 +589,20 @@ function DeckBody({
         canSlide: (verb) => slideNow.current.canSlide(verb),
         toggleNotes: () =>
           patch(tabId, { notes: !(useSlidesView.getState().byTab[tabId]?.notes ?? true) }),
+        present: (from) => {
+          const at = deckNow.current;
+          if (at.handle === undefined) return;
+          showStart({
+            handle: at.handle,
+            from: from === "current" ? (slidesNow.current[shownNow.current]?.id ?? null) : null,
+            presenter: false,
+            width: at.width,
+            height: at.height,
+            slides: at.slides,
+          }).catch((e: unknown) =>
+            useOps.getState().notify(`The slide show did not start: ${errorText(toWireError(e))}`)
+          );
+        },
         reload: () => deckNow.current.askReload(),
         canReload: () => deckNow.current.phase === "ready",
         canView: () => deckNow.current.phase === "ready",
