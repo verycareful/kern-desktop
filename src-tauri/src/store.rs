@@ -304,6 +304,9 @@ pub struct Settings {
     pub spelling_language: Option<String>,
     /// The words the user added to the dictionary; they count in every language.
     pub spelling_words: Vec<String>,
+    /// The name written on the user's comments; empty until they give one, which the comments
+    /// panel asks for the first time.
+    pub author_name: String,
     /// Editor zoom factor, [`ZOOM_MIN`] to [`ZOOM_MAX`]; 1.0 is the theme's
     /// size.
     pub editor_zoom: f32,
@@ -379,6 +382,7 @@ impl Default for Settings {
             spelling: true,
             spelling_language: None,
             spelling_words: Vec::new(),
+            author_name: String::new(),
             editor_zoom: 1.0,
             view_mode: ViewMode::default(),
             show_hidden: false,
@@ -1205,6 +1209,14 @@ impl Stored for Settings {
             &mut obj,
             "spelling_words",
             &mut s.spelling_words,
+            &mut keep,
+            &mut problems,
+            any_value,
+        );
+        take(
+            &mut obj,
+            "author_name",
+            &mut s.author_name,
             &mut keep,
             &mut problems,
             any_value,

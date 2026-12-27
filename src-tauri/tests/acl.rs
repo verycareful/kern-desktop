@@ -1578,6 +1578,9 @@ const SLIDES_OBJECT_COMMANDS: [&str; 3] = ["slides_copy", "slides_insert_picture
 const SLIDES_LIST_COMMANDS: [&str; 3] =
     ["slides_layouts", "slides_objects", "slides_object_details"];
 
+/// What the panels and dialogs of a deck's rich content read.
+const SLIDES_RICH_COMMANDS: [&str; 1] = ["slides_comments"];
+
 /// What New presentation in a folder calls.
 const SLIDES_NEW_COMMANDS: [&str; 2] = ["slides_themes", "slides_new"];
 
@@ -1643,6 +1646,7 @@ fn every_window_that_shows_documents_may_open_and_edit_a_deck() {
                 .chain(SLIDES_TEXT_COMMANDS)
                 .chain(SLIDES_OBJECT_COMMANDS)
                 .chain(SLIDES_LIST_COMMANDS)
+                .chain(SLIDES_RICH_COMMANDS)
             {
                 assert!(kernkraft_cmds.iter().any(|c| c == cmd), "{file}: {cmd}");
             }
@@ -1655,6 +1659,7 @@ fn every_window_that_shows_documents_may_open_and_edit_a_deck() {
             .into_iter()
             .chain(SLIDES_TEXT_COMMANDS)
             .chain(SLIDES_OBJECT_COMMANDS)
+            .chain(SLIDES_RICH_COMMANDS)
         {
             if let Err(err) = invoke(&e, &kernkraft(cmd), json!({})) {
                 assert!(
@@ -1670,6 +1675,7 @@ fn every_window_that_shows_documents_may_open_and_edit_a_deck() {
         .into_iter()
         .chain(SLIDES_TEXT_COMMANDS)
         .chain(SLIDES_OBJECT_COMMANDS)
+        .chain(SLIDES_RICH_COMMANDS)
     {
         let err = invoke(&e, &kernkraft(cmd), json!({})).unwrap_err();
         assert!(

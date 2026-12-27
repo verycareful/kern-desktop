@@ -12,6 +12,7 @@ const OFFERED = [
   "slides.object.",
   "slides.insert.",
   "slides.table.",
+  "slides.rich.",
   "slides.grid",
   "slides.slide.size",
   "slides.slide.background",

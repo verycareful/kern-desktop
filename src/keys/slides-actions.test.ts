@@ -40,6 +40,7 @@ const controller = (): SlidesController => ({
   openLink: vi.fn(),
   openTable: vi.fn(),
   togglePanel: vi.fn(),
+  openRich: vi.fn(),
   focusTool: vi.fn(),
   slide: vi.fn(),
   canSlide: vi.fn(() => true),

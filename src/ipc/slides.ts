@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { invoke, invokeBytes, toWireError } from "./invoke";
 import type { JobId } from "./pdf";
+import type { RichEdit } from "./slides-rich";
 import type { WirePath } from "./wire-path";
 
 // One typed function per `slides_*` command of the `kernkraft` plugin the app sends
@@ -375,7 +376,8 @@ export type SlideEdit =
   | { type: "setList"; range: TextRange; list: ListKind }
   | { type: "setLink"; range: TextRange; link: SlideLink | null }
   | { type: "replaceAll"; query: string; matchCase: boolean; wholeWord: boolean; with: string }
-  | { type: "applyStyle"; range: TextRange };
+  | { type: "applyStyle"; range: TextRange }
+  | RichEdit;
 
 /** What a change answers: what to draw again and where the deck and the caret stand. */
 export interface SlidesChanged {

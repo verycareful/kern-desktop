@@ -23,6 +23,7 @@ export const SETTINGS: Settings = {
   show_errors: true,
   spelling: true,
   spelling_language: "en-US",
+  author_name: "",
   spelling_words: [],
   editor_zoom: 1,
   view_mode: "list",

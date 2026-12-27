@@ -67,6 +67,8 @@ export interface Settings {
   spelling_language: string;
   /** The words the user added to the dictionary. */
   spelling_words: string[];
+  /** The name written on the user's comments; empty until given (store.rs Settings::author_name). */
+  author_name: string;
   /** Editor zoom factor, 0.25 to 5.0 (store.rs ZOOM_MIN, ZOOM_MAX). */
   editor_zoom: number;
   view_mode: ViewMode;

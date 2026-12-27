@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 
+import type { RichView } from "./rich/rich-view";
 import type { SlideVerb } from "./slide-ops";
 import type { TextSession } from "./text-session";
 
@@ -48,6 +49,8 @@ export interface SlidesController {
   openTable(): void;
   /** Shows or hides the panel of objects and their settings. */
   togglePanel(): void;
+  /** Opens a panel or a dialog of rich content, or closes it when it is the one open. */
+  openRich(view: RichView): void;
   /** Moves the keyboard to one of the toolbar's boxes. */
   focusTool(tool: "font" | "size" | "colour" | "highlight"): void;
 }

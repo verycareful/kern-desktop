@@ -9,6 +9,7 @@ export * from "./kernkraft";
 export * from "./launches";
 export * from "./pdf";
 export * from "./slides";
+export * from "./slides-rich";
 export * from "./spell";
 export * from "./wire-path";
 export * from "./window-label";

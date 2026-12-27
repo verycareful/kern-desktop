@@ -1184,6 +1184,24 @@ export class TextSession {
     });
   }
 
+  /**
+   * One edit from a panel or a dialog, in its turn among the others. Answers null when it was
+   * not made; why is said here.
+   */
+  send(edit: SlideEdit): Promise<SlidesChanged | null> {
+    return new Promise((resolve) => {
+      if (this.closed) return resolve(null);
+      this.run(async () => {
+        let answer: SlidesChanged | null = null;
+        try {
+          answer = await this.edit([edit]);
+        } finally {
+          resolve(answer);
+        }
+      });
+    });
+  }
+
   private refused(): boolean {
     if (!this.host.readOnly()) return false;
     this.host.say("This presentation is read-only, so it is not changed.");

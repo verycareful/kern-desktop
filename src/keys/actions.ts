@@ -54,6 +54,7 @@ import { pdfController } from "../pdf/pdf-controller";
 import { onBookText, onSlideText } from "./file-keys";
 import { bookController, type BookController } from "../epub/book-controller";
 import { slidesController, type SlidesController } from "../slides/slides-controller";
+import type { RichView } from "../slides/rich/rich-view";
 import type { TextSession } from "../slides/text-session";
 import type { SlideVerb } from "../slides/slide-ops";
 import { moveTabToWindow } from "../shell/move-doc";
@@ -2271,6 +2272,28 @@ function slideText(
   };
 }
 
+// The panels and dialogs of a deck's rich content. Reading comments needs no file that can be
+// written, so it is offered on a read-only deck as well.
+function slideRich(
+  view: RichView,
+  label: string,
+  area: Action["area"],
+  keys: string[] = []
+): Action {
+  return {
+    id: `slides.rich.${view}`,
+    label,
+    area,
+    keys,
+    when: "doc",
+    docKind: "slides",
+    inEditable: true,
+    scope: "slide",
+    enabled: (c) => slidesOf(c)?.canView() ?? false,
+    run: (c) => slidesOf(c)?.openRich(view),
+  };
+}
+
 /** The fewest objects whose gaps can be made equal. */
 const DISTRIBUTED_LEAST = 3;
 
@@ -2511,6 +2534,7 @@ const slideTextActions: Action[] = [
     ] as const
   ).map(([id, label]) => slideTable(id, label)),
   slideInsert("panel", "Objects and format panel", (_, d) => d.togglePanel()),
+  slideRich("comments", "Comments", "View", ["Ctrl+Alt+M"]),
   slideObject("copy", "Copy objects", (s) => s.copyObjects()),
   slideObject("cut", "Cut objects", (s) => s.cutObjects()),
   slideObject(

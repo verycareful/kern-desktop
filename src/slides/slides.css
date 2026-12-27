@@ -417,3 +417,12 @@
   justify-content: space-between;
   gap: 12px;
 }
+
+.kern-slide-comment-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.kern-slide-panel li[data-resolved] > .kern-slide-comment-text {
+  opacity: 0.6;
+}

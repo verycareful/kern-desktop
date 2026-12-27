@@ -35,6 +35,8 @@ import { SectionDialog } from "./SectionDialog";
 import { movePlace, sectionOf, type SlideVerb } from "./slide-ops";
 import { ObjectPanel } from "./panels/ObjectPanel";
 import { ReplaceBar } from "./ReplaceBar";
+import { RichViews } from "./rich/RichViews";
+import type { RichView } from "./rich/rich-view";
 import { SaveQuestions } from "../editor/SaveQuestions";
 import { SlideCanvas } from "./SlideCanvas";
 import { useSlideFind } from "./slide-find";
@@ -268,6 +270,7 @@ function DeckBody({
   const [sizing, setSizing] = useState(false);
   const [dialog, setDialog] = useState<"size" | "background" | null>(null);
   const [panel, setPanel] = useState(false);
+  const [rich, setRich] = useState<RichView | null>(null);
   const [listMenu, setListMenu] = useState<{ x: number; y: number } | null>(null);
   const [layoutFor, setLayoutFor] = useState<"new" | "layout" | null>(null);
   const [naming, setNaming] = useState<"section" | "renameSection" | null>(null);
@@ -555,6 +558,7 @@ function DeckBody({
         openLink: () => setLinking(true),
         openTable: () => setSizing(true),
         togglePanel: () => setPanel((open) => !open),
+        openRich: (view) => setRich((now) => (now === view ? null : view)),
         focusTool: (tool) => document.getElementById(toolId(tabId, tool))?.focus(),
         findStep: (direction) => {
           const found = useSlideFind.getState();
@@ -682,6 +686,17 @@ function DeckBody({
             slide={slide.id}
             layers={load.content?.layers ?? []}
             onClose={() => setPanel(false)}
+          />
+        )}
+        {rich && session && (
+          <RichViews
+            view={rich}
+            session={session}
+            handle={handle}
+            slide={slide.id}
+            edits={deck.edits}
+            readOnly={deck.readOnly}
+            onClose={() => setRich(null)}
           />
         )}
       </div>
