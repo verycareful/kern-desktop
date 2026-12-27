@@ -260,6 +260,18 @@
   vector-effect: non-scaling-stroke;
 }
 
+/* The handle in the middle of a 3-D model, seen on dark and light models alike. */
+.kern-slide-spin circle {
+  fill: rgb(0 0 0 / 55%);
+}
+
+.kern-slide-spin ellipse {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+
 .kern-slide-selection {
   fill: var(--kern-accent);
   fill-opacity: 0.3;

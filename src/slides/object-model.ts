@@ -123,6 +123,29 @@ export function turnedBy(
   return stepped ? Math.round(by / ROTATE_STEP_DEG) * ROTATE_STEP_DEG : by;
 }
 
+/** The side of the handle in the middle of a 3-D model that turns it, in points. */
+export const SPIN_HANDLE_PT = 24;
+/** How far a drag across the whole of a model's box turns it, in degrees. */
+export const SPIN_DEG_PER_BOX = 180;
+/** One step of turning a model from the menu, in degrees. */
+export const SPIN_STEP_DEG = 15;
+
+export const bySpinHandle = ([x, y, width, height]: SlideBox, [px, py]: Point): boolean =>
+  Math.hypot(px - x - width / 2, py - y - height / 2) <= SPIN_HANDLE_PT / 2;
+
+/**
+ * The degrees about the screen's vertical and horizontal a drag from `from` to `to`, points of
+ * the layer's own frame, turns a model: right and down are positive.
+ */
+export const spunBy = (
+  [, , width, height]: SlideBox,
+  from: Point,
+  to: Point
+): [aboutUp: number, aboutRight: number] => [
+  ((to[0] - from[0]) / Math.max(LEAST_SIDE_PT, width)) * SPIN_DEG_PER_BOX,
+  ((to[1] - from[1]) / Math.max(LEAST_SIDE_PT, height)) * SPIN_DEG_PER_BOX,
+];
+
 /** The selection that holds these layers, the last of them first in hand; none for no layers. */
 export const holding = (ids: readonly number[]): Selection => {
   const layer = ids[ids.length - 1];

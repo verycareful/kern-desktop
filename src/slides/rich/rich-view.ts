@@ -11,4 +11,5 @@ export type RichView =
   | "ink"
   | "master"
   | "animation"
+  | "model"
   | "captions";

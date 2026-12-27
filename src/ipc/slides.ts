@@ -332,7 +332,11 @@ export type ObjectOp =
   | { type: "group"; shapes: number[] }
   | { type: "ungroup"; shape: number }
   /** Degrees clockwise, about each object's own middle. */
-  | { type: "rotate"; shapes: number[]; by: number };
+  | { type: "rotate"; shapes: number[]; by: number }
+  /** Turns a 3-D model as a drag does: about the screen's vertical, then its horizontal. */
+  | { type: "rotateModel"; shape: number; aboutUp: number; aboutRight: number }
+  /** Sets a 3-D model's turns about x, y and z, in degrees. */
+  | { type: "setView"; shape: number; turns: Turns };
 
 export interface SlideLayout {
   id: string;
@@ -477,6 +481,53 @@ export const slidesInsertModel = (
   path: WirePath,
   at: SlideBox
 ) => invoke<SlidesChanged>(cmd("slides_insert_model"), { handle, slide, path, at });
+
+/** Turns about x, y and z, in degrees. */
+export type Turns = [x: number, y: number, z: number];
+
+export interface ModelInfo {
+  /** How the slide shows the model now. */
+  turns: Turns;
+  /** The animations the model's file carries. */
+  animations: { name: string; ms: number }[];
+}
+
+export const slidesModelInfo = (handle: SlidesHandle, slide: number, shape: number) =>
+  invoke<ModelInfo>(cmd("slides_model_info"), { handle, slide, shape });
+
+/** What to draw a model as, without changing the slide. */
+export interface ModelLook {
+  handle: SlidesHandle;
+  slide: number;
+  shape: number;
+  /** The turns to start from; the stored ones where absent. */
+  turns?: Turns;
+  /** Degrees dragged about the screen's vertical and horizontal. */
+  drag?: [aboutUp: number, aboutRight: number];
+  /** The place of an animation in `ModelInfo.animations`, and how far into it. */
+  animation?: number;
+  ms?: number;
+  /** Drawn small, for a model on the move. */
+  moving: boolean;
+}
+
+/** A model alone, as a frame of `size` points about the middle of its box. */
+export interface ModelPicture extends SlidePicture {
+  size: [width: number, height: number];
+  turns: Turns;
+}
+
+export const slidesModelPicture = async (request: ModelLook): Promise<ModelPicture> => {
+  const frame = await invokeBytes(cmd("slides_model_picture"), { request });
+  const { picture, answer } = readFrame(frame);
+  const { size, turns } = answer;
+  const numbers = (v: unknown, n: number) =>
+    Array.isArray(v) && v.length === n && v.every(Number.isFinite);
+  if (!numbers(size, 2) || !numbers(turns, 3)) {
+    throw toWireError("slides_model_picture answered a broken frame: it has no size or turns");
+  }
+  return { ...picture, size: size as ModelPicture["size"], turns: turns as Turns };
+};
 
 /** A line a dragged object snaps to: the slide's edges and middles and other objects'. */
 export interface Guide {
@@ -696,6 +747,11 @@ export const slidesSave = (
  * bridge and rejects with an `Ipc` error.
  */
 export function readSlideFrame(frame: Uint8Array): SlidePicture {
+  return readFrame(frame).picture;
+}
+
+/** A render frame's picture and the whole of its answer. */
+function readFrame(frame: Uint8Array) {
   const broken = (what: string) => toWireError(`slides_render answered a broken frame: ${what}`);
   if (frame.length < FRAME_LENGTH_BYTES) throw broken("it is shorter than its length");
   const view = new DataView(frame.buffer, frame.byteOffset, frame.length);
@@ -724,7 +780,7 @@ export function readSlideFrame(frame: Uint8Array): SlidePicture {
   if (pixels.length !== width * height * BYTES_PER_PIXEL) {
     throw broken(`${pixels.length} bytes of pixels for a picture of ${width} by ${height}`);
   }
-  return {
+  const picture: SlidePicture = {
     width,
     height,
     left: left as number,
@@ -732,4 +788,5 @@ export function readSlideFrame(frame: Uint8Array): SlidePicture {
     backend: backend as Backend,
     pixels,
   };
+  return { picture, answer: answer as Record<string, unknown> };
 }

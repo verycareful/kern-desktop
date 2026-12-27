@@ -21,6 +21,8 @@ const ipc = vi.hoisted(() => ({
   pickPicture: vi.fn(),
   pickModel: vi.fn(),
   slidesInsertModel: vi.fn(),
+  slidesModelInfo: vi.fn(),
+  slidesModelPicture: vi.fn(),
   pastePictureStage: vi.fn(),
   pastePictureDiscard: vi.fn(),
   slidesUndo: vi.fn(),
@@ -878,6 +880,115 @@ test("a_closed_model_chooser_inserts_nothing", async () => {
   await waitFor(() => expect(ipc.pickModel).toHaveBeenCalled());
   await settled();
   expect(ipc.slidesInsertModel).not.toHaveBeenCalled();
+  unmount();
+});
+
+/** A CSS pixel of the pointer in slide points, as the view fits the 960 by 540 slide. */
+const PX_PER_PT = 50 / 49.6;
+const px = (x: number, y: number) => ({ clientX: x * PX_PER_PT, clientY: y * PX_PER_PT });
+
+/** The deck with one 3-D model at the left top, 200 by 100 pt, picked. */
+async function intoModel() {
+  ipc.slidesSlide.mockResolvedValue(content([layer({ kind: "model" })]));
+  ipc.slidesHitLayer.mockRejectedValue({ kind: "NoText", message: "no text" });
+  ipc.slidesModelInfo.mockResolvedValue({ turns: [0, 0, 0], animations: [] });
+  ipc.slidesModelPicture.mockResolvedValue({
+    width: 2,
+    height: 1,
+    left: 0,
+    top: 0,
+    backend: { gpu: true, api: "vulkan", chip: "A chip" },
+    pixels: new Uint8Array(8),
+    size: [200, 100],
+    turns: [0, 45, 0],
+  });
+  const view = render(<Window />);
+  await waitFor(() => expect(view.container.querySelector("canvas")).not.toBeNull());
+  const slide = screen.getByTestId("slide-scroll");
+  fireEvent.mouseDown(slide, { ...px(20, 20), detail: 1 });
+  fireEvent.mouseUp(window);
+  await screen.findByTestId("slide-model-handle");
+  return { ...view, slide };
+}
+
+const modelAsks = () =>
+  ipc.slidesModelPicture.mock.calls.map(
+    (c) => c[0] as { drag: [number, number]; moving: boolean; turns: number[] }
+  );
+
+test("turning_draws_small_and_settles_sharp", async () => {
+  const { slide, unmount } = await intoModel();
+  fireEvent.mouseDown(slide, { ...px(100, 50), detail: 1 });
+  // A quarter of the width to the right and a tenth of the height down.
+  fireEvent.mouseMove(window, px(150, 60));
+  await screen.findByTestId("slide-model-preview");
+  expect(modelAsks()).toEqual([
+    {
+      handle: 7,
+      slide: 256,
+      shape: 2,
+      turns: [0, 0, 0],
+      drag: [expect.closeTo(45, 1), expect.closeTo(18, 1)],
+      moving: true,
+    },
+  ]);
+  expect(ipc.slidesEdit).not.toHaveBeenCalled();
+  fireEvent.mouseUp(window);
+  await waitFor(() => expect(modelAsks().slice(-1)[0]!.moving).toBe(false));
+  expect(modelAsks().slice(-1)[0]!.drag).toEqual([expect.closeTo(45, 1), expect.closeTo(18, 1)]);
+  unmount();
+});
+
+test("a_turn_is_one_undo_step_and_its_preview_goes_once_the_slide_shows_it", async () => {
+  const { slide, unmount } = await intoModel();
+  fireEvent.mouseDown(slide, { ...px(100, 50), detail: 1 });
+  for (const x of [120, 160, 200]) {
+    fireEvent.mouseMove(window, px(x, 50));
+    await settled();
+  }
+  ipc.slidesSlide.mockResolvedValue(content([layer({ kind: "model", revision: 2 })]));
+  fireEvent.mouseUp(window);
+  await waitFor(() => expect(screen.queryByTestId("slide-model-preview")).toBeNull());
+  expect(ipc.slidesEdit).toHaveBeenCalledTimes(1);
+  expect(ops()).toEqual([
+    { type: "rotateModel", shape: 2, aboutUp: expect.closeTo(90, 1), aboutRight: 0 },
+  ]);
+  unmount();
+});
+
+test("a_drag_off_the_middle_of_a_model_moves_it", async () => {
+  const { slide, unmount } = await intoModel();
+  fireEvent.mouseDown(slide, { ...px(20, 20), detail: 1 });
+  fireEvent.mouseMove(window, px(20, 80));
+  await screen.findByTestId("slide-ghost");
+  fireEvent.mouseUp(window);
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
+  expect(ops()[0]).toMatchObject({ type: "move", shapes: [2] });
+  expect(ipc.slidesModelPicture).not.toHaveBeenCalled();
+  unmount();
+});
+
+test("the_menu_turns_a_picked_model_a_step_each_way", async () => {
+  const { unmount } = await intoModel();
+  for (const way of ["Left", "Right", "Up", "Down"]) {
+    act(() => void runAction(getAction(`slides.object.model.turn${way}`), currentContext()));
+  }
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(4));
+  expect(ops()).toEqual(
+    [
+      [-15, 0],
+      [15, 0],
+      [0, -15],
+      [0, 15],
+    ].map(([aboutUp, aboutRight]) => ({ type: "rotateModel", shape: 2, aboutUp, aboutRight }))
+  );
+  unmount();
+});
+
+test("a_shape_has_no_turn_handle_and_no_model_entries", async () => {
+  const { unmount } = await intoText();
+  expect(screen.queryByTestId("slide-model-handle")).toBeNull();
+  expect(isEnabled(getAction("slides.object.model.turnLeft"), currentContext())).toBe(false);
   unmount();
 });
 

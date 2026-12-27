@@ -22,6 +22,7 @@ import { usePanelsStore } from "../store/panels";
 import { folderController, type FolderController, type MoveTo } from "../files/folder-controller";
 import { useFolderUi } from "../files/folder-ui";
 import { SHAPES } from "../slides/insert-model";
+import { SPIN_STEP_DEG } from "../slides/object-model";
 import type { TableAction } from "../slides/table-model";
 import type { SortBy, SortDir } from "../files/sort";
 import { orderWords, useTreeSort, type TreeSortBy } from "../files/tree-sort";
@@ -2561,6 +2562,22 @@ const slideTextActions: Action[] = [
     ] as const
   ).map(([id, label]) => slideTable(id, label)),
   slideInsert("panel", "Objects and format panel", (_, d) => d.togglePanel()),
+  ...(
+    [
+      ["Left", -1, 0],
+      ["Right", 1, 0],
+      ["Up", 0, -1],
+      ["Down", 0, 1],
+    ] as const
+  ).map(([way, up, right]) =>
+    slideObject(
+      `model.turn${way}`,
+      `Turn 3D model ${way.toLowerCase()}`,
+      (s) => s.turnModel(up * SPIN_STEP_DEG, right * SPIN_STEP_DEG),
+      (s) => s.holdsModel()
+    )
+  ),
+  slideRich("model", "3D model views…", "View", []),
   slideRich("comments", "Comments", "View", ["Ctrl+Alt+M"]),
   slideRich("equation", "Equation…", "Insert", ["Alt+="], true),
   slideRich("ink", "Draw with ink", "Insert", [], true),

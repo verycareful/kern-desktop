@@ -26,11 +26,13 @@ import { errorText } from "../ops/error-text";
 import { clampZoom, CSS_PX_PER_PT, factorOf, PAGE_MARGIN, type Zoom } from "../pdf/page-geometry";
 import { fitFactor, intersect, satisfies, wantsOf, type Held, type Want } from "./layer-plan";
 import { fromLayer } from "./text-model";
-import type { TextSession, TextView } from "./text-session";
+import type { Spin, TextSession, TextView } from "./text-session";
 import { heldIds, moveOf } from "./object-model";
 import { SlideGrid } from "./SlideGrid";
 import { TextInput } from "./TextInput";
 import { SlideSpellMarks } from "./SlideSpellMarks";
+import { ModelFrame } from "./ModelFrame";
+import { useModelPicture } from "./useModelPicture";
 import { TextOverlay } from "./TextOverlay";
 import type { SlideMark } from "./useSlideSpelling";
 import { PictureQueue, wantKey } from "./picture-queue";
@@ -346,6 +348,11 @@ export function SlideCanvas(props: {
                   cssPerPt={cssPerPt}
                   highlighted={props.highlight === layer.id}
                   keep={props.edited}
+                  turning={
+                    props.view.spin?.layer === layer.id
+                      ? { handle, slide, session, spin: props.view.spin }
+                      : undefined
+                  }
                 />
               ))}
             {props.grid && <SlideGrid width={width} height={height} />}
@@ -407,6 +414,8 @@ function LayerView(props: {
   highlighted: boolean;
   /** Pictures of an earlier revision stand in until one of this revision arrives. */
   keep: boolean;
+  /** Set when this layer is a model under the hand. */
+  turning?: Turning;
 }) {
   const { layer, scale, cssPerPt } = props;
   const [x, y, w, h] = layer.rect;
@@ -421,6 +430,12 @@ function LayerView(props: {
   const fresh = (d: Drawn | undefined) => (d && d.revision === layer.revision ? d : undefined);
   let whole = fresh(props.pictures?.whole);
   let part = fresh(props.pictures?.part);
+  // The slide shows a turn made once it holds a picture of a later revision of the model.
+  const { turning } = props;
+  const landed = !!turning && layer.revision !== turning.spin.revision && !!(whole ?? part);
+  useEffect(() => {
+    if (landed) turning.session.spun(turning.spin);
+  }, [landed, turning]);
   if (!whole && !part && props.keep) ({ whole, part } = props.pictures ?? {});
   // A part is shown where no whole is held, or where it is sharper than the whole held.
   const shown = part && (!whole || (part.scale === scale && whole.scale !== scale)) ? part : null;
@@ -437,8 +452,17 @@ function LayerView(props: {
       aria-label={label || undefined}
       data-layer={layer.id}
     >
-      {whole && <PictureCanvas drawn={whole} cssPerPt={cssPerPt} clipPath={hole} />}
-      {shown && <PictureCanvas drawn={shown} cssPerPt={cssPerPt} />}
+      {turning && !landed ? (
+        <TurningModel turning={turning} rect={layer.rect} cssPerPt={cssPerPt}>
+          {whole && <PictureCanvas drawn={whole} cssPerPt={cssPerPt} clipPath={hole} />}
+          {shown && <PictureCanvas drawn={shown} cssPerPt={cssPerPt} />}
+        </TurningModel>
+      ) : (
+        <>
+          {whole && <PictureCanvas drawn={whole} cssPerPt={cssPerPt} clipPath={hole} />}
+          {shown && <PictureCanvas drawn={shown} cssPerPt={cssPerPt} />}
+        </>
+      )}
       {props.highlighted && (
         <div
           className="kern-slide-match"
@@ -452,6 +476,45 @@ function LayerView(props: {
         />
       )}
     </div>
+  );
+}
+
+/** A model being turned, and what asks for its pictures. */
+interface Turning {
+  handle: SlidesHandle;
+  slide: number;
+  session: TextSession;
+  spin: Spin;
+}
+
+// The model as the drag has it, in place of the layer's pictures; those stand in until its first
+// picture is there. It is drawn small while the pointer moves it and sharp once let go.
+function TurningModel(props: {
+  turning: Turning;
+  rect: SlideBox;
+  cssPerPt: number;
+  children: ReactNode;
+}) {
+  const { handle, slide, session, spin } = props.turning;
+  const picture = useModelPicture(
+    {
+      handle,
+      slide,
+      shape: spin.shape,
+      turns: spin.turns,
+      drag: spin.drag,
+      moving: !spin.done,
+    },
+    (message) => session.said(message)
+  );
+  if (!picture) return props.children;
+  return (
+    <ModelFrame
+      picture={picture}
+      rect={props.rect}
+      cssPerPt={props.cssPerPt}
+      testId="slide-model-preview"
+    />
   );
 }
 

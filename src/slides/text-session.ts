@@ -18,7 +18,9 @@ import {
   slidesGuides,
   slidesInsertPicture,
   slidesInsertModel,
+  slidesModelInfo,
   pickModel,
+  type Turns,
   pickPicture,
   pictureSize,
   pastePictureStage,
@@ -77,6 +79,8 @@ import {
   NUDGE_PT,
   resized,
   byRotateHandle,
+  bySpinHandle,
+  spunBy,
   ROTATE_STEP_DEG,
   turnedBy,
   heldIds,
@@ -128,6 +132,20 @@ export type Selection =
       block?: Cell;
     };
 
+/** A 3-D model under the hand, drawn apart from the slide until the slide shows the turn. */
+export interface Spin {
+  layer: number;
+  shape: number;
+  /** The revision of the layer the drag started on: its pictures show the view before it. */
+  revision: number;
+  /** The turns the model stood at when the drag started. */
+  turns: Turns;
+  /** Degrees about the screen's vertical and horizontal. */
+  drag: [aboutUp: number, aboutRight: number];
+  /** Let go: the turn is being made on the slide. */
+  done: boolean;
+}
+
 export interface TextView {
   selection: Selection;
   /** Where the caret stands, in the layer's own frame. */
@@ -149,6 +167,8 @@ export interface TextView {
   adjusters: readonly Point[];
   /** The adjustment handle being dragged, and where it is now; null when none is. */
   adjusting: { handle: number; at: Point } | null;
+  /** The model being turned by the pointer; null when none is. */
+  spin: Spin | null;
 }
 
 export const NO_TEXT_VIEW: TextView = {
@@ -163,6 +183,7 @@ export const NO_TEXT_VIEW: TextView = {
   lines: [],
   adjusters: [],
   adjusting: null,
+  spin: null,
 };
 
 export interface TextHost {
@@ -226,7 +247,9 @@ const NO_KEYS: DragKeys = { shift: false, ctrl: false };
 interface Grab {
   layer: number;
   from: Point;
-  handle: Handle | "turn" | { adjust: number } | null;
+  handle: Handle | "turn" | "spin" | { adjust: number } | null;
+  /** The turns a model stood at when its drag started, asked for on the first move. */
+  turns?: Turns;
   /** Pressed among several objects: a press that was no drag leaves only this one picked. */
   narrow?: boolean;
   /** The lines to snap to, asked for when the move starts. */
@@ -381,6 +404,8 @@ export class TextSession {
   leave(): void {
     this.run(async () => {
       this.select({ kind: "none" });
+      // Another slide has layers of the same ids.
+      this.patch({ spin: null });
     });
   }
 
@@ -501,6 +526,25 @@ export class TextSession {
   rotate(direction: 1 | -1): void {
     const by = direction * ROTATE_STEP_DEG;
     this.onChosen((shapes) => ({ type: "rotate", shapes, by }));
+  }
+
+  /** Turns the picked model by this many degrees about the screen's vertical and horizontal. */
+  turnModel(aboutUp: number, aboutRight: number): void {
+    this.run(async () => {
+      const layer = this.picked();
+      if (layer?.kind !== "model") return;
+      await this.objects({ type: "rotateModel", shape: shapeOf(layer.id), aboutUp, aboutRight });
+    });
+  }
+
+  /** One object is picked, and it is a 3-D model. */
+  holdsModel(): boolean {
+    return this.picked()?.kind === "model";
+  }
+
+  /** The slide shows the model as it was let go: the picture that stood for it may go. */
+  spun(spin: Spin): void {
+    if (this.view.spin === spin) this.patch({ spin: null });
   }
 
   /** How many objects are picked whole. */
@@ -1027,7 +1071,8 @@ export class TextSession {
         : held && local
           ? byRotateHandle(held.rect, local)
             ? "turn"
-            : handleAt(held.rect, local)
+            : (handleAt(held.rect, local) ??
+              (held.kind === "model" && bySpinHandle(held.rect, local) ? "spin" : null))
           : null;
     if (held && handle) {
       // The press put the keyboard on the slide; saying the selection again takes it back.
@@ -1119,13 +1164,28 @@ export class TextSession {
     const layer = grab && this.layer(grab.layer);
     if (!grab || !layer) return;
     const by: Point = [at[0] - grab.from[0], at[1] - grab.from[1]];
-    const moving = this.view.ghost || this.view.turn !== null || this.view.adjusting !== null;
+    const moving =
+      this.view.ghost ||
+      this.view.turn !== null ||
+      this.view.adjusting !== null ||
+      this.view.spin?.done === false;
     if (!moving && Math.hypot(...by) <= DRAG_SLOP_PT) return;
     if (grab.handle === "turn") {
       this.patch({ turn: turnedBy(layer.rect, grab.from, at, keys.shift) });
       return;
     }
     const [x, y, width, height] = layer.rect;
+    if (grab.handle === "spin") {
+      if (this.refused()) return;
+      const shape = shapeOf(layer.id);
+      grab.turns ??= (await slidesModelInfo(this.host.handle, this.host.slide(), shape)).turns;
+      const drag = spunBy(layer.rect, toLayer(layer, grab.from), toLayer(layer, at));
+      const { revision } = layer;
+      this.patch({
+        spin: { layer: layer.id, shape, revision, turns: grab.turns, drag, done: false },
+      });
+      return;
+    }
     if (isAdjust(grab.handle)) {
       const [px, py] = toLayer(layer, at);
       this.patch({ adjusting: { handle: grab.handle.adjust, at: [px - x, py - y] } });
@@ -1164,6 +1224,23 @@ export class TextSession {
         }
       } finally {
         this.patch({ turn: null });
+      }
+      return;
+    }
+    if (grab?.handle === "spin") {
+      const spin = this.view.spin;
+      if (!spin || spin.done) return;
+      const done = { ...spin, done: true };
+      this.patch({ spin: done });
+      const [aboutUp, aboutRight] = done.drag;
+      // Brought back to where it started, which is no change.
+      if (aboutUp === 0 && aboutRight === 0) return this.spun(done);
+      let made: SlidesChanged | null = null;
+      try {
+        made = await this.objects({ type: "rotateModel", shape: done.shape, aboutUp, aboutRight });
+      } finally {
+        // A turn that was not made leaves the slide as it was.
+        if (!made) this.spun(done);
       }
       return;
     }
@@ -1296,6 +1373,11 @@ export class TextSession {
         }, reject);
       });
     });
+  }
+
+  /** Something that could not be done, to be told to the person. */
+  said(text: string): void {
+    this.host.say(text);
   }
 
   slideSize(): SlideSize {

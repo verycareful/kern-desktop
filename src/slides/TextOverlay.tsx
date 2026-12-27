@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import type { SlideLayer } from "../ipc";
-import { HANDLE_PT, handlePoint, HANDLES, heldIds, moveOf, rotateHandle } from "./object-model";
+import {
+  HANDLE_PT,
+  handlePoint,
+  HANDLES,
+  heldIds,
+  moveOf,
+  rotateHandle,
+  SPIN_HANDLE_PT,
+} from "./object-model";
 import { layerTransform } from "./text-model";
 import type { TextView } from "./text-session";
 
@@ -93,6 +101,24 @@ export function TextOverlay(props: {
               />
             );
           })}
+        {selection.kind === "object" && single && !view.ghost && layer.kind === "model" && (
+          <g className="kern-slide-spin" data-testid="slide-model-handle">
+            <circle cx={x + w / 2} cy={y + h / 2} r={SPIN_HANDLE_PT / 2} />
+            {/* Two arrows about the middle: the model turns both ways. */}
+            <ellipse
+              cx={x + w / 2}
+              cy={y + h / 2}
+              rx={SPIN_HANDLE_PT / 3}
+              ry={SPIN_HANDLE_PT / 8}
+            />
+            <ellipse
+              cx={x + w / 2}
+              cy={y + h / 2}
+              rx={SPIN_HANDLE_PT / 8}
+              ry={SPIN_HANDLE_PT / 3}
+            />
+          </g>
+        )}
         {selection.kind === "object" && single && !view.ghost && (
           <circle
             className="kern-slide-handle"
