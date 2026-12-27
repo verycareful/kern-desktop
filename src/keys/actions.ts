@@ -2460,9 +2460,14 @@ function slideWhole(verb: SlideVerb, label: string, keys: string[] = []): Action
 }
 
 // The slide show, on PowerPoint's keys.
-function slideShow(from: "start" | "current", label: string, keys: string[]): Action {
+function slideShow(
+  from: "start" | "current",
+  label: string,
+  keys: string[],
+  presenter = false
+): Action {
   return {
-    id: `slides.show.${from}`,
+    id: `slides.show.${presenter ? "presenter" : from}`,
     label,
     area: "View",
     keys,
@@ -2470,13 +2475,14 @@ function slideShow(from: "start" | "current", label: string, keys: string[]): Ac
     docKind: "slides",
     inEditable: true,
     enabled: (c) => slidesOf(c)?.canView() ?? false,
-    run: (c) => slidesOf(c)?.present(from),
+    run: (c) => (presenter ? slidesOf(c)?.present(from, true) : slidesOf(c)?.present(from)),
   };
 }
 
 const slideTextActions: Action[] = [
   slideShow("start", "Slide show from the start", ["F5"]),
   slideShow("current", "Slide show from this slide", ["Shift+F5"]),
+  slideShow("current", "Slide show with presenter view", ["Alt+F5"], true),
   slideHistory("undo", "Undo", ["Ctrl+Z"], (d) => d.undoName()),
   slideHistory("redo", "Redo", ["Ctrl+Y", "Ctrl+Shift+Z"], (d) => d.redoName()),
   slideWhole("new", "New slide…", ["Ctrl+M"]),

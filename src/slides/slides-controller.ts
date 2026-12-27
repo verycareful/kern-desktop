@@ -25,7 +25,7 @@ export interface SlidesController {
   canSlide(verb: SlideVerb): boolean;
   toggleNotes(): void;
   /** Starts the slide show, from the first slide shown or from the one in view. */
-  present(from: "start" | "current"): void;
+  present(from: "start" | "current", presenter?: boolean): void;
   toggleGrid(): void;
   /** Reads the file again. */
   reload(): void;

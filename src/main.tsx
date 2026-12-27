@@ -3,7 +3,8 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
-import { isShowWindow } from "./ipc/window-label";
+import { isPresenterWindow, isShowWindow } from "./ipc/window-label";
+import { PresenterView } from "./slides/show/PresenterView";
 import { ShowWindow } from "./slides/show/ShowWindow";
 import { blockNativeMenu } from "./shell/native-menu";
 import "./theme/fonts";
@@ -14,4 +15,8 @@ if (!root) throw new Error("index.html has no #root element");
 
 blockNativeMenu(document);
 
-createRoot(root).render(<StrictMode>{isShowWindow() ? <ShowWindow /> : <App />}</StrictMode>);
+createRoot(root).render(
+  <StrictMode>
+    {isShowWindow() ? <ShowWindow /> : isPresenterWindow() ? <PresenterView /> : <App />}
+  </StrictMode>
+);

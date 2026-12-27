@@ -11,12 +11,24 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use gtk::prelude::{GtkWindowExt, WidgetExt};
 use kernkraft_tauri::WireError;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, Emitter, Manager, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+};
 
 use crate::windows::{window_error, window_kind, wire_error, WindowKind};
 
 /// The label of the window the audience sees.
 pub const SHOW: &str = "show";
+/// The label of the speaker's window, where there is one.
+pub const PRESENTER: &str = "presenter";
+/// Tells the window that holds the deck that its show is over.
+const EVENT_ENDED: &str = "kern://show-ended";
+const PRESENTER_SIZE: (f64, f64) = (1100.0, 700.0);
+
+/// Whether `label` is one of the show's own windows.
+pub fn is_show_window(label: &str) -> bool {
+    label == SHOW || label == PRESENTER
+}
 
 /// What the show window is told. The slides are passed through as the deck
 /// lists them.
@@ -26,15 +38,19 @@ pub struct ShowConfig {
     handle: i64,
     from: Option<u32>,
     presenter: bool,
+    /// The window that holds the deck.
+    #[serde(default)]
+    owner: String,
+    read_only: bool,
     width: f64,
     height: f64,
     slides: serde_json::Value,
 }
 
 struct Active {
-    /// The window that holds the deck.
-    owner: String,
     config: ShowConfig,
+    /// The two windows have changed places.
+    swapped: bool,
 }
 
 #[derive(Default)]
@@ -46,17 +62,24 @@ impl Shows {
     }
 }
 
-/// The screen the show covers, of `count` screens of which `primary` is the
-/// person's own: the first other one, where there is one, as a projector is.
-pub fn show_screen(count: usize, primary: usize) -> usize {
-    (0..count).find(|&n| n != primary).unwrap_or(0)
+/// The screens of the show and of the presenter view, of `count` screens of
+/// which `primary` is the person's own. The show takes the first other one, as
+/// a projector is, and the presenter view the person's own; `swapped` changes
+/// them round. With one screen the show has it and the presenter view is a
+/// window like any other.
+pub fn screens(count: usize, primary: usize, swapped: bool) -> (usize, Option<usize>) {
+    match (0..count).find(|&n| n != primary) {
+        None => (0, None),
+        Some(other) if swapped => (primary, Some(other)),
+        Some(other) => (other, Some(primary)),
+    }
 }
 
 #[tauri::command]
 pub async fn show_start<R: Runtime>(
     app: AppHandle<R>,
     window: WebviewWindow<R>,
-    config: ShowConfig,
+    mut config: ShowConfig,
 ) -> Result<(), WireError> {
     if !matches!(
         window_kind(window.label()),
@@ -74,45 +97,50 @@ pub async fn show_start<R: Runtime>(
         if active.is_some() {
             return Err(wire_error("Busy", "a slide show is already running", None));
         }
+        config.owner = window.label().to_owned();
         *active = Some(Active {
-            owner: window.label().to_owned(),
-            config,
+            config: config.clone(),
+            swapped: false,
         });
     }
-    let built = WebviewWindowBuilder::new(&app, SHOW, WebviewUrl::default())
+    if let Err(e) = build(&app, config.presenter) {
+        if let Err(left) = end(&app) {
+            eprintln!("kern: the show's window did not close: {}", left.message);
+        }
+        return Err(window_error(e));
+    }
+    cover_screens(&app, false);
+    Ok(())
+}
+
+fn build<R: Runtime>(app: &AppHandle<R>, presenter: bool) -> tauri::Result<()> {
+    WebviewWindowBuilder::new(app, SHOW, WebviewUrl::default())
         .title("Kern Slide Show")
         .disable_drag_drop_handler()
         .fullscreen(true)
-        .build();
-    match built {
-        Ok(show) => {
-            cover_screen(&app, show);
-            Ok(())
-        }
-        Err(e) => {
-            *app.state::<Shows>().lock() = None;
-            Err(window_error(e))
-        }
+        .build()?;
+    if presenter {
+        WebviewWindowBuilder::new(app, PRESENTER, WebviewUrl::default())
+            .title("Kern Presenter View")
+            .disable_drag_drop_handler()
+            .inner_size(PRESENTER_SIZE.0, PRESENTER_SIZE.1)
+            .build()?;
     }
+    Ok(())
 }
 
-/// Moves a full screen window to the screen a show belongs on. Where there is
-/// no GTK window to move it stays where the compositor put it, still full
-/// screen.
-fn cover_screen<R: Runtime>(app: &AppHandle<R>, window: WebviewWindow<R>) {
+/// Puts each of the show's windows on its screen. Where there is no GTK window
+/// to move, it stays where the compositor put it.
+fn cover_screens<R: Runtime>(app: &AppHandle<R>, swapped: bool) {
+    let windows = [SHOW, PRESENTER].map(|label| app.get_webview_window(label));
     let done = app.run_on_main_thread(move || {
         if !gtk::is_initialized_main_thread() {
             return;
         }
-        let Ok(gtk_window) = window.gtk_window() else {
+        let Some(display) = gtk::gdk::Display::default() else {
             return;
         };
-        let (Some(display), Some(screen)) =
-            (gtk::gdk::Display::default(), WidgetExt::screen(&gtk_window))
-        else {
-            return;
-        };
-        let count = display.n_monitors();
+        let count = display.n_monitors().max(0);
         let primary = (0..count)
             .find(|&n| {
                 display
@@ -120,12 +148,42 @@ fn cover_screen<R: Runtime>(app: &AppHandle<R>, window: WebviewWindow<R>) {
                     .is_some_and(|m| gtk::gdk::prelude::MonitorExt::is_primary(&m))
             })
             .unwrap_or(0);
-        let at = show_screen(count.max(0) as usize, primary.max(0) as usize);
-        gtk_window.fullscreen_on_monitor(&screen, at as i32);
+        let (show, presenter) = screens(count as usize, primary as usize, swapped);
+        for (window, at) in windows.into_iter().zip([Some(show), presenter]) {
+            let (Some(window), Some(at)) = (window, at) else {
+                continue;
+            };
+            let Ok(gtk_window) = window.gtk_window() else {
+                continue;
+            };
+            if let Some(screen) = WidgetExt::screen(&gtk_window) {
+                gtk_window.fullscreen_on_monitor(&screen, at as i32);
+            }
+        }
     });
     if let Err(e) = done {
-        eprintln!("kern: the show could not be moved to its screen: {e}");
+        eprintln!("kern: the show could not be moved to its screens: {e}");
     }
+}
+
+/// Changes the show and the presenter view round.
+#[tauri::command]
+pub fn show_swap<R: Runtime>(app: AppHandle<R>, window: WebviewWindow<R>) -> Result<(), WireError> {
+    if !is_show_window(window.label()) {
+        return Err(wire_error(
+            "Denied",
+            "only the show changes its screens",
+            None,
+        ));
+    }
+    let swapped = app.state::<Shows>().lock().as_mut().map(|a| {
+        a.swapped = !a.swapped;
+        a.swapped
+    });
+    if let Some(swapped) = swapped {
+        cover_screens(&app, swapped);
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -133,10 +191,10 @@ pub fn show_info<R: Runtime>(
     app: AppHandle<R>,
     window: WebviewWindow<R>,
 ) -> Result<ShowConfig, WireError> {
-    if window.label() != SHOW {
+    if !is_show_window(window.label()) {
         return Err(wire_error(
             "Denied",
-            "only the show's window asks what it shows",
+            "only the show's windows ask what it shows",
             None,
         ));
     }
@@ -156,11 +214,9 @@ pub fn show_end<R: Runtime>(
     handle: i64,
 ) -> Result<(), WireError> {
     let asked = window.label();
-    let ends = app
-        .state::<Shows>()
-        .lock()
-        .as_ref()
-        .is_some_and(|a| a.config.handle == handle && (asked == SHOW || asked == a.owner));
+    let ends = app.state::<Shows>().lock().as_ref().is_some_and(|a| {
+        a.config.handle == handle && (is_show_window(asked) || asked == a.config.owner)
+    });
     if ends {
         end(&app)?;
     }
@@ -168,14 +224,27 @@ pub fn show_end<R: Runtime>(
 }
 
 fn end<R: Runtime>(app: &AppHandle<R>) -> Result<(), WireError> {
-    *app.state::<Shows>().lock() = None;
-    match app.get_webview_window(SHOW) {
-        Some(show) => show.destroy().map_err(window_error),
-        None => Ok(()),
+    // Taken first, so that the windows' going finds nothing to end again.
+    let Some(ended) = app.state::<Shows>().lock().take() else {
+        return Ok(());
+    };
+    let told = app.emit_to(
+        ended.config.owner.as_str(),
+        EVENT_ENDED,
+        serde_json::json!({ "handle": ended.config.handle }),
+    );
+    if let Err(e) = told {
+        eprintln!("kern: the deck's window was not told the show ended: {e}");
     }
+    for label in [PRESENTER, SHOW] {
+        if let Some(window) = app.get_webview_window(label) {
+            window.destroy().map_err(window_error)?;
+        }
+    }
+    Ok(())
 }
 
-/// A window is gone: the show goes with its own window or the deck's.
+/// A window is gone: the show goes with its own windows or the deck's.
 pub fn window_gone<R: Runtime>(app: &AppHandle<R>, label: &str) {
     let Some(shows) = app.try_state::<Shows>() else {
         return;
@@ -183,7 +252,7 @@ pub fn window_gone<R: Runtime>(app: &AppHandle<R>, label: &str) {
     let ends = shows
         .lock()
         .as_ref()
-        .is_some_and(|a| label == SHOW || label == a.owner);
+        .is_some_and(|a| is_show_window(label) || label == a.config.owner);
     if ends {
         if let Err(e) = end(app) {
             eprintln!("kern: the show's window did not close: {}", e.message);

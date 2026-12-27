@@ -43,6 +43,7 @@ import { useRead } from "./rich/useRead";
 import { InkOverlay } from "./rich/InkOverlay";
 import type { RichView } from "./rich/rich-view";
 import { SaveQuestions } from "../editor/SaveQuestions";
+import { KeepShowInk } from "./show/KeepShowInk";
 import { SlideCanvas } from "./SlideCanvas";
 import { useSlideFind } from "./slide-find";
 import { SlideFindBar } from "./SlideFindBar";
@@ -589,13 +590,14 @@ function DeckBody({
         canSlide: (verb) => slideNow.current.canSlide(verb),
         toggleNotes: () =>
           patch(tabId, { notes: !(useSlidesView.getState().byTab[tabId]?.notes ?? true) }),
-        present: (from) => {
+        present: (from, presenter = false) => {
           const at = deckNow.current;
           if (at.handle === undefined) return;
           showStart({
             handle: at.handle,
             from: from === "current" ? (slidesNow.current[shownNow.current]?.id ?? null) : null,
-            presenter: false,
+            presenter,
+            readOnly: at.readOnly,
             width: at.width,
             height: at.height,
             slides: at.slides,
@@ -663,6 +665,7 @@ function DeckBody({
         />
       )}
       <SlideFindBar tabId={tabId} />
+      <KeepShowInk handle={handle} session={session} readOnly={deck.readOnly} />
       {replacing > 0 && (
         <ReplaceBar
           handle={handle}

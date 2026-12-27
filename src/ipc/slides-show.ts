@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
+import { emitTo, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { invoke, invokeBytes } from "./invoke";
+import type { StrokePoint } from "./slides-rich";
+import { currentWindowLabel } from "./window-label";
 import { readSlideFrame, type SlideInfo, type SlidePicture, type SlidesHandle } from "./slides";
 
 // The slide show: Kern's own commands for its windows, and the engine's commands for the moves,
@@ -13,6 +16,10 @@ export interface ShowConfig {
   /** The slide to begin on; null for the first shown. */
   from: number | null;
   presenter: boolean;
+  /** The window that holds the deck; Kern fills it in. */
+  owner?: string;
+  /** The deck cannot be changed, so ink drawn in the show cannot be kept. */
+  readOnly: boolean;
   /** The size of every slide, in points. */
   width: number;
   height: number;
@@ -21,6 +28,7 @@ export interface ShowConfig {
 
 export const showStart = (config: ShowConfig) => invoke<void>("show_start", { config });
 export const showInfo = () => invoke<ShowConfig>("show_info");
+export const showSwap = () => invoke<void>("show_swap");
 export const showEnd = (handle: SlidesHandle) => invoke<void>("show_end", { handle });
 
 export type ShowOp =
@@ -166,3 +174,59 @@ export const slidesRenderPart = async (
       part,
     })
   );
+
+// What the windows of a show say to each other. The show's window holds the show; the presenter
+// view asks it to move, draw and point, and is told where it stands. Each stroke goes to the
+// window that holds the deck as it is drawn, so that it is there however the show ends.
+
+export interface ShowStroke {
+  slide: number;
+  points: StrokePoint[];
+  /** "RRGGBB". */
+  colour: string;
+  /** In points. */
+  width: number;
+}
+
+export type PointerMode = "arrow" | "pen" | "laser";
+
+export type PresenterAsk =
+  | { type: "hello" | "erase" }
+  | { type: "command"; op: ShowOp | { type: "end" } }
+  | { type: "stroke"; stroke: ShowStroke }
+  | { type: "laser"; at: [number, number] | null };
+
+export interface ShowState {
+  standing: Standing;
+  /** The slide on screen, which the end screen leaves behind it. */
+  slide: number;
+  over: boolean;
+  ink: ShowStroke[];
+}
+
+export interface ShowMessages {
+  /** To the show's window, from the presenter view. */
+  "kern://show-ask": PresenterAsk;
+  /** To the presenter view. */
+  "kern://show-state": ShowState;
+  /** To the window that holds the deck. */
+  "kern://show-stroke": { handle: SlidesHandle; stroke: ShowStroke };
+  "kern://show-erased": { handle: SlidesHandle; slide: number };
+  "kern://show-ended": { handle: SlidesHandle };
+}
+
+export const tellShow = <K extends keyof ShowMessages>(
+  window: string,
+  name: K,
+  payload: ShowMessages[K]
+): Promise<void> => emitTo(window, name, payload);
+
+export const onShow = <K extends keyof ShowMessages>(
+  name: K,
+  heard: (payload: ShowMessages[K]) => void
+): Promise<UnlistenFn> => {
+  const target = currentWindowLabel();
+  // Outside Tauri's webview, as in the browser preview, there is no show to hear from.
+  if (target === null) return Promise.resolve(() => undefined);
+  return listen<ShowMessages[K]>(name, (e) => heard(e.payload), { target });
+};

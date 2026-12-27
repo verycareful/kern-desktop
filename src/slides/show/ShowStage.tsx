@@ -83,7 +83,8 @@ function Piece(props: {
     // The part is named by `partKey`; each frame gives a new object for the same part.
   }, [pictures, slide, layer, partKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
-    if (!picture || !canvas.current) return;
+    // A layer with nothing to paint gives a picture of no size, which a canvas cannot take.
+    if (!picture || !canvas.current || picture.width === 0 || picture.height === 0) return;
     try {
       paintSlidePixels(canvas.current, picture.width, picture.height, picture.pixels);
     } catch (e) {

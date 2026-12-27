@@ -86,7 +86,7 @@ pub fn run() {
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(StateFlags::all() - StateFlags::MAXIMIZED)
                 // The show covers its screen each time; it has no place to keep.
-                .with_denylist(&[show::SHOW])
+                .with_denylist(&[show::SHOW, show::PRESENTER])
                 .build(),
         )
         // Hands an address in a PDF's link to the application the system picks. A window may use
@@ -233,6 +233,7 @@ pub fn run() {
             show::show_start,
             show::show_info,
             show::show_end,
+            show::show_swap,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Kern")

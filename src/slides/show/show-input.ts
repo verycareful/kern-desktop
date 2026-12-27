@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import type { Point, SlideInfo, SlideLayer, ShowOp } from "../../ipc";
+import type { Point, ShowOp, ShowStroke, SlideInfo, SlideLayer } from "../../ipc";
 import { inBox, shapeOf, toLayer, EDGE_PT } from "../text-model";
 
 // What a key, a click or a swipe asks of a running show. A presenter remote sends the same keys
@@ -63,3 +63,14 @@ export function clickCommand(layers: readonly SlideLayer[], at: Point): ShowOp {
   }
   return { type: "clickThrough" };
 }
+
+const PEN_COLOUR = "FF0000";
+const PEN_WIDTH_PT = 2;
+
+/** A stroke of the show's pen, begun at `at`. */
+export const penStroke = (slide: number, at: [number, number]): ShowStroke => ({
+  slide,
+  points: [at],
+  colour: PEN_COLOUR,
+  width: PEN_WIDTH_PT,
+});

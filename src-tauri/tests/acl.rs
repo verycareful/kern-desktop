@@ -1820,7 +1820,7 @@ fn only_the_windows_that_browse_folders_may_make_a_book_or_a_pdf() {
 fn a_show_is_started_by_a_deck_window_and_reads_only() {
     let env = env("editor-1");
     let config = json!({ "config": {
-        "handle": 7, "from": null, "presenter": false,
+        "handle": 7, "from": null, "presenter": false, "readOnly": false,
         "width": 960.0, "height": 540.0, "slides": []
     } });
     invoke(&env, "show_start", config.clone()).unwrap();

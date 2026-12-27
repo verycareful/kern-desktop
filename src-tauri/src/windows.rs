@@ -2561,7 +2561,7 @@ pub fn page_reloading<R: Runtime>(app: &AppHandle<R>, label: &str) {
 pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
     match event {
         // The show has nothing to lose, so it closes without a question.
-        WindowEvent::CloseRequested { api, .. } if window.label() != crate::show::SHOW => {
+        WindowEvent::CloseRequested { api, .. } if !crate::show::is_show_window(window.label()) => {
             api.prevent_close();
             ask_to_close(window);
         }

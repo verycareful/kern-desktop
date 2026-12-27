@@ -78,6 +78,7 @@ describe("slide show", function () {
       timeoutMsg: "the slide was not drawn in the show",
     });
 
+    expect(await browser.$('[data-testid="show"] [role="status"]').isExisting()).toBe(false);
     const fetched = (await browser.execute(
       "return performance.getEntriesByType('resource').map((e) => e.name)"
     )) as string[];
@@ -99,5 +100,39 @@ describe("slide show", function () {
       timeout: SHOWS_WITHIN_MS,
       timeoutMsg: "the show window did not close",
     });
+  });
+
+  it("presenter_view_moves_the_show_and_hears_where_it_stands", async () => {
+    const file = path.join(testDir("slides-presenter"), "talk.pptx");
+    writeFileSync(file, deck(["First", "Second"]));
+    expect(kern([file]).status).toBe(0);
+    const ws = await waitForWindows((w) => w.some((x) => x.kind === "doc"), "a document window");
+    await focusWindow(only(ws, "doc").handle);
+    await browser
+      .$('[data-testid="slide-stage"] canvas')
+      .waitForExist({ timeout: SHOWS_WITHIN_MS });
+    await browser.execute(`
+      const key = { key: "F5", code: "F5", altKey: true, bubbles: true, cancelable: true };
+      setTimeout(() => window.dispatchEvent(new KeyboardEvent("keydown", key)), 0);
+    `);
+    await browser.waitUntil(
+      async () => {
+        for (const handle of await browser.getWindowHandles()) {
+          await browser.switchToWindow(handle);
+          if (await browser.$('[data-testid="presenter-current"]').isExisting()) return true;
+        }
+        return false;
+      },
+      { timeout: SHOWS_WITHIN_MS, timeoutMsg: "no presenter view heard from the show" }
+    );
+    await (await browser.$("button=Next")).click();
+    await browser.waitUntil(
+      async () =>
+        ((await browser.execute("return document.body.innerText")) as string).includes(
+          "Slide 2 of 2"
+        ),
+      { timeout: SHOWS_WITHIN_MS, timeoutMsg: "the show did not move" }
+    );
+    await (await browser.$("button=End show")).click().catch(() => undefined);
   });
 });

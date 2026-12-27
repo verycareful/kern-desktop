@@ -14,6 +14,8 @@ const ipc = vi.hoisted(() => ({
   slidesStill: vi.fn(),
   slidesTransition: vi.fn(),
   openUrl: vi.fn(),
+  tellShow: vi.fn(),
+  onShow: vi.fn(),
 }));
 vi.mock("../../ipc", async (orig) => ({ ...(await orig<typeof import("../../ipc")>()), ...ipc }));
 
@@ -57,6 +59,8 @@ beforeEach(() => {
     slides: SLIDES,
   });
   ipc.showEnd.mockResolvedValue(undefined);
+  ipc.tellShow.mockResolvedValue(undefined);
+  ipc.onShow.mockResolvedValue(() => undefined);
   ipc.slidesFrame.mockResolvedValue({ duration: 0, layers: [] });
   ipc.slidesSlide.mockResolvedValue({ background: null, layers: [], notes: "" });
   ipc.slidesShow.mockResolvedValueOnce(arrive);
@@ -165,4 +169,29 @@ test("a turned layer and a transition triangle map as drawn", () => {
     ]
   );
   expect(moved).toEqual([2, 0, 0, 3, 5, 5]);
+});
+
+test("with the pen a drag draws and hands the stroke on, and moves nothing", async () => {
+  ipc.showInfo.mockResolvedValue({
+    handle: 7,
+    from: null,
+    presenter: false,
+    owner: "doc-1",
+    readOnly: false,
+    width: 960,
+    height: 540,
+    slides: SLIDES,
+  });
+  await start();
+  await act(async () => {
+    fireEvent.keyDown(window, { key: "p", ctrlKey: true });
+  });
+  const show = screen.getByTestId("show");
+  await act(async () => {
+    fireEvent.pointerDown(show, { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(show, { clientX: 40, clientY: 30 });
+    fireEvent.pointerUp(show, { button: 0, clientX: 40, clientY: 30 });
+  });
+  expect(ipc.tellShow).toHaveBeenCalledWith("doc-1", "kern://show-stroke", expect.anything());
+  expect(ipc.slidesShow).toHaveBeenCalledTimes(1);
 });

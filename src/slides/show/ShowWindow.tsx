@@ -2,7 +2,9 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  onShow,
   openUrl,
+  tellShow,
   showEnd,
   showInfo,
   slidesFrame,
@@ -10,17 +12,20 @@ import {
   slidesSlide,
   toWireError,
   type ShowConfig,
+  type PointerMode,
   type ShowOp,
+  type ShowStroke,
   type SlideContent,
   type SlideFrame,
   type Standing,
 } from "../../ipc";
 import { errorText } from "../../ops/error-text";
 import { SlideChange } from "./SlideChange";
+import { ShowInk } from "./ShowInk";
 import { ShowStage } from "./ShowStage";
 import { plays, type Change } from "./show-geometry";
 import { Pictures } from "./show-pictures";
-import { clickCommand, keyCommand, type ShowCommand } from "./show-input";
+import { clickCommand, keyCommand, penStroke, type ShowCommand } from "./show-input";
 import "./show.css";
 
 /** A swipe of at least this many pixels moves through the show; a shorter press is a click. */
@@ -53,6 +58,11 @@ export function ShowWindow() {
   const [asked, setAsked] = useState<string | null>(null);
   const [size, setSize] = useState({ width: window.innerWidth, height: window.innerHeight });
   const stage = useRef<HTMLDivElement>(null);
+  const [mode, setMode] = useState<PointerMode>("arrow");
+  const [ink, setInk] = useState<ShowStroke[]>([]);
+  const [laser, setLaser] = useState<[number, number] | null>(null);
+  const drawing = useRef<ShowStroke | null>(null);
+  const [live, setLive] = useState<ShowStroke | null>(null);
   const shownNow = useRef<Shown | null>(null);
   const configNow = useRef<ShowConfig | null>(null);
   /** Moves are made one at a time, in the order asked. */
@@ -95,6 +105,27 @@ export function ShowWindow() {
     },
     [leave]
   );
+
+  /** Keeps a stroke, and hands it to the window that holds the deck. */
+  const draw = useCallback(
+    (stroke: ShowStroke) => {
+      const at = configNow.current;
+      setInk((all) => [...all, stroke]);
+      if (at?.owner) {
+        void tellShow(at.owner, "kern://show-stroke", { handle: at.handle, stroke })?.catch(say);
+      }
+    },
+    [say]
+  );
+  const erase = useCallback(() => {
+    const at = configNow.current;
+    const slide = shownNow.current?.slide;
+    if (!at || slide === undefined) return;
+    setInk((all) => all.filter((s) => s.slide !== slide));
+    if (at.owner) {
+      void tellShow(at.owner, "kern://show-erased", { handle: at.handle, slide })?.catch(say);
+    }
+  }, [say]);
 
   const send = useCallback(
     (op: ShowOp) => {
@@ -184,10 +215,47 @@ export function ShowWindow() {
     [leave, send]
   );
 
+  // The presenter view asks through this window, which holds the show.
+  const [asks, setAsks] = useState(0);
+  useEffect(() => {
+    const heard = onShow("kern://show-ask", (ask) => {
+      if (ask.type === "command") run(ask.op);
+      else if (ask.type === "stroke") draw(ask.stroke);
+      else if (ask.type === "erase") erase();
+      else if (ask.type === "laser") setLaser(ask.at);
+      else setAsks((n) => n + 1);
+    });
+    return () => void heard?.then((stop) => stop()).catch(() => undefined);
+  }, [run, draw, erase]);
+  useEffect(() => {
+    if (!config?.presenter || !standing || !shown) return;
+    void tellShow("presenter", "kern://show-state", {
+      standing,
+      slide: shown.slide,
+      over,
+      ink: ink.filter((s) => s.slide === shown.slide),
+    })?.catch(say);
+  }, [config, standing, shown, over, ink, asks, say]);
+
   const keys = useRef({ digits: "" });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      // PowerPoint's keys for the pen, the laser and the arrow.
+      if (e.ctrlKey && !e.altKey) {
+        const modes: Record<string, PointerMode> = { p: "pen", l: "laser", a: "arrow" };
+        const to = modes[e.key.toLowerCase()];
+        if (to) {
+          e.preventDefault();
+          setMode(to);
+          setLaser(null);
+        }
+        return;
+      }
+      if (e.altKey || e.metaKey) return;
+      if ((e.key === "e" || e.key === "E") && !asked) {
+        erase();
+        return;
+      }
       // With a question up, keys are the question's.
       if (asked) {
         if (e.key === "Escape") setAsked(null);
@@ -198,7 +266,7 @@ export function ShowWindow() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [run, asked]);
+  }, [run, asked, erase]);
 
   useEffect(() => {
     const onResize = () => setSize({ width: window.innerWidth, height: window.innerHeight });
@@ -249,19 +317,41 @@ export function ShowWindow() {
     );
   };
 
+  /** Where the pointer is on the slide, in points. */
+  const slidePoint = (e: React.PointerEvent): [number, number] => {
+    const box = stage.current?.getBoundingClientRect();
+    return [(e.clientX - (box?.left ?? 0)) / cssPerPt, (e.clientY - (box?.top ?? 0)) / cssPerPt];
+  };
+
   const stageSize = config && {
     width: config.width * cssPerPt,
     height: config.height * cssPerPt,
   };
   return (
     <div
-      className="kern-show"
+      className={`kern-show kern-show-${mode}`}
       data-testid="show"
       onContextMenu={(e) => e.preventDefault()}
       onPointerDown={(e) => {
-        if (e.button === 0) press.current = e.clientX;
+        if (e.button !== 0) return;
+        if (mode === "pen" && shown && !over)
+          drawing.current = penStroke(shown.slide, slidePoint(e));
+        else press.current = e.clientX;
       }}
-      onPointerUp={onPointerUp}
+      onPointerMove={(e) => {
+        if (mode === "laser") setLaser(slidePoint(e));
+        const line = drawing.current;
+        if (!line) return;
+        drawing.current = { ...line, points: [...line.points, slidePoint(e)] };
+        setLive(drawing.current);
+      }}
+      onPointerUp={(e) => {
+        const line = drawing.current;
+        if (!line) return onPointerUp(e);
+        drawing.current = null;
+        setLive(null);
+        draw(line);
+      }}
       onWheel={(e) => {
         if (e.timeStamp - turned.current < WHEEL_REST_MS || e.deltaY === 0) return;
         turned.current = e.timeStamp;
@@ -278,6 +368,12 @@ export function ShowWindow() {
             pictures={pictures}
             cssPerPt={cssPerPt}
             onError={setSaid}
+          />
+          <ShowInk
+            width={config!.width}
+            height={config!.height}
+            strokes={[...ink.filter((s) => s.slide === shown.slide), ...(live ? [live] : [])]}
+            laser={laser}
           />
           {change && (
             <SlideChange

@@ -34,6 +34,11 @@ export function isSettingsWindow(): boolean {
   return currentWindowLabel() === "settings";
 }
 
+/** Whether this page is the presenter view of a slide show. */
+export function isPresenterWindow(): boolean {
+  return currentWindowLabel() === "presenter";
+}
+
 /** Whether this page is the window of a slide show. */
 export function isShowWindow(): boolean {
   return currentWindowLabel() === "show";
