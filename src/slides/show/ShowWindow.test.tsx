@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { ShowMove, Standing } from "../../ipc";
 
@@ -19,6 +19,8 @@ const ipc = vi.hoisted(() => ({
   slidesMedia: vi.fn(),
   slidesMediaBytes: vi.fn(),
   slidesCaption: vi.fn(),
+  slidesModelInfo: vi.fn(),
+  slidesModelPicture: vi.fn(),
 }));
 vi.mock("../../ipc", async (orig) => ({ ...(await orig<typeof import("../../ipc")>()), ...ipc }));
 
@@ -287,4 +289,63 @@ test("a clip's first captions are read, and C turns them off and on", async () =
   expect(track()).toBeNull();
   await press("c");
   expect(track()).toHaveAttribute("src", "blob:vtt");
+});
+
+/** A slide with one 3-D model, which carries these animations. */
+const modelSlide = (animations: { name: string; ms: number }[]) => {
+  ipc.slidesSlide.mockResolvedValue({
+    background: null,
+    layers: [
+      {
+        id: 3 * 2 ** 32 + 9,
+        revision: 1,
+        rect: [10, 10, 100, 100],
+        bounds: [10, 10, 100, 100],
+        rotation: 0,
+        flip: [false, false],
+        kind: "model",
+        name: "Duck",
+        alt: "",
+      },
+    ],
+    notes: "",
+  });
+  ipc.slidesRenderPart.mockReturnValue(new Promise(() => undefined));
+  ipc.slidesModelInfo.mockResolvedValue({ turns: [0, 0, 0], animations });
+  ipc.slidesModelPicture.mockResolvedValue({
+    width: 0,
+    height: 0,
+    left: 0,
+    top: 0,
+    backend: { gpu: false, reason: "NoGpu", detail: "" },
+    pixels: new Uint8Array(0),
+    size: [120, 100],
+    turns: [0, 0, 0],
+  });
+};
+
+test("a model's first animation plays over and over while its slide is shown", async () => {
+  modelSlide([
+    { name: "Waddle", ms: 40 },
+    { name: "Jump", ms: 900 },
+  ]);
+  await start();
+  await waitFor(() => expect(ipc.slidesModelPicture.mock.calls.length).toBeGreaterThan(8));
+  const asks = ipc.slidesModelPicture.mock.calls.map((c) => c[0] as { ms: number });
+  expect(asks[0]).toMatchObject({
+    handle: 7,
+    slide: 256,
+    shape: 9,
+    animation: 0,
+    moving: true,
+  });
+  expect(asks.every((a) => a.ms >= 0 && a.ms < 40)).toBe(true);
+  expect(screen.getByTestId("show-model")).toBeInTheDocument();
+});
+
+test("a model with no animation is drawn with the slide and nothing more", async () => {
+  modelSlide([]);
+  await start();
+  await waitFor(() => expect(ipc.slidesModelInfo).toHaveBeenCalledWith(7, 256, 9));
+  expect(ipc.slidesModelPicture).not.toHaveBeenCalled();
 });

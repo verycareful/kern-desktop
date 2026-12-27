@@ -378,6 +378,7 @@ export function ShowWindow() {
         <div ref={stage} className="kern-show-stage" style={stageSize} data-testid="show-stage">
           <ShowStage
             key={shown.slide}
+            handle={config!.handle}
             slide={shown.slide}
             content={shown.content}
             frame={frame}

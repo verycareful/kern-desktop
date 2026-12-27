@@ -10,16 +10,20 @@ import {
   type SlideFrame,
   type SlideLayer,
   type SlidePicture,
+  type SlidesHandle,
 } from "../../ipc";
 import { errorText } from "../../ops/error-text";
 import { paintSlidePixels } from "../pixels";
+import { isOwnLayer } from "../text-model";
 import { cssClip, cssMatrix, restingMatrix } from "./show-geometry";
+import { ShowModel } from "./ShowModel";
 import type { Pictures } from "./show-pictures";
 
 // One slide as the show has it at a moment: each layer's picture, drawn once, and the pieces an
 // animation moves, placed by the engine's transforms.
 
 export function ShowStage(props: {
+  handle: SlidesHandle;
   slide: number;
   content: SlideContent;
   frame: SlideFrame | null;
@@ -34,8 +38,15 @@ export function ShowStage(props: {
       {layers.map((layer) => {
         const moved = frame?.layers.find((l) => l.layer === layer.id);
         if (!moved) {
+          // Keyed as a first piece is, so that what plays in it goes on when pieces arrive.
           return (
-            <Piece key={layer.id} {...props} layer={layer} part={null} at={restingMatrix(layer)} />
+            <Piece
+              key={`${layer.id}/0`}
+              {...props}
+              layer={layer}
+              part={null}
+              at={restingMatrix(layer)}
+            />
           );
         }
         return moved.pieces.map((piece, i) => (
@@ -54,6 +65,7 @@ export function ShowStage(props: {
 }
 
 function Piece(props: {
+  handle: SlidesHandle;
   slide: number;
   layer: SlideLayer;
   part: PiecePart | null;
@@ -92,6 +104,17 @@ function Piece(props: {
     }
   }, [picture]);
   const css = cssPerPt / pictures.scale;
+  const drawn = picture && (
+    <canvas
+      ref={canvas}
+      style={{
+        left: picture.left * css,
+        top: picture.top * css,
+        width: picture.width * css,
+        height: picture.height * css,
+      }}
+    />
+  );
   return (
     <div
       className="kern-show-piece"
@@ -103,16 +126,18 @@ function Piece(props: {
         visibility: piece && !piece.visible ? "hidden" : undefined,
       }}
     >
-      {picture && (
-        <canvas
-          ref={canvas}
-          style={{
-            left: picture.left * css,
-            top: picture.top * css,
-            width: picture.width * css,
-            height: picture.height * css,
-          }}
-        />
+      {layer.kind === "model" && isOwnLayer(layer.id) ? (
+        <ShowModel
+          handle={props.handle}
+          slide={slide}
+          layer={layer}
+          cssPerPt={cssPerPt}
+          onError={props.onError}
+        >
+          {drawn}
+        </ShowModel>
+      ) : (
+        drawn
       )}
     </div>
   );
