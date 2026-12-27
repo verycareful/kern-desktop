@@ -184,6 +184,11 @@ export type DesignOp =
 
 export type RichEdit =
   | { type: "timing"; slide: number; op: TimingOp }
+  | {
+      type: "object";
+      slide: number;
+      op: { type: "setMedia"; shape: number; change: { removeCaptions: true } };
+    }
   | { type: "design"; op: DesignOp }
   | { type: "object"; slide: number; op: InkOp }
   | {

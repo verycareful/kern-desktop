@@ -2562,6 +2562,7 @@ const slideTextActions: Action[] = [
   slideRich("equation", "Equation…", "Insert", ["Alt+="], true),
   slideRich("ink", "Draw with ink", "Insert", [], true),
   slideRich("master", "Master view and themes", "View", []),
+  slideRich("captions", "Captions of a video or sound…", "Insert", []),
   slideRich("animation", "Transitions and animations", "View", ["Ctrl+Alt+A"]),
   slideRich("chart", "Chart…", "Insert", [], true),
   slideRich("diagram", "SmartArt…", "Insert", [], true),

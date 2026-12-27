@@ -49,6 +49,22 @@
   visibility: hidden;
 }
 
+.kern-show-caption {
+  position: absolute;
+  bottom: 4%;
+  left: 10%;
+  right: 10%;
+  margin: 0 auto;
+  width: fit-content;
+  padding: 0.25rem 0.75rem;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 75%);
+  color: white;
+  font-size: 1.6rem;
+  text-align: center;
+  white-space: pre-line;
+}
+
 .kern-show-ink {
   position: absolute;
   inset: 0;

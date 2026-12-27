@@ -3,4 +3,12 @@
 
 /** The panels and dialogs of a deck's rich content; one is open at a time. */
 export type RichView =
-  "comments" | "equation" | "headerFooter" | "diagram" | "chart" | "ink" | "master" | "animation";
+  | "comments"
+  | "equation"
+  | "headerFooter"
+  | "diagram"
+  | "chart"
+  | "ink"
+  | "master"
+  | "animation"
+  | "captions";

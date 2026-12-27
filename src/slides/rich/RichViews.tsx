@@ -3,6 +3,7 @@
 import type { SlideLayer, SlidesHandle } from "../../ipc";
 import type { TextSession, TextView } from "../text-session";
 import { AnimationPanel } from "./AnimationPanel";
+import { CaptionsPanel } from "./CaptionsPanel";
 import { ChartPanel } from "./ChartPanel";
 import { CommentsPanel } from "./CommentsPanel";
 import { DiagramPanel } from "./DiagramPanel";
@@ -31,6 +32,8 @@ export function RichViews({ open, ...props }: RichProps & { open: RichView }) {
   switch (open) {
     case "animation":
       return <AnimationPanel {...props} />;
+    case "captions":
+      return <CaptionsPanel {...props} />;
     case "comments":
       return <CommentsPanel {...props} />;
     case "chart":

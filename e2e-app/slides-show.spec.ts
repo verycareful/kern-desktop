@@ -203,4 +203,57 @@ describe("slide show", function () {
     expect(await browser.$('[data-testid="show"] [role="status"]').isExisting()).toBe(false);
     await browser.keys(["Escape"]).catch(() => undefined);
   });
+
+  it("captions_added_to_a_clip_are_read_by_the_show", async () => {
+    const dir = testDir("slides-captions");
+    const file = path.join(dir, "talk.pptx");
+    const track = path.join(dir, "talk.vtt");
+    writeFileSync(file, deck(["First"], true));
+    writeFileSync(track, "WEBVTT\n\n00:00.000 --> 00:02.000\nA chime rings.\n");
+
+    // The captions are added and saved from the main window, which holds no tab of the deck.
+    const ws = await waitForWindows((w) => w.some((x) => x.kind === "main"), "the main window");
+    await focusWindow(only(ws, "main").handle);
+    const added = await browser.execute(`
+      const call = window.__TAURI_INTERNALS__.invoke;
+      const cmd = (name) => "plugin:kernkraft-tauri|" + name;
+      const utf8 = (v) => ({ k: "Utf8", v });
+      return (async () => {
+        const { handle } = await call(cmd("slides_open"), { path: utf8(${JSON.stringify(file)}) });
+        const clip = { handle, slide: 256, shape: 9, path: utf8(${JSON.stringify(track)}) };
+        await call(cmd("slides_add_caption"), clip);
+        const save = { handle, path: null, copy: false, replace: false, accepted: [] };
+        await call(cmd("slides_save"), save);
+        await call(cmd("slides_close"), { handle });
+        return "saved";
+      })().catch((e) => JSON.stringify(e));
+    `);
+    expect(added).toBe("saved");
+
+    expect(kern([file]).status).toBe(0);
+    const open = await waitForWindows((w) => w.some((x) => x.kind === "doc"), "a document window");
+    await focusWindow(only(open, "doc").handle);
+    await browser.$('[data-testid="slide-stage"]').waitForExist({ timeout: SHOWS_WITHIN_MS });
+    await browser.execute(`
+      const key = { key: "F5", code: "F5", bubbles: true, cancelable: true };
+      setTimeout(() => window.dispatchEvent(new KeyboardEvent("keydown", key)), 0);
+    `);
+    await showWindow();
+    let seen: unknown = null;
+    await browser
+      .waitUntil(
+        async () => {
+          seen = await browser.execute(`
+            const read = document.querySelector('[data-testid="show-media"] track')?.track;
+            return read ? Array.from(read.cues ?? [], (c) => c.text) : null;
+          `);
+          return JSON.stringify(seen) === JSON.stringify(["A chime rings."]);
+        },
+        { timeout: SHOWS_WITHIN_MS }
+      )
+      .catch(async () => {
+        throw new Error(`the captions were not read: ${JSON.stringify(seen)}; ${await said()}`);
+      });
+    await browser.keys(["Escape"]).catch(() => undefined);
+  });
 });

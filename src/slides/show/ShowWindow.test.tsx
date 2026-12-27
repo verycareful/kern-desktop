@@ -18,6 +18,7 @@ const ipc = vi.hoisted(() => ({
   onShow: vi.fn(),
   slidesMedia: vi.fn(),
   slidesMediaBytes: vi.fn(),
+  slidesCaption: vi.fn(),
 }));
 vi.mock("../../ipc", async (orig) => ({ ...(await orig<typeof import("../../ipc")>()), ...ipc }));
 
@@ -243,6 +244,7 @@ test("a clip is read into the page and played from there", async () => {
         start: "whenClicked",
         loop: false,
         acrossSlides: false,
+        captions: [],
       },
     ],
   });
@@ -252,4 +254,37 @@ test("a clip is read into the page and played from there", async () => {
   expect(screen.getByTestId("show-media")).toHaveAttribute("src", "blob:clip");
   cleanup();
   expect(revoked).toHaveBeenCalledWith("blob:clip");
+});
+
+test("a clip's first captions are read, and C turns them off and on", async () => {
+  const made = vi.fn((blob: Blob) => (blob.type === "text/vtt" ? "blob:vtt" : "blob:clip"));
+  Object.assign(URL, { createObjectURL: made, revokeObjectURL: vi.fn() });
+  ipc.slidesMedia.mockResolvedValue({
+    clips: [
+      {
+        shape: 9,
+        name: "Chime",
+        kind: "video",
+        source: { embedded: true, contentType: "video/mp4", size: 3 },
+        trimStart: 0,
+        trimEnd: 0,
+        volume: 1,
+        mute: false,
+        start: "whenClicked",
+        loop: false,
+        acrossSlides: false,
+        captions: [{ label: "English", language: "en" }],
+      },
+    ],
+  });
+  ipc.slidesMediaBytes.mockResolvedValue(new Uint8Array([1]));
+  ipc.slidesCaption.mockResolvedValue(new Uint8Array([2]));
+  await start();
+  expect(ipc.slidesCaption).toHaveBeenCalledWith(7, 256, 9, 0);
+  const track = () => screen.getByTestId("show-media").querySelector("track");
+  expect(track()).toHaveAttribute("src", "blob:vtt");
+  await press("c");
+  expect(track()).toBeNull();
+  await press("c");
+  expect(track()).toHaveAttribute("src", "blob:vtt");
 });

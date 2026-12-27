@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
+  slidesCaption,
   slidesMedia,
   slidesMediaBytes,
   toWireError,
@@ -35,6 +36,8 @@ export function ShowMedia(props: {
   layers: readonly SlideLayer[];
   cssPerPt: number;
   pressed: MediaPress | null;
+  /** How often captions were asked to change: each time takes the next track, then none. */
+  captions: number;
   onProblem(message: string): void;
 }) {
   const { handle, slide, layers, cssPerPt, pressed } = props;
@@ -76,6 +79,7 @@ export function ShowMedia(props: {
           here={h.slide === slide}
           cssPerPt={cssPerPt}
           pressed={h.slide === slide && pressed?.shape === h.clip.shape ? pressed.count : 0}
+          captions={props.captions}
           onProblem={props.onProblem}
         />
       ))}
@@ -89,6 +93,7 @@ function Clip(props: {
   here: boolean;
   cssPerPt: number;
   pressed: number;
+  captions: number;
   onProblem(message: string): void;
 }) {
   const { handle, held, here, cssPerPt, pressed } = props;
@@ -123,6 +128,44 @@ function Clip(props: {
       if (made) URL.revokeObjectURL(made);
     };
   }, [handle, held.slide, clip]);
+  const tracks = clip.captions.length;
+  // The track showing; `tracks` itself is none.
+  const track = props.captions % (tracks + 1);
+  const [subtitles, setSubtitles] = useState<{ track: number; url: string }>();
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    if (track >= tracks || linked) return;
+    let current = true;
+    let made: string | undefined;
+    slidesCaption(handle, held.slide, clip.shape, track).then(
+      (bytes) => {
+        if (!current) return;
+        made = URL.createObjectURL(new Blob([bytes], { type: "text/vtt" }));
+        setSubtitles({ track, url: made });
+      },
+      (e: unknown) => current && problem.current(errorText(toWireError(e)))
+    );
+    return () => {
+      current = false;
+      setSaid("");
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [handle, held.slide, clip, track, tracks, linked]);
+  // The cues are drawn by the show, so that a sound's captions are seen as a video's are.
+  const cues = useRef<HTMLTrackElement>(null);
+  useEffect(() => {
+    const read = cues.current?.track;
+    if (!read) return;
+    read.mode = "hidden";
+    const change = () =>
+      setSaid(
+        Array.from(read.activeCues ?? [], (cue) =>
+          (cue as VTTCue).text.replace(/<[^>]*>/g, "")
+        ).join("\n")
+      );
+    read.addEventListener("cuechange", change);
+    return () => read.removeEventListener("cuechange", change);
+  }, [subtitles]);
   const cannot = () => {
     const kind = clip.source.embedded ? clip.source.contentType : "a linked file";
     problem.current(`Kern cannot play ${clip.name} (${kind}): the system's web view refused it.`);
@@ -152,37 +195,48 @@ function Clip(props: {
   if (linked) return null;
   const Player = clip.kind === "video" ? "video" : "audio";
   return (
-    <Player
-      ref={player}
-      className="kern-show-media"
-      data-testid="show-media"
-      data-playing={playing && here && clip.kind === "video"}
-      src={url}
-      preload="auto"
-      muted={clip.mute}
-      loop={clip.loop && !clip.trimStart && !clip.trimEnd}
-      style={
-        box
-          ? {
-              left: box[0] * cssPerPt,
-              top: box[1] * cssPerPt,
-              width: box[2] * cssPerPt,
-              height: box[3] * cssPerPt,
-            }
-          : undefined
-      }
-      onLoadedMetadata={(e) => {
-        e.currentTarget.currentTime = clip.trimStart / MS;
-      }}
-      onTimeUpdate={(e) => {
-        const el = e.currentTarget;
-        if (!clip.trimEnd || el.currentTime < el.duration - clip.trimEnd / MS) return;
-        if (clip.loop) el.currentTime = clip.trimStart / MS;
-        else el.pause();
-      }}
-      onPlaying={() => setPlaying(true)}
-      onEnded={() => setPlaying(false)}
-      onError={cannot}
-    />
+    <>
+      <Player
+        ref={player}
+        className="kern-show-media"
+        data-testid="show-media"
+        data-playing={playing && here && clip.kind === "video"}
+        src={url}
+        preload="auto"
+        muted={clip.mute}
+        loop={clip.loop && !clip.trimStart && !clip.trimEnd}
+        style={
+          box
+            ? {
+                left: box[0] * cssPerPt,
+                top: box[1] * cssPerPt,
+                width: box[2] * cssPerPt,
+                height: box[3] * cssPerPt,
+              }
+            : undefined
+        }
+        onLoadedMetadata={(e) => {
+          e.currentTarget.currentTime = clip.trimStart / MS;
+        }}
+        onTimeUpdate={(e) => {
+          const el = e.currentTarget;
+          if (!clip.trimEnd || el.currentTime < el.duration - clip.trimEnd / MS) return;
+          if (clip.loop) el.currentTime = clip.trimStart / MS;
+          else el.pause();
+        }}
+        onPlaying={() => setPlaying(true)}
+        onEnded={() => setPlaying(false)}
+        onError={cannot}
+      >
+        {subtitles && subtitles.track === track && (
+          <track ref={cues} key={subtitles.url} kind="captions" src={subtitles.url} />
+        )}
+      </Player>
+      {said && here && (
+        <p className="kern-show-caption" data-testid="show-caption">
+          {said}
+        </p>
+      )}
+    </>
   );
 }

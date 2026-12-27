@@ -90,6 +90,7 @@ fn env(label: &str) -> Env {
             kern_lib::remove::remove_start_op,
             kern_lib::pick::pick_pdfs,
             kern_lib::pick::pick_picture,
+            kern_lib::pick::pick_captions,
             kern_lib::slide_picture::paste_picture_stage,
             kern_lib::slide_picture::paste_picture_discard,
             kern_lib::slide_picture::picture_size,
@@ -1311,7 +1312,13 @@ const PDF_VIEW_COMMANDS: [&str; 16] = [
 const PDF_FILE_COMMANDS: [&str; 3] = ["pdf_merge", "pdf_extract", "pdf_split"];
 
 /// Kern's own file chooser commands (pick.rs), which the page operations use to name files.
-const PICK_COMMANDS: [&str; 4] = ["pick_pdfs", "pick_folder", "pick_save_pdf", "pick_picture"];
+const PICK_COMMANDS: [&str; 5] = [
+    "pick_pdfs",
+    "pick_folder",
+    "pick_save_pdf",
+    "pick_picture",
+    "pick_captions",
+];
 
 /// What putting a picture on a slide calls beyond the chooser: the clipboard's picture, staged and
 /// dropped again, and the size of a dropped one.

@@ -74,6 +74,7 @@ const COMMANDS: &[&str] = &[
     "remove_start_op",
     "pick_pdfs",
     "pick_picture",
+    "pick_captions",
     "paste_picture_stage",
     "paste_picture_discard",
     "picture_size",

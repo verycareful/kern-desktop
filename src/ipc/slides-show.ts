@@ -2,8 +2,10 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { emitTo, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { invoke, invokeBytes } from "./invoke";
+import type { SlidesChanged } from "./slides";
 import type { StrokePoint } from "./slides-rich";
 import { currentWindowLabel } from "./window-label";
+import type { WirePath } from "./wire-path";
 import { readSlideFrame, type SlideInfo, type SlidePicture, type SlidesHandle } from "./slides";
 
 // The slide show: Kern's own commands for its windows, and the engine's commands for the moves,
@@ -248,10 +250,17 @@ export interface MediaClip {
   start: "whenClicked" | "inClickSequence" | "automatically";
   loop: boolean;
   acrossSlides: boolean;
+  captions: { label: string; language: string }[];
 }
 
 export const slidesMedia = (handle: SlidesHandle, slide: number) =>
   invoke<{ clips: MediaClip[] }>(cmd("slides_media"), { handle, slide });
+
+/** The bytes of an answer that is the length of its head, the head and then the bytes. */
+const answered = (frame: Uint8Array<ArrayBufferLike>): Uint8Array<ArrayBuffer> => {
+  const head = new DataView(frame.buffer, frame.byteOffset).getUint32(0, true);
+  return new Uint8Array(frame.subarray(FRAME_LENGTH_BYTES + head));
+};
 
 /** The `size` bytes of a clip the deck holds. */
 export const slidesMediaBytes = async (
@@ -259,14 +268,42 @@ export const slidesMediaBytes = async (
   slide: number,
   shape: number,
   size: number
-): Promise<Uint8Array<ArrayBuffer>> => {
-  const frame = await invokeBytes(cmd("slides_media_bytes"), {
-    request: { handle, slide, shape, from: 0, length: size },
+): Promise<Uint8Array<ArrayBuffer>> =>
+  answered(
+    await invokeBytes(cmd("slides_media_bytes"), {
+      request: { handle, slide, shape, from: 0, length: size },
+    })
+  );
+
+/** The WebVTT bytes of the clip's caption track at `index`, from 0. */
+export const slidesCaption = async (
+  handle: SlidesHandle,
+  slide: number,
+  shape: number,
+  index: number
+): Promise<Uint8Array<ArrayBuffer>> =>
+  answered(await invokeBytes(cmd("slides_caption"), { request: { handle, slide, shape, index } }));
+
+/** Adds the WebVTT file at `path` to the clip; the label is the file's name where none is given. */
+export const slidesAddCaption = (
+  handle: SlidesHandle,
+  slide: number,
+  shape: number,
+  path: WirePath,
+  label?: string,
+  language?: string
+) =>
+  invoke<SlidesChanged>(cmd("slides_add_caption"), {
+    handle,
+    slide,
+    shape,
+    path,
+    label,
+    language,
   });
-  // The length of the answer's head, the head and then the bytes, as a picture comes.
-  const head = new DataView(frame.buffer, frame.byteOffset).getUint32(0, true);
-  return new Uint8Array(frame.subarray(FRAME_LENGTH_BYTES + head));
-};
+
+/** Asks for a file of captions. Null when the chooser is closed. */
+export const pickCaptions = (title: string) => invoke<WirePath | null>("pick_captions", { title });
 
 // The animations and the transition of a slide, as the editor lists and changes them.
 

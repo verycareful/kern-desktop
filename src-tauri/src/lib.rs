@@ -218,6 +218,7 @@ pub fn run() {
             remove::remove_start_op,
             pick::pick_pdfs,
             pick::pick_picture,
+            pick::pick_captions,
             slide_picture::paste_picture_stage,
             slide_picture::paste_picture_discard,
             slide_picture::picture_size,

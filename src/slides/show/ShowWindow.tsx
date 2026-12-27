@@ -59,6 +59,7 @@ export function ShowWindow() {
   const [asked, setAsked] = useState<string | null>(null);
   /** A click on a clip, which plays or pauses it. */
   const [pressed, setPressed] = useState<MediaPress | null>(null);
+  const [captions, setCaptions] = useState(0);
   const [size, setSize] = useState({ width: window.innerWidth, height: window.innerHeight });
   const stage = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<PointerMode>("arrow");
@@ -272,6 +273,11 @@ export function ShowWindow() {
         return;
       }
       e.preventDefault();
+      // The next caption track of the clips, then none.
+      if (e.key === "c" || e.key === "C") {
+        setCaptions((n) => n + 1);
+        return;
+      }
       run(keyCommand(e.key, keys.current, configNow.current?.slides ?? []));
     };
     window.addEventListener("keydown", onKey);
@@ -385,6 +391,7 @@ export function ShowWindow() {
             layers={shown.content.layers}
             cssPerPt={cssPerPt}
             pressed={pressed}
+            captions={captions}
             onProblem={setSaid}
           />
           <ShowInk

@@ -93,6 +93,19 @@ fn start_in<R: Runtime>(
     Ok(builder)
 }
 
+/// Asks for a file of captions (WebVTT). `None` when the chooser is closed.
+#[tauri::command]
+pub async fn pick_captions<R: Runtime>(
+    window: WebviewWindow<R>,
+    title: String,
+) -> Result<Option<WirePath>, WireError> {
+    let builder = start_in(&window, &title, &None)?.add_filter("WebVTT captions", &["vtt"]);
+    builder
+        .blocking_pick_file()
+        .map(|picked| path_of(picked).map(|path| WirePath::from(path.as_path())))
+        .transpose()
+}
+
 /// Asks for one or more PDF files. `None` when the chooser is closed.
 #[tauri::command]
 pub async fn pick_pdfs<R: Runtime>(
