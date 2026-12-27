@@ -230,3 +230,26 @@ export const onShow = <K extends keyof ShowMessages>(
   if (target === null) return Promise.resolve(() => undefined);
   return listen<ShowMessages[K]>(name, (e) => heard(e.payload), { target });
 };
+
+export interface MediaClip {
+  shape: number;
+  name: string;
+  kind: "audio" | "video";
+  source:
+    { embedded: true; contentType: string; size: number } | { embedded: false; address: string };
+  /** Milliseconds cut from the start and from the end. */
+  trimStart: number;
+  trimEnd: number;
+  volume: number;
+  mute: boolean;
+  start: "whenClicked" | "inClickSequence" | "automatically";
+  loop: boolean;
+  acrossSlides: boolean;
+}
+
+export const slidesMedia = (handle: SlidesHandle, slide: number) =>
+  invoke<{ clips: MediaClip[] }>(cmd("slides_media"), { handle, slide });
+
+/** Where the show's window reads a clip's bytes from. */
+export const mediaUrl = (handle: SlidesHandle, slide: number, shape: number): string =>
+  `kern-media://localhost/${handle}/${slide}/${shape}`;

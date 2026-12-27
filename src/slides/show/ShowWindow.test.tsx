@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import { act, fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, expect, test, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { ShowMove, Standing } from "../../ipc";
 
 const ipc = vi.hoisted(() => ({
@@ -16,6 +16,7 @@ const ipc = vi.hoisted(() => ({
   openUrl: vi.fn(),
   tellShow: vi.fn(),
   onShow: vi.fn(),
+  slidesMedia: vi.fn(),
 }));
 vi.mock("../../ipc", async (orig) => ({ ...(await orig<typeof import("../../ipc")>()), ...ipc }));
 
@@ -48,6 +49,8 @@ const standing = (move: ShowMove, over: Partial<Standing> = {}): Standing => ({
 
 const arrive = standing({ type: "slide", from: null, to: 256, forward: true });
 
+afterEach(cleanup);
+
 beforeEach(() => {
   vi.clearAllMocks();
   ipc.showInfo.mockResolvedValue({
@@ -59,11 +62,12 @@ beforeEach(() => {
     slides: SLIDES,
   });
   ipc.showEnd.mockResolvedValue(undefined);
+  ipc.slidesMedia.mockResolvedValue({ clips: [] });
   ipc.tellShow.mockResolvedValue(undefined);
   ipc.onShow.mockResolvedValue(() => undefined);
   ipc.slidesFrame.mockResolvedValue({ duration: 0, layers: [] });
   ipc.slidesSlide.mockResolvedValue({ background: null, layers: [], notes: "" });
-  ipc.slidesShow.mockResolvedValueOnce(arrive);
+  ipc.slidesShow.mockReset().mockResolvedValueOnce(arrive);
 });
 
 const press = async (key: string) => {
@@ -194,4 +198,15 @@ test("with the pen a drag draws and hands the stroke on, and moves nothing", asy
   });
   expect(ipc.tellShow).toHaveBeenCalledWith("doc-1", "kern://show-stroke", expect.anything());
   expect(ipc.slidesShow).toHaveBeenCalledTimes(1);
+});
+
+test("a slide change never waits for media", async () => {
+  ipc.slidesMedia.mockReturnValue(new Promise(() => undefined));
+  await start();
+  ipc.slidesShow.mockResolvedValueOnce(
+    standing({ type: "slide", from: 256, to: 258, forward: true }, { slide: 258 })
+  );
+  await press(" ");
+  expect(ipc.slidesMedia).toHaveBeenLastCalledWith(7, 258);
+  expect(screen.getByTestId("show-stage")).toBeInTheDocument();
 });

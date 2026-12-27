@@ -16,6 +16,7 @@ pub mod handled;
 pub mod identity;
 pub mod instance;
 pub mod linked_file;
+pub mod media;
 pub mod open;
 pub mod pick;
 pub mod prelaunch;
@@ -96,6 +97,14 @@ pub fn run() {
         // plugin's own commands.
         .plugin(tauri_plugin_dialog::init())
         .plugin(kernkraft_tauri::init())
+        .register_asynchronous_uri_scheme_protocol(media::SCHEME, |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            let label = ctx.webview_label().to_owned();
+            // Off the main thread: the engine copies the clip's bytes.
+            tauri::async_runtime::spawn_blocking(move || {
+                responder.respond(media::respond(&app, &label, &request));
+            });
+        })
         .plugin(zoom::plugin())
         .plugin(guard::plugin())
         .plugin(dnd::plugin())

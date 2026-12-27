@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import { act, fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, expect, test, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { ShowState } from "../../ipc";
 
 const ipc = vi.hoisted(() => ({
@@ -19,6 +19,8 @@ import { KeepShowInk } from "./KeepShowInk";
 import { PresenterView } from "./PresenterView";
 
 const heard = new Map<string, (payload: unknown) => void>();
+afterEach(cleanup);
+
 beforeEach(() => {
   vi.clearAllMocks();
   heard.clear();

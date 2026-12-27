@@ -22,6 +22,7 @@ import {
 import { errorText } from "../../ops/error-text";
 import { SlideChange } from "./SlideChange";
 import { ShowInk } from "./ShowInk";
+import { ShowMedia, type MediaPress } from "./ShowMedia";
 import { ShowStage } from "./ShowStage";
 import { plays, type Change } from "./show-geometry";
 import { Pictures } from "./show-pictures";
@@ -56,6 +57,8 @@ export function ShowWindow() {
   const [over, setOver] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
   const [asked, setAsked] = useState<string | null>(null);
+  /** A click on a clip, which plays or pauses it. */
+  const [pressed, setPressed] = useState<MediaPress | null>(null);
   const [size, setSize] = useState({ width: window.innerWidth, height: window.innerHeight });
   const stage = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<PointerMode>("arrow");
@@ -80,6 +83,9 @@ export function ShowWindow() {
       setStanding(next);
       setSaid(move.type === "refused" ? refusals[move.why] : null);
       if (move.type === "url") setAsked(move.url);
+      if (move.type === "media") {
+        setPressed((old) => ({ shape: move.shape, count: (old?.count ?? 0) + 1 }));
+      }
       if (move.type === "exit") leave();
       if (move.type === "end") {
         setOver(true);
@@ -368,6 +374,14 @@ export function ShowWindow() {
             pictures={pictures}
             cssPerPt={cssPerPt}
             onError={setSaid}
+          />
+          <ShowMedia
+            handle={config!.handle}
+            slide={shown.slide}
+            layers={shown.content.layers}
+            cssPerPt={cssPerPt}
+            pressed={pressed}
+            onProblem={setSaid}
           />
           <ShowInk
             width={config!.width}

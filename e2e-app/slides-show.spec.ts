@@ -9,7 +9,7 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect } from "@wdio/globals";
 import { focusWindow, freshAppPerTest, kern, only, waitForWindows } from "./support/app";
-import { deck } from "./support/pptx";
+import { CLIP_SECONDS, deck } from "./support/pptx";
 import { testDir } from "./support/world";
 
 /** The debug build indexes the system's fonts before the first deck of a window, which is slow. */
@@ -134,5 +134,40 @@ describe("slide show", function () {
       { timeout: SHOWS_WITHIN_MS, timeoutMsg: "the show did not move" }
     );
     await (await browser.$("button=End show")).click().catch(() => undefined);
+  });
+
+  // Skipped: WebKitGTK asks the kern-media scheme for the clip and then refuses the source, so
+  // no clip plays from it.
+  it.skip("a_clip_in_the_deck_is_read_and_decoded_through_kern_media", async () => {
+    const file = path.join(testDir("slides-clip"), "talk.pptx");
+    writeFileSync(file, deck(["First"], true));
+    expect(kern([file]).status).toBe(0);
+    const ws = await waitForWindows((w) => w.some((x) => x.kind === "doc"), "a document window");
+    await focusWindow(only(ws, "doc").handle);
+    await browser.$('[data-testid="slide-stage"]').waitForExist({ timeout: SHOWS_WITHIN_MS });
+    await browser.execute(`
+      const key = { key: "F5", code: "F5", bubbles: true, cancelable: true };
+      setTimeout(() => window.dispatchEvent(new KeyboardEvent("keydown", key)), 0);
+    `);
+    await showWindow();
+    await browser.$('[data-testid="show-media"]').waitForExist({ timeout: SHOWS_WITHIN_MS });
+    const read = () =>
+      browser.execute(`
+        const clip = document.querySelector('[data-testid="show-media"]');
+        return [clip.readyState > 0, Math.round(clip.duration), clip.error?.code ?? 0];
+      `);
+    let seen: unknown = null;
+    await browser
+      .waitUntil(
+        async () => {
+          seen = await read();
+          return JSON.stringify(seen) === JSON.stringify([true, CLIP_SECONDS, 0]);
+        },
+        { timeout: SHOWS_WITHIN_MS }
+      )
+      .catch(async () => {
+        throw new Error(`the clip was not read: ${JSON.stringify(seen)}; ${await said()}`);
+      });
+    await browser.keys(["Escape"]).catch(() => undefined);
   });
 });

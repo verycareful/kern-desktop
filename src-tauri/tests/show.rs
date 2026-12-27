@@ -19,3 +19,16 @@ fn unplugging_the_screen_keeps_the_show() {
     assert_eq!(screens(1, 0, true), (0, None));
     assert_eq!(screens(0, 0, false), (0, None));
 }
+
+#[test]
+fn a_clip_is_served_by_range_and_never_past_its_end() {
+    use kern_lib::media::range;
+    assert_eq!(range("bytes=0-", 10), Some((0, 9)));
+    assert_eq!(range("bytes=4-6", 10), Some((4, 6)));
+    assert_eq!(range("bytes=8-100", 10), Some((8, 9)));
+    assert_eq!(range("bytes=-3", 10), Some((7, 9)));
+    assert_eq!(range("bytes=10-", 10), None);
+    assert_eq!(range("bytes=0-", 0), None);
+    assert_eq!(range("items=0-1", 10), None);
+    assert_eq!(range("bytes=0-", 9_000_000), Some((0, 2 * 1024 * 1024 - 1)));
+}

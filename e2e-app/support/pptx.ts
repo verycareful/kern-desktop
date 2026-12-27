@@ -56,12 +56,12 @@ function theme(): string {
 }
 
 /** A zip of stored entries (PKWARE APPNOTE 4.3). */
-export function zip(parts: [string, string][]): Buffer {
+export function zip(parts: [string, string | Buffer][]): Buffer {
   const locals: Buffer[] = [];
   const central: Buffer[] = [];
   let offset = 0;
   for (const [name, text] of parts) {
-    const data = Buffer.from(text, "utf8");
+    const data = typeof text === "string" ? Buffer.from(text, "utf8") : text;
     const nameBytes = Buffer.from(name, "utf8");
     const crc = crc32(data);
     const local = Buffer.alloc(30);
@@ -94,16 +94,45 @@ export function zip(parts: [string, string][]): Buffer {
   return Buffer.concat([...locals, directory, end]);
 }
 
-/** The bytes of a deck with one slide for each of `texts`. */
-export function deck(texts: string[]): Buffer {
-  const types = `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/ppt/presentation.xml" ContentType="${KINDS}.presentation.main+xml"/></Types>`;
+const CLIP_RATE = 8000;
+export const CLIP_SECONDS = 2;
+
+/** Silence as a WAV file: one channel of 16-bit samples. */
+function wav(): Buffer {
+  const bytes = CLIP_RATE * CLIP_SECONDS * 2;
+  const file = Buffer.alloc(44 + bytes);
+  file.write("RIFF", 0);
+  file.writeUInt32LE(36 + bytes, 4);
+  file.write("WAVEfmt ", 8);
+  file.writeUInt32LE(16, 16);
+  file.writeUInt16LE(1, 20);
+  file.writeUInt16LE(1, 22);
+  file.writeUInt32LE(CLIP_RATE, 24);
+  file.writeUInt32LE(CLIP_RATE * 2, 28);
+  file.writeUInt16LE(2, 32);
+  file.writeUInt16LE(16, 34);
+  file.write("data", 36);
+  file.writeUInt32LE(bytes, 40);
+  return file;
+}
+
+/** An audio clip as PowerPoint embeds one (MS-PPTX `p14:media`). */
+const CLIP = `<p:pic><p:nvPicPr><p:cNvPr id="9" name="Chime"/><p:cNvPicPr/><p:nvPr><a:audioFile r:link="rId2"/><p:extLst><p:ext uri="{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}"><p14:media xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" r:embed="rId3"/></p:ext></p:extLst></p:nvPr></p:nvPicPr><p:blipFill/><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="914400" cy="914400"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
+
+/** The relationships of the slide with the clip: its layout, the clip and the embedded media. */
+const clipRels = (): string =>
+  `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/audio" Target="../media/chime.wav"/><Relationship Id="rId3" Type="http://schemas.microsoft.com/office/2007/relationships/media" Target="../media/chime.wav"/></Relationships>`;
+
+/** The bytes of a deck with one slide for each of `texts`; `clip` puts audio on the first. */
+export function deck(texts: string[], clip = false): Buffer {
+  const types = `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="wav" ContentType="audio/wav"/><Override PartName="/ppt/presentation.xml" ContentType="${KINDS}.presentation.main+xml"/></Types>`;
   const slideRels: [string, string, string][] = texts.map((_, i) => [
     `rId${i + 2}`,
     "slide",
     `slides/slide${i + 1}.xml`,
   ]);
   const ids = texts.map((_, i) => `<p:sldId id="${256 + i}" r:id="rId${i + 2}"/>`).join("");
-  const parts: [string, string][] = [
+  const parts: [string, string | Buffer][] = [
     ["[Content_Types].xml", types],
     ["_rels/.rels", rels([["rId1", "officeDocument", "ppt/presentation.xml"]])],
     [
@@ -135,12 +164,20 @@ export function deck(texts: string[]): Buffer {
     ],
     ["ppt/theme/theme1.xml", theme()],
     ...texts.flatMap((text, i): [string, string][] => [
-      [`ppt/slides/slide${i + 1}.xml`, slideXml(text)],
+      [
+        `ppt/slides/slide${i + 1}.xml`,
+        clip && i === 0
+          ? slideXml(text).replace("</p:spTree>", `${CLIP}</p:spTree>`)
+          : slideXml(text),
+      ],
       [
         `ppt/slides/_rels/slide${i + 1}.xml.rels`,
-        rels([["rId1", "slideLayout", "../slideLayouts/slideLayout1.xml"]]),
+        clip && i === 0
+          ? clipRels()
+          : rels([["rId1", "slideLayout", "../slideLayouts/slideLayout1.xml"]]),
       ],
     ]),
   ];
+  if (clip) parts.push(["ppt/media/chime.wav", wav()]);
   return zip(parts);
 }

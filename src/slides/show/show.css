@@ -39,6 +39,16 @@
   height: 100%;
 }
 
+.kern-show-media {
+  position: absolute;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.kern-show-media[data-playing="false"] {
+  visibility: hidden;
+}
+
 .kern-show-ink {
   position: absolute;
   inset: 0;
