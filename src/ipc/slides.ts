@@ -55,6 +55,8 @@ export interface SlidesOpened {
   replacedFonts: ReplacedFont[];
   problems: SlideProblem[];
   backend: Backend;
+  /** The deck is saved with a password. */
+  protected: boolean;
 }
 
 export type LayerKind =
@@ -112,9 +114,23 @@ export interface SlideMatch {
   text: string;
 }
 
-/** `dateFormat` is the system's short date pattern, which a chart's dates follow. */
-export const slidesOpen = (path: WirePath, job?: JobId, dateFormat?: string | null) =>
-  invoke<SlidesOpened>(cmd("slides_open"), { path, job, dateFormat });
+/**
+ * `dateFormat` is the system's short date pattern, which a chart's dates follow. A protected deck
+ * opens only with its `password`: without it the error is `PasswordNeeded`, and `WrongPassword`
+ * where it is not the one.
+ */
+export const slidesOpen = (
+  path: WirePath,
+  job?: JobId,
+  dateFormat?: string | null,
+  password?: string
+) => invoke<SlidesOpened>(cmd("slides_open"), { path, job, dateFormat, password });
+
+/** Sets the password the next save writes the deck with, or with null removes it. */
+export const slidesSetPassword = (handle: SlidesHandle, password: string | null) =>
+  invoke<{ protected: boolean; modified: boolean }>(cmd("slides_set_password"), {
+    request: { handle, password },
+  });
 
 /** The system's short date pattern in `d`, `M`, `y`; null where its date is not all numbers. */
 export const systemDateFormat = () => invoke<string | null>("system_date_format");

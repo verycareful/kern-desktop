@@ -6,6 +6,7 @@ import {
   slidesSections,
   slidesOpen,
   slidesSave,
+  slidesSetPassword,
   slidesTryGpuAgain,
   toWireError,
   type Backend,
@@ -61,6 +62,14 @@ export interface Deck {
   replacedFonts: readonly ReplacedFont[];
   problems: readonly SlideProblem[];
   backend?: Backend;
+  /** The deck is saved with a password. */
+  protected: boolean;
+  /** Sets the password the next save writes, or with null removes it. */
+  setPassword(password: string | null): Promise<void>;
+  /** The deck waits for its password; `wrong` after one that was typed did not open it. */
+  password: { wrong: boolean } | null;
+  unlock(password: string): void;
+  giveUp(): void;
   change: DeckChange;
   watchError: WireError | null;
   /** The file cannot be written, or is open elsewhere, so the deck is not changed. */
@@ -117,6 +126,7 @@ type DeckData = Pick<
   | "replacedFonts"
   | "problems"
   | "backend"
+  | "protected"
   | "edits"
   | "undoName"
   | "redoName"
@@ -129,6 +139,7 @@ const EMPTY: DeckData = {
   height: 0,
   replacedFonts: [],
   problems: [],
+  protected: false,
   edits: 0,
   undoName: null,
   redoName: null,
@@ -138,9 +149,10 @@ const say = (text: string) => useOps.getState().notify(text);
 
 const DECK_ENGINE: DocEngine<SlidesHandle, DeckData, SaveQuestion> = {
   noun: "presentation",
-  async open(path) {
+  async open(path, password) {
     await ensureSlideFonts();
-    const opened: SlidesOpened = await slidesOpen(path, undefined, await chartDateFormat());
+    const format = await chartDateFormat();
+    const opened: SlidesOpened = await slidesOpen(path, undefined, format, password);
     return {
       handle: opened.handle,
       readOnly: opened.readOnly,
@@ -152,6 +164,7 @@ const DECK_ENGINE: DocEngine<SlidesHandle, DeckData, SaveQuestion> = {
         replacedFonts: opened.replacedFonts,
         problems: opened.problems,
         backend: opened.backend,
+        protected: opened.protected,
       },
     };
   },
@@ -193,6 +206,25 @@ export function useDeck(tabId: string, path: WirePath, opts: DeckOptions = {}): 
     );
   }, [learned]);
 
+  const { handle } = doc;
+  const setPassword = useCallback<Deck["setPassword"]>(
+    async (password) => {
+      if (handle === undefined) return;
+      try {
+        const answer = await slidesSetPassword(handle, password);
+        update((d) => ({ ...d, protected: answer.protected }), answer.modified);
+        say(
+          password === null
+            ? "The password is removed when you save."
+            : "The password takes effect when you save."
+        );
+      } catch (e) {
+        say(`The password was not changed: ${errorText(toWireError(e))}`);
+      }
+    },
+    [handle, update]
+  );
+
   const edited = useCallback<Deck["edited"]>(
     (answer) => {
       update(
@@ -212,5 +244,5 @@ export function useDeck(tabId: string, path: WirePath, opts: DeckOptions = {}): 
     [update]
   );
 
-  return { ...doc, ...data, learned, tryGpuAgain, edited };
+  return { ...doc, ...data, learned, tryGpuAgain, edited, setPassword };
 }

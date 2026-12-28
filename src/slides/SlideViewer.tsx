@@ -30,6 +30,8 @@ import { clampZoom, FIT_WIDTH, stepZoom, type Zoom } from "../pdf/page-geometry"
 import { currentPlace, notePlace, useFilePlace } from "../store/file-places";
 import { useOps } from "../ops/useOps";
 import { SlidePrompts } from "./SlidePrompts";
+import { PasswordPrompt } from "../pdf/PasswordPrompt";
+import { SetPasswordDialog } from "./SetPasswordDialog";
 import { FontsNotice, ProblemsNotice, ProcessorNotice } from "./DeckNotices";
 import { BackgroundDialog } from "./BackgroundDialog";
 import { LayoutDialog } from "./LayoutDialog";
@@ -75,8 +77,11 @@ import "./slides.css";
 
 /** Why a deck did not open, in words the person can act on. */
 function openFailure(error: WireError): string {
-  if (error.kind === "Package" && /encrypted/i.test(error.message)) {
-    return "It is protected by a password, and Kern cannot open protected presentations yet.";
+  if (error.kind === "Altered") {
+    return "It is protected, and it was changed or damaged after it was protected, so Kern does not open it.";
+  }
+  if (error.kind === "UnsupportedEncryption") {
+    return `It is protected in a way Kern cannot open: ${errorText(error)}`;
   }
   return errorText(error);
 }
@@ -207,6 +212,14 @@ export function SlideViewer(props: {
         />
       )}
       {active && <SlidePrompts path={path} deck={deck} />}
+      {active && deck.password && (
+        <PasswordPrompt
+          path={path}
+          wrong={deck.password.wrong}
+          onSubmit={deck.unlock}
+          onCancel={deck.giveUp}
+        />
+      )}
       {deck.phase === "ready" && deck.heldElsewhere && (
         <div className="kern-doc-banner" role="status" data-testid="slides-held">
           <p>{deck.heldElsewhere}</p>
@@ -312,6 +325,7 @@ function DeckBody({
   const [linking, setLinking] = useState(false);
   const [sizing, setSizing] = useState(false);
   const [dialog, setDialog] = useState<"size" | "background" | null>(null);
+  const [securing, setSecuring] = useState(false);
   const [panel, setPanel] = useState(false);
   const [listMenu, setListMenu] = useState<{ x: number; y: number } | null>(null);
   const [layoutFor, setLayoutFor] = useState<"new" | "layout" | null>(null);
@@ -618,6 +632,14 @@ function DeckBody({
         openReplace: () => setReplacing((n) => n + 1),
         openLink: () => setLinking(true),
         openTable: () => setSizing(true),
+        askPassword: () => setSecuring(true),
+        removePassword: () => {
+          void (async () => {
+            await session?.idle();
+            await deckNow.current.setPassword(null);
+          })();
+        },
+        hasPassword: () => deckNow.current.protected,
         togglePanel: () => setPanel((open) => !open),
         openRich: (view) => openRichNow.current(view),
         focusTool: (tool) => document.getElementById(toolId(tabId, tool))?.focus(),
@@ -860,6 +882,18 @@ function DeckBody({
             session.deck({ type: "slides", op: { type: "setSize", width, height, scale } }, ids())
           }
           onClose={() => setDialog(null)}
+        />
+      )}
+      {active && securing && (
+        <SetPasswordDialog
+          changing={deck.protected}
+          onSet={(password) => {
+            void (async () => {
+              await session?.idle();
+              await deckNow.current.setPassword(password);
+            })();
+          }}
+          onClose={() => setSecuring(false)}
         />
       )}
       {active && dialog === "background" && (

@@ -72,6 +72,7 @@ const opened = (over: Partial<SlidesOpened> = {}): SlidesOpened => ({
   replacedFonts: [],
   problems: [],
   backend: GPU,
+  protected: false,
   ...over,
 });
 
@@ -375,5 +376,5 @@ test("the_notes_of_a_read_only_deck_are_not_typed", async () => {
 
 test("a_deck_is_opened_with_the_systems_date_pattern_for_its_charts", async () => {
   await ready();
-  expect(ipc.slidesOpen).toHaveBeenCalledWith(FILE, undefined, "dd/MM/yyyy");
+  expect(ipc.slidesOpen).toHaveBeenCalledWith(FILE, undefined, "dd/MM/yyyy", undefined);
 });

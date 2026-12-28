@@ -67,6 +67,7 @@ const opened = (over: Partial<SlidesOpened> = {}): SlidesOpened => ({
   replacedFonts: [],
   problems: [],
   backend: GPU,
+  protected: false,
   ...over,
 });
 
@@ -182,7 +183,7 @@ const settled = () => act(async () => undefined);
 test("a_deck_opens_on_its_first_slide_and_draws_its_layers", async () => {
   const { container, unmount } = mount();
   await waitFor(() => expect(canvases(container)).toHaveLength(1));
-  expect(ipc.slidesOpen).toHaveBeenCalledWith(FILE, undefined, "dd/MM/yyyy");
+  expect(ipc.slidesOpen).toHaveBeenCalledWith(FILE, undefined, "dd/MM/yyyy", undefined);
   expect(ipc.slidesSlide).toHaveBeenCalledWith(7, 256);
   // Fitted to the view with a margin of 16 pixels: the width, (1000 - 32) / (960 x 4/3), is
   // the tighter of the two.
@@ -371,18 +372,6 @@ test("replaced_fonts_and_what_is_not_shown_are_named", async () => {
   expect(screen.getByTestId("slides-problems")).toHaveTextContent(
     "Slide 2: a chart is shown as its outline"
   );
-  unmount();
-});
-
-test("a_protected_deck_says_it_cannot_be_opened_yet", async () => {
-  ipc.slidesOpen.mockRejectedValue(
-    wireError("Package", "the package is encrypted with a password")
-  );
-  const onSettled = vi.fn();
-  const { unmount } = render(<SlideViewer tabId="t1" path={FILE} active onSettled={onSettled} />);
-  expect(await screen.findByTestId("slides-failed")).toHaveTextContent("protected by a password");
-  expect(onSettled).toHaveBeenCalledWith({ ok: false, reason: expect.any(String) });
-  expect(ipc.recentTouch).not.toHaveBeenCalled();
   unmount();
 });
 

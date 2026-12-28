@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { SlidesOpened, WireError, WirePath } from "../ipc";
+
+const ipc = vi.hoisted(() => ({
+  slidesOpen: vi.fn(),
+  slidesClose: vi.fn(),
+  slidesSections: vi.fn(),
+  slidesSlide: vi.fn(),
+  slidesRender: vi.fn(),
+  slidesThumbnail: vi.fn(),
+  slidesSearch: vi.fn(),
+  slidesCancel: vi.fn(),
+  slidesSetPassword: vi.fn(),
+  docOpened: vi.fn(),
+  docClosed: vi.fn(),
+  on: vi.fn(),
+  entryOf: vi.fn(),
+  watchDir: vi.fn(),
+  unwatchDir: vi.fn(),
+  recentTouch: vi.fn(),
+  placeGet: vi.fn(),
+  placePut: vi.fn(),
+  systemDateFormat: vi.fn(),
+}));
+vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
+vi.mock("./system-fonts", () => ({ ensureSlideFonts: () => Promise.resolve() }));
+
+import { useOps } from "../ops/useOps";
+import { useTabs } from "../store/tabs";
+import { slidesController } from "./slides-controller";
+import { useSlidesView } from "./slides-view";
+import { SlideViewer } from "./SlideViewer";
+
+const FILE: WirePath = { k: "Utf8", v: "/home/a/talk.pptx" };
+
+const opened = (over: Partial<SlidesOpened> = {}): SlidesOpened => ({
+  handle: 7,
+  slides: [{ id: 256, name: "Title", hidden: false }],
+  width: 960,
+  height: 540,
+  readOnly: false,
+  replacedFonts: [],
+  problems: [],
+  backend: { gpu: true, api: "vulkan", chip: "A chip" },
+  protected: false,
+  ...over,
+});
+
+const wireError = (kind: string, message = kind): WireError => ({
+  kind,
+  message,
+  path: null,
+  details: null,
+});
+
+const settled = vi.fn();
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  useOps.setState({ notice: null });
+  useSlidesView.setState({ byTab: {} });
+  useTabs.setState({
+    tabs: [{ id: "t1", kind: "doc", path: FILE, dirty: false, format: "slides" }],
+    activeId: "t1",
+  });
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(700);
+  vi.stubGlobal(
+    "ImageData",
+    class {
+      constructor(
+        public data: Uint8ClampedArray,
+        public width: number,
+        public height: number
+      ) {}
+    }
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+    putImageData: vi.fn(),
+  } as unknown as CanvasRenderingContext2D);
+  const picture = { width: 2, height: 1, left: 0, top: 0, pixels: new Uint8Array(8) };
+  ipc.slidesOpen.mockResolvedValue(opened());
+  ipc.slidesClose.mockResolvedValue({ closed: true });
+  ipc.slidesSections.mockResolvedValue([]);
+  ipc.slidesSlide.mockResolvedValue({
+    background: null,
+    layers: [],
+    notes: "",
+    replacedFonts: [],
+    problems: [],
+  });
+  ipc.slidesRender.mockResolvedValue(picture);
+  ipc.slidesThumbnail.mockResolvedValue(picture);
+  ipc.slidesCancel.mockResolvedValue({ running: false });
+  ipc.slidesSearch.mockResolvedValue({ matches: [] });
+  ipc.slidesSetPassword.mockResolvedValue({ protected: true, modified: true });
+  ipc.docOpened.mockResolvedValue(undefined);
+  ipc.docClosed.mockResolvedValue(undefined);
+  ipc.watchDir.mockResolvedValue(undefined);
+  ipc.unwatchDir.mockResolvedValue(undefined);
+  ipc.recentTouch.mockResolvedValue({ entries: [] });
+  ipc.placeGet.mockResolvedValue(null);
+  ipc.placePut.mockResolvedValue(undefined);
+  ipc.systemDateFormat.mockResolvedValue("dd/MM/yyyy");
+  ipc.entryOf.mockResolvedValue({ kind: "file", len: 10, modified_ms: 1000 });
+  ipc.on.mockResolvedValue(() => undefined);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const settle = async () => {
+  for (let i = 0; i < 8; i++) await act(async () => Promise.resolve());
+};
+
+async function show() {
+  render(<SlideViewer tabId="t1" path={FILE} active onSettled={settled} />);
+  await settle();
+}
+
+const type = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+async function click(name: string) {
+  fireEvent.click(screen.getByRole("button", { name }));
+  await settle();
+}
+
+const opensWith = (password: string | undefined) =>
+  expect(ipc.slidesOpen).toHaveBeenLastCalledWith(FILE, undefined, "dd/MM/yyyy", password);
+
+test("a_protected_deck_asks_for_its_password_and_opens_with_it", async () => {
+  ipc.slidesOpen.mockRejectedValueOnce(wireError("PasswordNeeded"));
+  await show();
+  expect(screen.getByTestId("password-prompt")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+  type("Password", "open sesame");
+  await click("Open");
+  opensWith("open sesame");
+  expect(screen.queryByTestId("password-prompt")).toBeNull();
+  expect(screen.getByTestId("slide-viewer").textContent).not.toContain("could not be opened");
+});
+
+test("a_wrong_password_is_said_and_asked_again", async () => {
+  ipc.slidesOpen
+    .mockRejectedValueOnce(wireError("PasswordNeeded"))
+    .mockRejectedValueOnce(wireError("WrongPassword"));
+  await show();
+  type("Password", "guess");
+  await click("Open");
+  expect(screen.getByRole("alert").textContent).toBe("That password does not open the file.");
+  expect(screen.getByLabelText<HTMLInputElement>("Password").value).toBe("");
+  type("Password", "right");
+  await click("Open");
+  opensWith("right");
+  expect(screen.queryByTestId("password-prompt")).toBeNull();
+});
+
+test("giving_no_password_leaves_the_deck_unopened", async () => {
+  ipc.slidesOpen.mockRejectedValueOnce(wireError("PasswordNeeded"));
+  await show();
+  await click("Cancel");
+  expect(screen.getByTestId("slides-failed").textContent).toContain(
+    "talk.pptx is protected and no password was given."
+  );
+  expect(settled).toHaveBeenCalledWith(expect.objectContaining({ ok: false }));
+});
+
+test("reload_opens_a_protected_deck_with_the_password_it_was_opened_with", async () => {
+  ipc.slidesOpen.mockRejectedValueOnce(wireError("PasswordNeeded"));
+  await show();
+  type("Password", "open sesame");
+  await click("Open");
+  ipc.slidesOpen.mockClear();
+  await act(async () => slidesController("t1")!.reload());
+  await settle();
+  opensWith("open sesame");
+});
+
+test("an_altered_protected_deck_says_why_it_is_not_opened", async () => {
+  ipc.slidesOpen.mockRejectedValue(wireError("Altered"));
+  await show();
+  expect(screen.queryByTestId("password-prompt")).toBeNull();
+  expect(screen.getByTestId("slides-failed").textContent).toContain(
+    "changed or damaged after it was protected"
+  );
+});
+
+test("a_password_is_set_only_when_typed_the_same_twice", async () => {
+  await show();
+  await act(async () => slidesController("t1")!.askPassword());
+  type("Password", "one");
+  type("Password again", "two");
+  await click("Set password");
+  expect(screen.getByRole("alert").textContent).toBe("The two passwords are not the same.");
+  expect(ipc.slidesSetPassword).not.toHaveBeenCalled();
+  type("Password again", "one");
+  await click("Set password");
+  expect(ipc.slidesSetPassword).toHaveBeenCalledWith(7, "one");
+  expect(screen.queryByTestId("set-password")).toBeNull();
+  expect(useTabs.getState().tabs[0]).toMatchObject({ dirty: true });
+  expect(slidesController("t1")!.hasPassword()).toBe(true);
+});
+
+test("removing_the_password_marks_the_deck_changed", async () => {
+  ipc.slidesOpen.mockResolvedValue(opened({ protected: true }));
+  ipc.slidesSetPassword.mockResolvedValue({ protected: false, modified: true });
+  await show();
+  expect(slidesController("t1")!.hasPassword()).toBe(true);
+  await act(async () => slidesController("t1")!.removePassword());
+  await settle();
+  expect(ipc.slidesSetPassword).toHaveBeenCalledWith(7, null);
+  expect(slidesController("t1")!.hasPassword()).toBe(false);
+  expect(useTabs.getState().tabs[0]).toMatchObject({ dirty: true });
+});

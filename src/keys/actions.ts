@@ -2050,6 +2050,29 @@ const slideActions: Action[] = [
     run: (c) => slidesOf(c)?.findStep(-1),
   },
   {
+    id: "slides.password",
+    label: "Set password…",
+    area: "File",
+    keys: [],
+    when: "doc",
+    docKind: "slides",
+    enabled: (c) => slidesOf(c)?.canEdit() ?? false,
+    run: (c) => slidesOf(c)?.askPassword(),
+  },
+  {
+    id: "slides.removePassword",
+    label: "Remove password",
+    area: "File",
+    keys: [],
+    when: "doc",
+    docKind: "slides",
+    enabled: (c) => {
+      const deck = slidesOf(c);
+      return !!deck && deck.canEdit() && deck.hasPassword();
+    },
+    run: (c) => slidesOf(c)?.removePassword(),
+  },
+  {
     id: "slides.reload",
     label: "Reload from disk",
     area: "File",

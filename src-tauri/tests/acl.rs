@@ -1681,6 +1681,9 @@ fn new_never_replaces_a_file() {
     assert_eq!(std::fs::read(&taken).unwrap(), b"mine");
 }
 
+/// What taking a deck out of the app and protecting it adds.
+const SLIDES_OUTPUT_COMMANDS: [&str; 1] = ["slides_set_password"];
+
 #[test]
 fn every_window_that_shows_documents_may_open_and_edit_a_deck() {
     for (file, windows, label) in [
@@ -1696,6 +1699,7 @@ fn every_window_that_shows_documents_may_open_and_edit_a_deck() {
                 .chain(SLIDES_OBJECT_COMMANDS)
                 .chain(SLIDES_LIST_COMMANDS)
                 .chain(SLIDES_RICH_COMMANDS)
+                .chain(SLIDES_OUTPUT_COMMANDS)
             {
                 assert!(kernkraft_cmds.iter().any(|c| c == cmd), "{file}: {cmd}");
             }
@@ -1709,6 +1713,7 @@ fn every_window_that_shows_documents_may_open_and_edit_a_deck() {
             .chain(SLIDES_TEXT_COMMANDS)
             .chain(SLIDES_OBJECT_COMMANDS)
             .chain(SLIDES_RICH_COMMANDS)
+            .chain(SLIDES_OUTPUT_COMMANDS)
         {
             if let Err(err) = invoke(&e, &kernkraft(cmd), json!({})) {
                 assert!(
@@ -1725,6 +1730,7 @@ fn every_window_that_shows_documents_may_open_and_edit_a_deck() {
         .chain(SLIDES_TEXT_COMMANDS)
         .chain(SLIDES_OBJECT_COMMANDS)
         .chain(SLIDES_RICH_COMMANDS)
+        .chain(SLIDES_OUTPUT_COMMANDS)
     {
         let err = invoke(&e, &kernkraft(cmd), json!({})).unwrap_err();
         assert!(

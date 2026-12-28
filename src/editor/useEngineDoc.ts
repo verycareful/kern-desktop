@@ -59,7 +59,8 @@ export interface EngineAsks<Q> {
 export interface DocEngine<H, D, Q> {
   /** What the thing is, in words: "presentation" or "book". */
   noun: string;
-  open(path: WirePath): Promise<{ handle: H; data: D; readOnly: boolean }>;
+  /** A document that needs a `password` fails with `PasswordNeeded` or `WrongPassword`. */
+  open(path: WirePath, password?: string): Promise<{ handle: H; data: D; readOnly: boolean }>;
   close(handle: H): Promise<unknown>;
   /** With `as`, writes to another path, which becomes the document's. */
   save(
@@ -97,6 +98,12 @@ export interface EngineDoc<H, D, Q> {
   /** Set when another window or tab holds the file, in words. */
   heldElsewhere: string | null;
   prompt: EnginePrompt | null;
+  /** The file waits for its password; `wrong` after one that was typed did not open it. */
+  password: { wrong: boolean } | null;
+  /** Opens the file with the password that was typed. */
+  unlock(password: string): void;
+  /** The password was not given. */
+  giveUp(): void;
   /** There are changes that are not saved. */
   modified: boolean;
   saving: boolean;
@@ -135,6 +142,7 @@ type State<H, D, Q> = Pick<
   | "saving"
   | "asks"
   | "prompt"
+  | "password"
 > & { held: WireReadOnly | null; fileReadOnly: boolean };
 
 const start = <H, D, Q>(): State<H, D, Q> => ({
@@ -146,6 +154,7 @@ const start = <H, D, Q>(): State<H, D, Q> => ({
   held: null,
   heldElsewhere: null,
   prompt: null,
+  password: null,
   modified: false,
   saving: false,
   asks: null,
@@ -185,6 +194,8 @@ export function useEngineDoc<H, D, Q>(
   const ownedKey = useRef<string | null>(null);
   // What the file looked like when it was opened, which tells whether it changed since.
   const entry = useRef<WireEntry | null>(null);
+  // What the document was opened with, so Reload does not ask for it again.
+  const secret = useRef<string | undefined>(undefined);
 
   const close = useCallback((h: H) => {
     latestEngine.current
@@ -194,51 +205,61 @@ export function useEngineDoc<H, D, Q>(
       );
   }, []);
 
-  const open = useCallback(async () => {
-    const mine = ++generation.current;
-    const at = latestPath.current;
-    try {
-      // Looked at before it is read, so a change while it is read is noticed.
-      const before = await entryOf(at).catch(() => null);
-      const opened = await latestEngine.current.open(at);
-      if (mine !== generation.current) {
-        close(opened.handle);
-        return;
-      }
-      const previous = handle.current;
-      handle.current = opened.handle;
-      if (previous !== null) close(previous);
-      else void recordRecent(at);
-      entry.current = before;
-      setState((s) => ({
-        ...s,
-        phase: "ready",
-        error: undefined,
-        handle: opened.handle,
-        opening: mine,
-        data: opened.data,
-        change: "none",
-        fileReadOnly: opened.readOnly,
-        prompt: null,
-        modified: false,
-        saving: false,
-        asks: null,
-      }));
-      latestEngine.current.after?.(opened.handle, at, (news) => {
+  const open = useCallback(
+    async (password?: string, typed = false) => {
+      const mine = ++generation.current;
+      const at = latestPath.current;
+      try {
+        // Looked at before it is read, so a change while it is read is noticed.
+        const before = await entryOf(at).catch(() => null);
+        const opened = await latestEngine.current.open(at, password);
+        if (mine !== generation.current) {
+          close(opened.handle);
+          return;
+        }
+        const previous = handle.current;
+        handle.current = opened.handle;
+        secret.current = password;
+        if (previous !== null) close(previous);
+        else void recordRecent(at);
+        entry.current = before;
+        setState((s) => ({
+          ...s,
+          phase: "ready",
+          error: undefined,
+          handle: opened.handle,
+          opening: mine,
+          data: opened.data,
+          change: "none",
+          fileReadOnly: opened.readOnly,
+          prompt: null,
+          password: null,
+          modified: false,
+          saving: false,
+          asks: null,
+        }));
+        latestEngine.current.after?.(opened.handle, at, (news) => {
+          if (mine !== generation.current) return;
+          setState((s) => (s.data ? { ...s, data: { ...s.data, ...news } } : s));
+        });
+      } catch (e) {
         if (mine !== generation.current) return;
-        setState((s) => (s.data ? { ...s, data: { ...s.data, ...news } } : s));
-      });
-    } catch (e) {
-      if (mine !== generation.current) return;
-      const error = toWireError(e);
-      if (handle.current !== null) {
-        // The document on screen stays; the file it could not be read from again is still changed.
-        say(`${baseName(at)} could not be reloaded: ${errorText(error)}`);
-        return;
+        const error = toWireError(e);
+        if (error.kind === "PasswordNeeded" || error.kind === "WrongPassword") {
+          // A document already on screen stays there behind the question.
+          setState((s) => ({ ...s, password: { wrong: typed && error.kind === "WrongPassword" } }));
+          return;
+        }
+        if (handle.current !== null) {
+          // The document on screen stays; the file it could not be read from again is still changed.
+          say(`${baseName(at)} could not be reloaded: ${errorText(error)}`);
+          return;
+        }
+        setState({ ...start<H, D, Q>(), phase: "failed", error });
       }
-      setState({ ...start<H, D, Q>(), phase: "failed", error });
-    }
-  }, [close]);
+    },
+    [close]
+  );
 
   useEffect(() => {
     if (ownedKey.current === key) return;
@@ -339,7 +360,27 @@ export function useEngineDoc<H, D, Q>(
   });
   const here = opts.location ?? tabPlace(tabId);
 
-  const reload = useCallback(() => void open(), [open]);
+  const reload = useCallback(() => void open(secret.current), [open]);
+
+  const unlock = useCallback(
+    (password: string) => {
+      setState((s) => ({ ...s, password: null }));
+      void open(password, true);
+    },
+    [open]
+  );
+  const giveUp = useCallback(() => {
+    if (handle.current !== null) {
+      setState((s) => ({ ...s, password: null }));
+      return;
+    }
+    const message = `${baseName(latestPath.current)} is protected and no password was given.`;
+    setState({
+      ...start<H, D, Q>(),
+      phase: "failed",
+      error: { kind: "NoPassword", message, path: null, details: null },
+    });
+  }, []);
 
   // What the callbacks below read, as it stands when they run.
   const now = useRef(state);
@@ -597,6 +638,8 @@ export function useEngineDoc<H, D, Q>(
     watchError,
     reload,
     askReload,
+    unlock,
+    giveUp,
     update,
     save,
     saveForClose,

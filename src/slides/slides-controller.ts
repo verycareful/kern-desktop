@@ -47,6 +47,11 @@ export interface SlidesController {
   redoName(): string | null;
   openReplace(): void;
   openLink(): void;
+  /** Asks for the password the deck is to be saved with. */
+  askPassword(): void;
+  removePassword(): void;
+  /** The deck is saved with a password. */
+  hasPassword(): boolean;
   /** Asks how large a new table is to be. */
   openTable(): void;
   /** Shows or hides the panel of objects and their settings. */
