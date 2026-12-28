@@ -1376,6 +1376,41 @@ export class TextSession {
     });
   }
 
+  /**
+   * A macro's run, in its turn among the edits: the engine takes no other edit while it runs,
+   * so what is typed meanwhile waits for it. What the macro changed is drawn as it says so.
+   */
+  macro<T extends SlidesChanged>(
+    run: (changed: (answer: SlidesChanged) => void) => Promise<T>
+  ): Promise<T | null> {
+    return new Promise((resolve, reject) => {
+      if (this.closed || this.refused()) return resolve(null);
+      this.flushNotes();
+      this.run(async () => {
+        this.forget();
+        const draw = (answer: SlidesChanged) => {
+          if (!this.closed) this.host.changed(answer);
+        };
+        await run(draw).then((ended) => {
+          draw(ended);
+          resolve(ended);
+        }, reject);
+      });
+    });
+  }
+
+  /** Takes in a change made to the deck from its show. */
+  fromShow(changed: SlidesChanged): void {
+    if (this.closed) return;
+    this.forget();
+    this.host.changed(changed);
+  }
+
+  /** Drops what is picked, which a change made elsewhere may have taken away. */
+  forget(): void {
+    this.select({ kind: "none" });
+  }
+
   /** Something that could not be done, to be told to the person. */
   said(text: string): void {
     this.host.say(text);

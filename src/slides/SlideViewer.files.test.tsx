@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SlidesOpened, WireError, WirePath } from "../ipc";
 
@@ -29,6 +29,8 @@ const ipc = vi.hoisted(() => ({
   placeGet: vi.fn(),
   placePut: vi.fn(),
   systemDateFormat: vi.fn(),
+  slidesMacros: vi.fn(),
+  slidesRunMacro: vi.fn(),
 }));
 vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
 vi.mock("./system-fonts", () => ({ ensureSlideFonts: () => Promise.resolve() }));
@@ -38,6 +40,7 @@ import { useOps } from "../ops/useOps";
 import { useTabs } from "../store/tabs";
 import { slidesController } from "./slides-controller";
 import { useSlidesView } from "./slides-view";
+import { allowMacros, macrosAllowed } from "./macros/consent";
 import { SlideViewer } from "./SlideViewer";
 
 const FILE: WirePath = { k: "Utf8", v: "/home/a/talk.pptx" };
@@ -452,4 +455,14 @@ test("export_does_not_write_over_a_file_open_in_an_editor", async () => {
   await click("Replace");
   expect(ipc.slidesExportPdf).not.toHaveBeenCalled();
   expect(screen.getByTestId("open-elsewhere").textContent).toContain("talk.pdf is open");
+});
+
+test("the_answer_is_not_kept_after_closing", async () => {
+  await show();
+  // Opening a deck runs none of its macros.
+  expect(ipc.slidesRunMacro).not.toHaveBeenCalled();
+  allowMacros(7);
+  cleanup();
+  await settle();
+  expect(macrosAllowed(7)).toBe(false);
 });

@@ -42,6 +42,9 @@ pub struct ShowConfig {
     #[serde(default)]
     owner: String,
     read_only: bool,
+    /// The person agreed to run the deck's macros since it was opened.
+    #[serde(default)]
+    macros_allowed: bool,
     width: f64,
     height: f64,
     slides: serde_json::Value,

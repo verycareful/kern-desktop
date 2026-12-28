@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { useCallback } from "react";
+import { forgetMacros } from "./macros/consent";
 import {
   slidesClose,
   slidesSections,
@@ -182,7 +183,10 @@ const DECK_ENGINE: DocEngine<SlidesHandle, DeckData, SaveQuestion> = {
       },
     };
   },
-  close: (handle) => slidesClose(handle),
+  close(handle) {
+    forgetMacros(handle);
+    return slidesClose(handle);
+  },
   save: (...args) => slidesSave(...args),
   after(handle, path, give) {
     slidesSections(handle).then(

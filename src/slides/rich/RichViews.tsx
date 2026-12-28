@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import type { SlideLayer, SlidesHandle } from "../../ipc";
+import type { MacroRequest, SlideLayer, SlidesHandle } from "../../ipc";
 import type { TextSession, TextView } from "../text-session";
 import { AnimationPanel } from "./AnimationPanel";
 import { CaptionsPanel } from "./CaptionsPanel";
@@ -11,6 +11,7 @@ import { EquationPanel } from "./EquationPanel";
 import { MasterPanel } from "./MasterPanel";
 import { ModelPanel } from "./ModelPanel";
 import { InkPanel } from "./InkPanel";
+import { MacroPanel } from "./MacroPanel";
 import { HeaderFooterDialog } from "./HeaderFooterDialog";
 import type { RichView } from "./rich-view";
 
@@ -27,6 +28,8 @@ export interface RichProps {
   edits: number;
   readOnly: boolean;
   onClose(): void;
+  /** Runs a macro the person chose from the list. */
+  onRunMacro?(request: MacroRequest): void;
 }
 
 export function RichViews({ open, ...props }: RichProps & { open: RichView }) {
@@ -41,6 +44,8 @@ export function RichViews({ open, ...props }: RichProps & { open: RichView }) {
       return <ChartPanel {...props} />;
     case "ink":
       return <InkPanel {...props} />;
+    case "macros":
+      return <MacroPanel {...props} />;
     case "model":
       return <ModelPanel {...props} />;
     case "master":

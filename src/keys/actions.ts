@@ -2632,6 +2632,7 @@ const slideTextActions: Action[] = [
     )
   ),
   slideRich("model", "3D model views…", "View", []),
+  slideRich("macros", "Macros…", "View", ["Alt+F8"]),
   slideRich("comments", "Comments", "View", ["Ctrl+Alt+M"]),
   slideRich("equation", "Equation…", "Insert", ["Alt+="], true),
   slideRich("ink", "Draw with ink", "Insert", [], true),

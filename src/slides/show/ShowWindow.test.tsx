@@ -21,11 +21,15 @@ const ipc = vi.hoisted(() => ({
   slidesCaption: vi.fn(),
   slidesModelInfo: vi.fn(),
   slidesModelPicture: vi.fn(),
+  slidesMacros: vi.fn(),
+  slidesRunMacro: vi.fn(),
+  slidesStopMacro: vi.fn(),
 }));
 vi.mock("../../ipc", async (orig) => ({ ...(await orig<typeof import("../../ipc")>()), ...ipc }));
 
 import { clickCommand, keyCommand } from "./show-input";
 import { restingMatrix, triangleMatrix } from "./show-geometry";
+import { forgetMacros } from "../macros/consent";
 import { ShowWindow } from "./ShowWindow";
 
 const SLIDES = [
@@ -348,4 +352,58 @@ test("a model with no animation is drawn with the slide and nothing more", async
   await start();
   await waitFor(() => expect(ipc.slidesModelInfo).toHaveBeenCalledWith(7, 256, 9));
   expect(ipc.slidesModelPicture).not.toHaveBeenCalled();
+});
+
+test("opening or starting a show runs nothing", async () => {
+  ipc.slidesShow.mockResolvedValue(standing({ type: "step" }));
+  await start();
+  await press("ArrowRight");
+  expect(ipc.slidesMacros).not.toHaveBeenCalled();
+  expect(ipc.slidesRunMacro).not.toHaveBeenCalled();
+});
+
+test("a macro button asks before it runs, and the deck's window is told", async () => {
+  forgetMacros(7);
+  ipc.showInfo.mockResolvedValue({
+    handle: 7,
+    owner: "editor-1",
+    from: null,
+    presenter: false,
+    readOnly: false,
+    macrosAllowed: false,
+    width: 960,
+    height: 540,
+    slides: SLIDES,
+  });
+  ipc.slidesShow.mockResolvedValue(
+    standing({ type: "refused", why: "macro", macro: "Module1.Score" })
+  );
+  ipc.slidesMacros.mockResolvedValue({ modules: [], macros: [], notices: [], problem: null });
+  const changed = { redrawn: [256], layers: [], slides: null, modified: true };
+  ipc.slidesRunMacro.mockResolvedValue({ ...changed, error: null, kept: false });
+  await start();
+  await press("ArrowRight");
+  expect(screen.getByTestId("macro-ask")).toHaveTextContent("Run Module1.Score?");
+  expect(ipc.slidesRunMacro).not.toHaveBeenCalled();
+  // Keys are the question's while it is up.
+  const moves = ipc.slidesShow.mock.calls.length;
+  await press("ArrowRight");
+  expect(ipc.slidesShow).toHaveBeenCalledTimes(moves);
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+  });
+  expect(ipc.slidesRunMacro).toHaveBeenCalledWith(
+    7,
+    { name: "Module1.Score", shape: undefined, slide: 256 },
+    expect.any(Function)
+  );
+  expect(ipc.tellShow).toHaveBeenCalledWith("editor-1", "kern://show-macros-allowed", {
+    handle: 7,
+  });
+  expect(ipc.tellShow).toHaveBeenCalledWith(
+    "editor-1",
+    "kern://show-changed",
+    expect.objectContaining({ handle: 7 })
+  );
+  expect(screen.queryByTestId("macro-ask")).toBeNull();
 });

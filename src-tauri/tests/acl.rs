@@ -1987,3 +1987,32 @@ fn a_show_is_started_by_a_deck_window_and_reads_only() {
     // The window that holds the deck ends it too.
     invoke(&env, "show_end", json!({ "handle": 7 })).unwrap();
 }
+
+/// A deck's macros are listed, run, answered and stopped by the windows that
+/// hold decks and by the show, and by no other.
+#[test]
+fn macros_are_run_by_deck_windows_and_the_show() {
+    let commands = [
+        "slides_macros",
+        "slides_run_macro",
+        "slides_answer_macro",
+        "slides_stop_macro",
+    ];
+    for label in ["editor-1", "doc-1", "show", "presenter", "settings"] {
+        let env = env(label);
+        for command in commands {
+            let said = invoke(
+                &env,
+                &format!("plugin:kernkraft-tauri|{command}"),
+                json!({}),
+            )
+            .unwrap_err()
+            .to_string();
+            assert_eq!(
+                said.contains("not allowed"),
+                label == "settings",
+                "{label} {command}: {said}"
+            );
+        }
+    }
+}

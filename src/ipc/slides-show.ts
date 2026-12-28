@@ -25,6 +25,8 @@ export interface ShowConfig {
   owner?: string;
   /** The deck cannot be changed, so ink drawn in the show cannot be kept. */
   readOnly: boolean;
+  /** The person has agreed to run this deck's macros since it was opened. */
+  macrosAllowed: boolean;
   /** The size of every slide, in points. */
   width: number;
   height: number;
@@ -218,6 +220,9 @@ export interface ShowMessages {
   "kern://show-stroke": { handle: SlidesHandle; stroke: ShowStroke };
   "kern://show-erased": { handle: SlidesHandle; slide: number };
   "kern://show-ended": { handle: SlidesHandle };
+  "kern://show-macros-allowed": { handle: SlidesHandle };
+  /** A macro run in the show changed the deck. */
+  "kern://show-changed": { handle: SlidesHandle; changed: SlidesChanged };
 }
 
 export const tellShow = <K extends keyof ShowMessages>(

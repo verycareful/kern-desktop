@@ -463,3 +463,25 @@
   touch-action: none;
   cursor: crosshair;
 }
+
+/* Macros: what to look at, the code before a run, and the text of a box, shown as text. */
+.kern-macro-notices {
+  margin: 0 0 8px;
+  padding-inline-start: 18px;
+}
+
+.kern-macro-code {
+  max-height: 40vh;
+  overflow: auto;
+  border: 1px solid var(--kern-border);
+  padding: 0 8px;
+}
+
+.kern-macro-code pre {
+  white-space: pre;
+  user-select: text;
+}
+
+.kern-macro-prompt {
+  white-space: pre-wrap;
+}

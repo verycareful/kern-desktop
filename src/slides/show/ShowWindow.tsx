@@ -8,14 +8,18 @@ import {
   showEnd,
   showInfo,
   slidesFrame,
+  slidesRunMacro,
   slidesShow,
   slidesSlide,
   toWireError,
+  type MacroEvent,
+  type MacroRequest,
   type ShowConfig,
   type PointerMode,
   type ShowOp,
   type ShowStroke,
   type SlideContent,
+  type SlidesChanged,
   type SlideFrame,
   type Standing,
 } from "../../ipc";
@@ -24,6 +28,8 @@ import { SlideChange } from "./SlideChange";
 import { ShowInk } from "./ShowInk";
 import { ShowMedia, type MediaPress } from "./ShowMedia";
 import { ShowStage } from "./ShowStage";
+import { allowMacros } from "../macros/consent";
+import { MacroRun } from "../macros/MacroRun";
 import { plays, type Change } from "./show-geometry";
 import { Pictures } from "./show-pictures";
 import { clickCommand, keyCommand, penStroke, type ShowCommand } from "./show-input";
@@ -43,7 +49,7 @@ interface Shown {
 
 const refusals = {
   program: "This link runs a program. Kern does not run programs.",
-  macro: "This button runs a macro. Kern does not run it from a show.",
+  macro: "This button names no macro, so it does nothing.",
   file: "This link opens another file. Kern does not follow it from a show.",
   unknown: "Kern does not know what this link does, so it does nothing.",
 } as const;
@@ -57,6 +63,9 @@ export function ShowWindow() {
   const [over, setOver] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
   const [asked, setAsked] = useState<string | null>(null);
+  /** The macro a button of the show asked for, and a count that starts each run afresh. */
+  const [macro, setMacro] = useState<{ request: MacroRequest; run: number } | null>(null);
+  const runs = useRef(0);
   /** A click on a clip, which plays or pauses it. */
   const [pressed, setPressed] = useState<MediaPress | null>(null);
   const [captions, setCaptions] = useState(0);
@@ -78,11 +87,28 @@ export function ShowWindow() {
     if (at) showEnd(at.handle).catch(say);
   }, [say]);
 
+  /** The show's button named `name`, pressed by `op`, asks for its macro to be run. */
+  const askMacro = useCallback((name: string, op: ShowOp | undefined) => {
+    const at = configNow.current;
+    const slide = shownNow.current?.slide;
+    if (!at || slide === undefined) return;
+    if (at.readOnly) {
+      setSaid("This presentation is read-only, so its macros are not run.");
+      return;
+    }
+    // A button of the slide itself is handed to a macro that takes the shape clicked.
+    const shape =
+      op?.type === "click" && op.origin === "slide" ? { slide, shape: op.shape } : undefined;
+    setMacro({ request: { name, shape, slide }, run: ++runs.current });
+  }, []);
+
   const take = useCallback(
-    async (next: Standing) => {
+    async (next: Standing, op?: ShowOp) => {
       const move = next.move;
       setStanding(next);
-      setSaid(move.type === "refused" ? refusals[move.why] : null);
+      const button = move.type === "refused" && move.why === "macro" ? move.macro : null;
+      setSaid(move.type === "refused" && button === null ? refusals[move.why] : null);
+      if (button !== null) askMacro(button, op);
       if (move.type === "url") setAsked(move.url);
       if (move.type === "media") {
         setPressed((old) => ({ shape: move.shape, count: (old?.count ?? 0) + 1 }));
@@ -110,7 +136,50 @@ export function ShowWindow() {
       setFrame(null);
       setShown(now);
     },
-    [leave]
+    [leave, askMacro]
+  );
+
+  /** Draws what a macro changed, and tells the window that holds the deck. */
+  const redraw = useCallback(
+    (changed: SlidesChanged) => {
+      const at = configNow.current;
+      if (!at) return;
+      if (at.owner) {
+        void tellShow(at.owner, "kern://show-changed", { handle: at.handle, changed })?.catch(say);
+      }
+      if (changed.slides) {
+        const next = { ...at, slides: changed.slides };
+        configNow.current = next;
+        setConfig(next);
+      }
+      queue.current = queue.current
+        .then(async () => {
+          const on = shownNow.current;
+          if (!on) return;
+          const content = await slidesSlide(at.handle, on.slide);
+          const now = { ...on, content };
+          shownNow.current = now;
+          setShown(now);
+        })
+        .catch(say);
+    },
+    [say]
+  );
+
+  const runMacro = useCallback(
+    async (request: MacroRequest, hear: (event: MacroEvent) => void) => {
+      const at = configNow.current;
+      if (!at) return null;
+      const ended = await slidesRunMacro(at.handle, request, (event) => {
+        if (event.type === "changed") redraw(event);
+        else if (event.type === "show") {
+          queue.current = queue.current.then(() => take(event)).catch(say);
+        } else hear(event);
+      });
+      redraw(ended);
+      return ended;
+    },
+    [redraw, take, say]
   );
 
   /** Keeps a stroke, and hands it to the window that holds the deck. */
@@ -138,7 +207,9 @@ export function ShowWindow() {
     (op: ShowOp) => {
       const at = configNow.current;
       if (!at) return;
-      queue.current = queue.current.then(() => slidesShow(at.handle, op).then(take)).catch(say);
+      queue.current = queue.current
+        .then(() => slidesShow(at.handle, op).then((next) => take(next, op)))
+        .catch(say);
     },
     [take, say]
   );
@@ -148,6 +219,7 @@ export function ShowWindow() {
     showInfo().then((found) => {
       if (!live) return;
       configNow.current = found;
+      if (found.macrosAllowed) allowMacros(found.handle);
       setConfig(found);
       send({ type: "start", from: found.from, custom: null, presenter: found.presenter });
     }, say);
@@ -209,13 +281,14 @@ export function ShowWindow() {
 
   // A slide with a timing moves on by itself once its step has played.
   useEffect(() => {
-    if (!standing || standing.advanceAfter === null || standing.blank || change || asked) return;
+    if (!standing || standing.advanceAfter === null || standing.blank) return;
+    if (change || asked || macro) return;
     const timer = setTimeout(
       () => send({ type: "next" }),
       (standing.duration ?? 0) + standing.advanceAfter
     );
     return () => clearTimeout(timer);
-  }, [standing, change, asked, send]);
+  }, [standing, change, asked, macro, send]);
 
   const run = useCallback(
     (command: ShowCommand | null) => {
@@ -251,6 +324,8 @@ export function ShowWindow() {
   const keys = useRef({ digits: "" });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // With a macro's box or question up, keys are its own.
+      if (macro) return;
       // PowerPoint's keys for the pen, the laser and the arrow.
       if (e.ctrlKey && !e.altKey) {
         const modes: Record<string, PointerMode> = { p: "pen", l: "laser", a: "arrow" };
@@ -282,7 +357,7 @@ export function ShowWindow() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [run, asked, erase]);
+  }, [run, asked, erase, macro]);
 
   useEffect(() => {
     const onResize = () => setSize({ width: window.innerWidth, height: window.innerHeight });
@@ -431,6 +506,28 @@ export function ShowWindow() {
         <p className="kern-show-said" role="status">
           {said}
         </p>
+      )}
+      {macro && config && (
+        // A press on the macro's box is not a press on the slide.
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          onPointerUp={(e) => e.stopPropagation()}
+          onWheel={(e) => e.stopPropagation()}
+        >
+          <MacroRun
+            key={macro.run}
+            handle={config.handle}
+            request={macro.request}
+            start={(hear) => runMacro(macro.request, hear)}
+            onAllowed={() => {
+              if (config.owner) {
+                const told = { handle: config.handle };
+                void tellShow(config.owner, "kern://show-macros-allowed", told)?.catch(say);
+              }
+            }}
+            onClose={() => setMacro(null)}
+          />
+        </div>
       )}
       {asked && (
         <div

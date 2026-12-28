@@ -14,7 +14,9 @@ import {
   showEnd,
   showStart,
   slidesDesign,
+  slidesRunMacro,
   toWireError,
+  type MacroRequest,
   type Location,
   type SlideOp,
   type TextRange,
@@ -48,6 +50,9 @@ import { InkOverlay } from "./rich/InkOverlay";
 import type { RichView } from "./rich/rich-view";
 import { SaveQuestions } from "../editor/SaveQuestions";
 import { KeepShowInk } from "./show/KeepShowInk";
+import { MacroRun } from "./macros/MacroRun";
+import { macrosAllowed } from "./macros/consent";
+import { ShowMacros } from "./macros/ShowMacros";
 import { SlideCanvas } from "./SlideCanvas";
 import { useSlideFind } from "./slide-find";
 import { SlideFindBar } from "./SlideFindBar";
@@ -267,6 +272,9 @@ function DeckBody({
 }) {
   const { handle } = deck;
   const [rich, setRich] = useState<RichView | null>(null);
+  /** The macro being run, and a count that starts each run afresh. */
+  const [macro, setMacro] = useState<{ request: MacroRequest; run: number } | null>(null);
+  const runs = useRef(0);
   // Master view shows the masters and layouts where the slides are, each drawn and edited as one.
   const master = rich === "master";
   const design = useRead(`${handle}/${master}`, deck.edits, () =>
@@ -636,6 +644,7 @@ function DeckBody({
             from: from === "current" ? (slidesNow.current[shownNow.current]?.id ?? null) : null,
             presenter,
             readOnly: at.readOnly,
+            macrosAllowed: macrosAllowed(at.handle),
             width: at.width,
             height: at.height,
             slides: at.slides,
@@ -713,6 +722,22 @@ function DeckBody({
       )}
       <SlideFindBar tabId={tabId} />
       <KeepShowInk handle={handle} session={session} readOnly={deck.readOnly} />
+      <ShowMacros handle={handle} session={session} />
+      {macro && (
+        <MacroRun
+          key={macro.run}
+          handle={handle}
+          request={macro.request}
+          start={(hear) =>
+            session.macro((changed) =>
+              slidesRunMacro(handle, macro.request, (event) =>
+                event.type === "changed" ? changed(event) : hear(event)
+              )
+            )
+          }
+          onClose={() => setMacro(null)}
+        />
+      )}
       {replacing > 0 && (
         <ReplaceBar
           handle={handle}
@@ -831,6 +856,7 @@ function DeckBody({
             edits={deck.edits}
             readOnly={deck.readOnly}
             onClose={() => openRich(null)}
+            onRunMacro={(request) => setMacro({ request, run: ++runs.current })}
           />
         )}
       </div>
