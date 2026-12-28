@@ -328,6 +328,8 @@ function DeckBody({
     left?.zoom != null ? { fit: false, factor: clampZoom(left.zoom) } : FIT_WIDTH
   );
   const slide = slides[shown]!;
+  const named = slide.name ? `: ${slide.name}` : "";
+  const slideLabel = `${master ? "Master or layout" : "Slide"} ${shown + 1} of ${slides.length}${named}`;
   // The slide to come back to from master view.
   const back = useRef(place);
   const openRich = (view: RichView | null) => {
@@ -789,10 +791,16 @@ function DeckBody({
           />
         )}
         <div className="kern-slides-centre">
+          {/* Outside the canvas, which is made afresh for each slide: a region that is new to
+              the page is not announced. */}
+          <p className="kern-visually-hidden" aria-live="polite" data-testid="slide-announced">
+            {slideLabel}
+          </p>
           <SlideCanvas
             key={`${deck.opening}/${slide.id}`}
             handle={handle}
             slide={slide.id}
+            label={slideLabel}
             overlay={
               rich === "ink" &&
               !deck.readOnly && (

@@ -19,6 +19,7 @@ const ipc = vi.hoisted(() => ({
   slidesClose: vi.fn(),
   slidesSections: vi.fn(),
   slidesSlide: vi.fn(),
+  slidesParagraphs: vi.fn(),
   slidesRender: vi.fn(),
   slidesThumbnail: vi.fn(),
   slidesSearch: vi.fn(),
@@ -150,6 +151,7 @@ beforeEach(() => {
   ipc.slidesClose.mockResolvedValue({ closed: true });
   ipc.slidesSections.mockResolvedValue([]);
   ipc.slidesSlide.mockResolvedValue(content([layer()]));
+  ipc.slidesParagraphs.mockResolvedValue({ paragraphs: [""], equations: [] });
   ipc.slidesRender.mockResolvedValue(picture());
   ipc.slidesThumbnail.mockResolvedValue(picture());
   ipc.slidesCancel.mockResolvedValue({ running: true });
@@ -400,4 +402,55 @@ test("an_unchanged_deck_has_nothing_to_save_and_loses_nothing_on_closing", async
   expect(doc.closeRisk()).toBeNull();
   expect(doc.whySaveRefused()).toBeNull();
   unmount();
+});
+
+/** A layer id of the slide's own shape, and one of the layout's. */
+const own = (shape: number) => 3 * 2 ** 32 + shape;
+const ofLayout = (shape: number) => 2 ** 32 + shape;
+
+test("a_screen_reader_hears_the_slide_in_reading_order", async () => {
+  ipc.slidesSlide.mockResolvedValue(
+    content([
+      layer({ id: ofLayout(9), name: "Layout bar" }),
+      layer({ id: own(2), name: "Title 1" }),
+      layer({ id: own(3), name: "Picture 2", kind: "picture", alt: "A chart of sales" }),
+      layer({ id: own(4), name: "Body" }),
+    ])
+  );
+  ipc.slidesParagraphs.mockImplementation((_h: number, target: { shape: number }) =>
+    Promise.resolve({
+      paragraphs: target.shape === 2 ? ["Plan for May"] : ["First", "Second"],
+      equations: [],
+    })
+  );
+  mount();
+  const stage = await screen.findByTestId("slide-stage");
+  await waitFor(() => expect(stage).toHaveTextContent("Plan for May"));
+  await waitFor(() => expect(stage).toHaveTextContent("Second"));
+  const heard = [...stage.querySelectorAll('[role="group"], [role="img"]')].map((el) => [
+    el.getAttribute("aria-label"),
+    [...el.querySelectorAll("p")].map((p) => p.textContent),
+  ]);
+  expect(heard).toEqual([
+    ["Title 1", ["Plan for May"]],
+    ["A chart of sales", []],
+    ["Body", ["First", "Second"]],
+  ]);
+  // The layout's decoration is not read out.
+  expect(stage.querySelector(`[data-layer="${ofLayout(9)}"]`)).toHaveAttribute(
+    "aria-hidden",
+    "true"
+  );
+});
+
+test("a_screen_reader_is_told_which_slide_is_shown", async () => {
+  mount();
+  const scroll = await screen.findByRole("document", { name: "Slide 1 of 3: Title" });
+  const said = screen.getByTestId("slide-announced");
+  expect(said).toHaveAttribute("aria-live", "polite");
+  expect(said).toHaveTextContent("Slide 1 of 3: Title");
+  await act(async () => {
+    fireEvent.keyDown(scroll, { key: "PageDown" });
+  });
+  await waitFor(() => expect(said).toHaveTextContent("Slide 2 of 3: Plan"));
 });

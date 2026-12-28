@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   toWireError,
   type FramePiece,
@@ -15,6 +15,9 @@ import {
 import { errorText } from "../../ops/error-text";
 import { paintSlidePixels } from "../pixels";
 import { isOwnLayer } from "../text-model";
+import { layerSpeech, type Spoken } from "../slide-text";
+import { SlideText } from "../SlideText";
+import { useSlideText } from "../useSlideText";
 import { cssClip, cssMatrix, restingMatrix } from "./show-geometry";
 import { ShowModel } from "./ShowModel";
 import type { Pictures } from "./show-pictures";
@@ -32,7 +35,11 @@ export function ShowStage(props: {
   onError(message: string): void;
 }) {
   const { content, frame } = props;
-  const layers = [...(content.background ? [content.background] : []), ...content.layers];
+  const layers = useMemo(
+    () => [...(content.background ? [content.background] : []), ...content.layers],
+    [content]
+  );
+  const spokenOf = useSlideText(props.handle, props.slide, layers);
   return (
     <>
       {layers.map((layer) => {
@@ -45,6 +52,7 @@ export function ShowStage(props: {
               {...props}
               layer={layer}
               part={null}
+              spoken={spokenOf(layer.id)}
               at={restingMatrix(layer)}
             />
           );
@@ -55,6 +63,7 @@ export function ShowStage(props: {
             {...props}
             layer={layer}
             part={piece.part}
+            spoken={saidBy(spokenOf(layer.id), moved.pieces, i)}
             at={piece.transform}
             piece={piece}
           />
@@ -64,11 +73,27 @@ export function ShowStage(props: {
   );
 }
 
+/**
+ * What piece `index` of a layer says. Where paragraphs arrive one at a time each piece says its
+ * own, so that none is heard before it is seen; otherwise the first piece says the whole.
+ */
+function saidBy(spoken: Spoken[], pieces: readonly FramePiece[], index: number): Spoken[] {
+  const part = pieces[index]!.part;
+  if (!pieces.some((p) => p.part?.type === "paragraphs")) return index === 0 ? spoken : [];
+  if (part?.type !== "paragraphs") return [];
+  return spoken.map((one) =>
+    one.type === "text"
+      ? { type: "text", paragraphs: one.paragraphs.slice(part.from, part.to + 1) }
+      : one
+  );
+}
+
 function Piece(props: {
   handle: SlidesHandle;
   slide: number;
   layer: SlideLayer;
   part: PiecePart | null;
+  spoken: Spoken[];
   at: Matrix;
   piece?: FramePiece;
   pictures: Pictures;
@@ -119,6 +144,7 @@ function Piece(props: {
     <div
       className="kern-show-piece"
       data-layer={layer.id}
+      {...layerSpeech(layer, props.spoken)}
       style={{
         transform: cssMatrix(at, cssPerPt),
         clipPath: cssClip(piece?.clip ?? null, cssPerPt),
@@ -126,6 +152,7 @@ function Piece(props: {
         visibility: piece && !piece.visible ? "hidden" : undefined,
       }}
     >
+      <SlideText spoken={props.spoken} />
       {layer.kind === "model" && isOwnLayer(layer.id) ? (
         <ShowModel
           handle={props.handle}

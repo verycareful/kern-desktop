@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "show",
-  "description": "Capability for the slide show's window: what it is to show and ending it (show_info, show_end), changing its screens round (show_swap), the engine's show, frames, transitions and pictures of the deck (slides_show, slides_frame, slides_transition, slides_still, slides_morph_picture, slides_slide, slides_render), the audio and video of a slide (slides_media, a clip's bytes, slides_media_bytes, and its captions, slides_caption), the animations a 3-D model carries and the frames of them (slides_model_info, slides_model_picture), the theme, and a link the person agrees to open (open_url, which takes web, mail and phone addresses only). The one change it makes to the deck is by a macro the person agreed to run from a button of the show (slides_macros, slides_run_macro, slides_answer_macro, slides_stop_macro); a macro reaches no file.",
+  "description": "Capability for the slide show's window: what it is to show and ending it (show_info, show_end), changing its screens round (show_swap), the engine's show, frames, transitions and pictures of the deck (slides_show, slides_frame, slides_transition, slides_still, slides_morph_picture, slides_slide, slides_render), the words of a slide for a screen reader (slides_objects, slides_object_details, slides_paragraphs, slides_diagram), the audio and video of a slide (slides_media, a clip's bytes, slides_media_bytes, and its captions, slides_caption), the animations a 3-D model carries and the frames of them (slides_model_info, slides_model_picture), the theme, and a link the person agrees to open (open_url, which takes web, mail and phone addresses only). The one change it makes to the deck is by a macro the person agreed to run from a button of the show (slides_macros, slides_run_macro, slides_answer_macro, slides_stop_macro); a macro reaches no file.",
   "windows": ["show", "presenter"],
   "permissions": [
     "core:default",
@@ -18,6 +18,10 @@
     "kernkraft-tauri:allow-slides-still",
     "kernkraft-tauri:allow-slides-morph-picture",
     "kernkraft-tauri:allow-slides-slide",
+    "kernkraft-tauri:allow-slides-objects",
+    "kernkraft-tauri:allow-slides-object-details",
+    "kernkraft-tauri:allow-slides-paragraphs",
+    "kernkraft-tauri:allow-slides-diagram",
     "kernkraft-tauri:allow-slides-media",
     "kernkraft-tauri:allow-slides-media-bytes",
     "kernkraft-tauri:allow-slides-caption",

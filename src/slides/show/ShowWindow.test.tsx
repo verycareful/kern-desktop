@@ -10,6 +10,7 @@ const ipc = vi.hoisted(() => ({
   slidesShow: vi.fn(),
   slidesFrame: vi.fn(),
   slidesSlide: vi.fn(),
+  slidesParagraphs: vi.fn(),
   slidesRenderPart: vi.fn(),
   slidesStill: vi.fn(),
   slidesTransition: vi.fn(),
@@ -406,4 +407,39 @@ test("a macro button asks before it runs, and the deck's window is told", async 
     expect.objectContaining({ handle: 7 })
   );
   expect(screen.queryByTestId("macro-ask")).toBeNull();
+});
+
+test("a screen reader is told the slide of the show and hears its text", async () => {
+  ipc.slidesSlide.mockResolvedValue({
+    background: null,
+    layers: [
+      {
+        id: 3 * 2 ** 32 + 2,
+        revision: 1,
+        rect: [0, 0, 100, 50],
+        bounds: [0, 0, 100, 50],
+        rotation: 0,
+        flip: [false, false],
+        kind: "shape",
+        name: "Title 1",
+        alt: "",
+      },
+    ],
+    notes: "",
+  });
+  ipc.slidesParagraphs.mockResolvedValue({ paragraphs: ["Welcome"], equations: [] });
+  ipc.slidesRenderPart.mockResolvedValue({
+    width: 0,
+    height: 0,
+    left: 0,
+    top: 0,
+    pixels: new Uint8Array(),
+  });
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(960);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(540);
+  await start();
+  const stage = await screen.findByTestId("show-stage");
+  await waitFor(() => expect(stage).toHaveTextContent("Welcome"));
+  expect(stage.querySelector('[role="group"]')).toHaveAttribute("aria-label", "Title 1");
+  expect(screen.getByTestId("show-announced")).toHaveTextContent("Slide 1 of 3");
 });

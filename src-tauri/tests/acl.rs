@@ -2016,3 +2016,25 @@ fn macros_are_run_by_deck_windows_and_the_show() {
         }
     }
 }
+
+/// The show reads a slide's words for a screen reader, and can change nothing by doing so.
+#[test]
+fn the_show_window_may_read_a_slides_words() {
+    let commands = [
+        "slides_objects",
+        "slides_object_details",
+        "slides_paragraphs",
+        "slides_diagram",
+    ];
+    for label in ["show", "presenter"] {
+        let env = env(label);
+        for command in commands {
+            let answered = invoke(&env, &kernkraft(command), json!({}));
+            let refused = answered
+                .err()
+                .and_then(|err| err.as_str().map(|s| s.contains("not allowed")))
+                .unwrap_or(false);
+            assert!(!refused, "{label} may not call {command}");
+        }
+    }
+}

@@ -449,6 +449,9 @@ export function ShowWindow() {
         send({ type: e.deltaY > 0 ? "next" : "previous" });
       }}
     >
+      <p className="kern-visually-hidden" aria-live="polite" data-testid="show-announced">
+        {announced(over, config?.slides ?? [], shown?.slide)}
+      </p>
       {stageSize && shown && pictures && !over && (
         <div ref={stage} className="kern-show-stage" style={stageSize} data-testid="show-stage">
           <ShowStage
@@ -556,4 +559,17 @@ export function ShowWindow() {
       )}
     </div>
   );
+}
+
+/** What a screen reader is told as the show moves. */
+function announced(
+  over: boolean,
+  slides: readonly { id: number; name: string }[],
+  shown: number | undefined
+): string {
+  if (over) return "End of slide show";
+  const index = slides.findIndex((s) => s.id === shown);
+  if (index < 0) return "";
+  const { name } = slides[index]!;
+  return `Slide ${index + 1} of ${slides.length}${name ? `: ${name}` : ""}`;
 }

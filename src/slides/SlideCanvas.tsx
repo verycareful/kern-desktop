@@ -34,6 +34,9 @@ import { SlideSpellMarks } from "./SlideSpellMarks";
 import { ModelFrame } from "./ModelFrame";
 import { useModelPicture } from "./useModelPicture";
 import { TextOverlay } from "./TextOverlay";
+import { SlideText } from "./SlideText";
+import { layerSpeech, type Spoken } from "./slide-text";
+import { useSlideText } from "./useSlideText";
 import type { SlideMark } from "./useSlideSpelling";
 import { PictureQueue, wantKey } from "./picture-queue";
 import { paintSlidePixels } from "./pixels";
@@ -69,6 +72,8 @@ export function SlideCanvas(props: {
   width: number;
   height: number;
   content?: SlideContent;
+  /** What a screen reader calls the slide. */
+  label: string;
   /** What lies over the slide and takes the pointer, such as the ink being drawn. */
   overlay?: ReactNode;
   error?: WireError;
@@ -163,6 +168,8 @@ export function SlideCanvas(props: {
     () => (content ? [...(content.background ? [content.background] : []), ...content.layers] : []),
     [content]
   );
+
+  const spokenOf = useSlideText(handle, slide, layers);
 
   const latest = useRef({ onBackend: props.onBackend, onOutdated: props.onOutdated });
   useLayoutEffect(() => {
@@ -303,7 +310,7 @@ export function SlideCanvas(props: {
       className="kern-slide-scroll"
       tabIndex={0}
       role="document"
-      aria-label="Slide"
+      aria-label={props.label}
       data-testid="slide-scroll"
       onScroll={measure}
       onKeyDown={onKeyDown}
@@ -344,6 +351,7 @@ export function SlideCanvas(props: {
                   layer={layer}
                   shift={movedBy(layer, props.view, layers)}
                   pictures={pictures.get(layer.id)}
+                  spoken={spokenOf(layer.id)}
                   scale={scale}
                   cssPerPt={cssPerPt}
                   highlighted={props.highlight === layer.id}
@@ -412,6 +420,8 @@ function LayerView(props: {
   scale: number;
   cssPerPt: number;
   highlighted: boolean;
+  /** The layer's words, for a screen reader. */
+  spoken: readonly Spoken[];
   /** Pictures of an earlier revision stand in until one of this revision arrives. */
   keep: boolean;
   /** Set when this layer is a model under the hand. */
@@ -440,7 +450,6 @@ function LayerView(props: {
   // A part is shown where no whole is held, or where it is sharper than the whole held.
   const shown = part && (!whole || (part.scale === scale && whole.scale !== scale)) ? part : null;
   const hole = shown && whole && shown.area ? holeFor(whole, shown, cssPerPt) : undefined;
-  const label = layer.alt || (layer.kind === "background" ? "" : layer.name);
   return (
     <div
       className="kern-slide-layer"
@@ -448,10 +457,10 @@ function LayerView(props: {
         transform,
         transformOrigin: `${(x + w / 2) * cssPerPt}px ${(y + h / 2) * cssPerPt}px`,
       }}
-      role={label ? "img" : undefined}
-      aria-label={label || undefined}
+      {...layerSpeech(layer, props.spoken)}
       data-layer={layer.id}
     >
+      <SlideText spoken={props.spoken} />
       {turning && !landed ? (
         <TurningModel turning={turning} rect={layer.rect} cssPerPt={cssPerPt}>
           {whole && <PictureCanvas drawn={whole} cssPerPt={cssPerPt} clipPath={hole} />}

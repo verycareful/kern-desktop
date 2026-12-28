@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import { LINE_BREAK, type Point, type SlideLayer, type TextPos } from "../ipc";
+import { LINE_BREAK, toWireError, type Point, type SlideLayer, type TextPos } from "../ipc";
 
 // Pure helpers for text on a slide: places in a body, and the way between a point of the slide as
 // seen and a point of a layer's own frame.
@@ -94,6 +94,12 @@ const ORIGIN_UNIT = 2 ** 32;
 const SLIDE_ORIGIN = 3;
 
 export const isOwnLayer = (id: number): boolean => Math.floor(id / ORIGIN_UNIT) === SLIDE_ORIGIN;
+
+/** The engine found no text where one was asked for. */
+export const noText = (e: unknown): boolean => {
+  const kind = toWireError(e).kind;
+  return kind === "NoText" || kind === "BadPosition" || kind === "NoShape";
+};
 
 /** The shape a layer of the slide's own draws. */
 export const shapeOf = (id: number): number => id % ORIGIN_UNIT;

@@ -114,3 +114,15 @@ a {
   outline-offset: 1px;
   border-radius: var(--kern-radius-small);
 }
+
+/* In the page for a screen reader, and not seen: the words of a slide, which is drawn as
+   pictures, and what is announced as the view moves. */
+.kern-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

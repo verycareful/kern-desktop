@@ -62,6 +62,7 @@ import {
   ordered,
   ownLayerAt,
   samePos,
+  noText,
   shapeOf,
   textBetween,
   toLayer,
@@ -262,12 +263,6 @@ const isAdjust = (handle: Grab["handle"]): handle is { adjust: number } =>
 const shapesOf = (layers: readonly SlideLayer[]) => layers.map((l) => shapeOf(l.id));
 
 const styled = (style: RunStyle) => Object.keys(style).length > 0;
-
-/** The engine found no text where one was asked for. */
-const noText = (e: unknown): boolean => {
-  const kind = toWireError(e).kind;
-  return kind === "NoText" || kind === "BadPosition" || kind === "NoShape";
-};
 
 export class TextSession {
   private view: TextView = NO_TEXT_VIEW;
