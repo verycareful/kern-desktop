@@ -32,6 +32,7 @@ import { useOps } from "../ops/useOps";
 import { SlidePrompts } from "./SlidePrompts";
 import { PasswordPrompt } from "../pdf/PasswordPrompt";
 import { SetPasswordDialog } from "./SetPasswordDialog";
+import { SlideOutput, type OutputKind } from "./output/SlideOutput";
 import { ConvertedNotice, FontsNotice, ProblemsNotice, ProcessorNotice } from "./DeckNotices";
 import { BackgroundDialog } from "./BackgroundDialog";
 import { LayoutDialog } from "./LayoutDialog";
@@ -152,7 +153,7 @@ export function SlideViewer(props: {
       </div>
     );
   } else {
-    body = <DeckBody tabId={tabId} deck={deck} active={active} session={session} />;
+    body = <DeckBody tabId={tabId} path={path} deck={deck} active={active} session={session} />;
   }
 
   return (
@@ -239,11 +240,13 @@ export function SlideViewer(props: {
 // The panes of an open deck, and the actions that act on them.
 function DeckBody({
   tabId,
+  path,
   deck,
   active,
   session: sessionRef,
 }: {
   tabId: string;
+  path: WirePath;
   deck: Deck;
   active: boolean;
   /** Where the document controller reaches the typing under way. */
@@ -333,6 +336,7 @@ function DeckBody({
   const [sizing, setSizing] = useState(false);
   const [dialog, setDialog] = useState<"size" | "background" | null>(null);
   const [securing, setSecuring] = useState(false);
+  const [output, setOutput] = useState<OutputKind | null>(null);
   const [panel, setPanel] = useState(false);
   const [listMenu, setListMenu] = useState<{ x: number; y: number } | null>(null);
   const [layoutFor, setLayoutFor] = useState<"new" | "layout" | null>(null);
@@ -640,6 +644,7 @@ function DeckBody({
         openLink: () => setLinking(true),
         openTable: () => setSizing(true),
         askPassword: () => setSecuring(true),
+        openOutput: (kind) => setOutput(kind),
         removePassword: () => {
           void (async () => {
             await session?.idle();
@@ -901,6 +906,16 @@ function DeckBody({
             })();
           }}
           onClose={() => setSecuring(false)}
+        />
+      )}
+      {active && output && handle !== undefined && (
+        <SlideOutput
+          kind={output}
+          path={path}
+          handle={handle}
+          deck={{ slides: deck.slides, current: slide.id, selected: chosen }}
+          settle={async () => session?.idle()}
+          onClose={() => setOutput(null)}
         />
       )}
       {active && dialog === "background" && (

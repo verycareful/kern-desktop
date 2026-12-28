@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 
+import type { OutputKind } from "./output/SlideOutput";
 import type { RichView } from "./rich/rich-view";
 import type { SlideVerb } from "./slide-ops";
 import type { TextSession } from "./text-session";
@@ -47,6 +48,8 @@ export interface SlidesController {
   redoName(): string | null;
   openReplace(): void;
   openLink(): void;
+  /** Asks what to write the deck out as. */
+  openOutput(kind: OutputKind): void;
   /** Asks for the password the deck is to be saved with. */
   askPassword(): void;
   removePassword(): void;

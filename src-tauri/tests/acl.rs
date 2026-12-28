@@ -1682,7 +1682,67 @@ fn new_never_replaces_a_file() {
 }
 
 /// What taking a deck out of the app and protecting it adds.
-const SLIDES_OUTPUT_COMMANDS: [&str; 1] = ["slides_set_password"];
+const SLIDES_OUTPUT_COMMANDS: [&str; 3] = [
+    "slides_set_password",
+    "slides_export_pdf",
+    "slides_export_picture",
+];
+
+/// The engine writes the files itself: a taken name is answered `Exists` and left alone until the
+/// request says to replace it.
+#[test]
+fn a_deck_is_exported_and_never_over_a_file_unasked() {
+    let e = env("editor-1");
+    let dir = tempfile::tempdir().unwrap();
+    let file = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
+    let wire = |name: &str| json!({ "k": "Utf8", "v": file(name) });
+    let themes = invoke(&e, &kernkraft("slides_themes"), json!({})).unwrap();
+    invoke(
+        &e,
+        &kernkraft("slides_new"),
+        json!({
+            "path": wire("talk.pptx"),
+            "theme": themes["themes"][0]["name"],
+            "width": 960.0,
+            "height": 540.0,
+        }),
+    )
+    .unwrap();
+    let deck = invoke(
+        &e,
+        &kernkraft("slides_open"),
+        json!({ "path": wire("talk.pptx") }),
+    )
+    .unwrap();
+    let (handle, slide) = (&deck["handle"], &deck["slides"][0]["id"]);
+    fs::write(file("talk.pdf"), b"mine").unwrap();
+    fs::write(file("talk.png"), b"mine").unwrap();
+    for (command, mut request, name, magic) in [
+        (
+            "slides_export_pdf",
+            json!({ "handle": handle }),
+            "talk.pdf",
+            &b"%PDF"[..],
+        ),
+        (
+            "slides_export_picture",
+            json!({ "handle": handle, "slide": slide, "width": 320 }),
+            "talk.png",
+            &b"\x89PNG"[..],
+        ),
+    ] {
+        request["path"] = json!(file(name));
+        let refused = invoke(&e, &kernkraft(command), json!({ "request": request })).unwrap_err();
+        assert_eq!(refused["kind"], "Exists", "{command}: {refused}");
+        assert_eq!(fs::read(file(name)).unwrap(), b"mine");
+        request["replace"] = json!(true);
+        invoke(&e, &kernkraft(command), json!({ "request": request })).unwrap();
+        assert!(
+            fs::read(file(name)).unwrap().starts_with(magic),
+            "{command}"
+        );
+    }
+}
 
 #[test]
 fn every_window_that_shows_documents_may_open_and_edit_a_deck() {

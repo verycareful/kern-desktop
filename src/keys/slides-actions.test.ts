@@ -46,6 +46,7 @@ const controller = (): SlidesController => ({
   canSlide: vi.fn(() => true),
   present: vi.fn(),
   askPassword: vi.fn(),
+  openOutput: vi.fn(),
   removePassword: vi.fn(),
   hasPassword: vi.fn(() => false),
 });

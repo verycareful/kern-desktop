@@ -14,6 +14,8 @@ const ipc = vi.hoisted(() => ({
   slidesSearch: vi.fn(),
   slidesCancel: vi.fn(),
   slidesSetPassword: vi.fn(),
+  slidesExportPdf: vi.fn(),
+  slidesExportPicture: vi.fn(),
   slidesSave: vi.fn(),
   docOpenElsewhere: vi.fn(),
   docOpened: vi.fn(),
@@ -65,6 +67,8 @@ const wireError = (kind: string, message = kind): WireError => ({
 });
 
 const settled = vi.fn();
+/** The paths where a file is. */
+let there: Set<unknown>;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -106,6 +110,8 @@ beforeEach(() => {
   ipc.slidesSearch.mockResolvedValue({ matches: [] });
   ipc.slidesSetPassword.mockResolvedValue({ protected: true, modified: true });
   ipc.slidesSave.mockResolvedValue({ saved: true, asks: [], modified: false });
+  ipc.slidesExportPdf.mockResolvedValue({});
+  ipc.slidesExportPicture.mockResolvedValue({});
   ipc.docOpenElsewhere.mockResolvedValue({ state: "free" });
   ipc.docOpened.mockResolvedValue(undefined);
   ipc.docClosed.mockResolvedValue(undefined);
@@ -116,7 +122,7 @@ beforeEach(() => {
   ipc.placePut.mockResolvedValue(undefined);
   ipc.systemDateFormat.mockResolvedValue("dd/MM/yyyy");
   // The deck's own file is there; nothing is at any other path until a save writes it.
-  const there = new Set<unknown>([FILE.v, OLD.v]);
+  there = new Set<unknown>([FILE.v, OLD.v]);
   ipc.entryOf.mockImplementation(async (path: WirePath) => {
     if (!there.has(path.v)) throw wireError("NotFound");
     return { kind: "file", len: 10, modified_ms: 1000 };
@@ -290,4 +296,114 @@ test("an_old_deck_says_what_was_not_carried_over", async () => {
   const notice = screen.getByTestId("slides-converted");
   expect(notice.textContent).toContain("The .ppt file is never written over");
   expect(notice.textContent).toContain("Slide 1: a WordArt effect");
+});
+
+const DECK = opened({
+  slides: [
+    { id: 256, name: "Title", hidden: false },
+    { id: 257, name: "Plan", hidden: true },
+    { id: 258, name: "End", hidden: false },
+  ],
+});
+
+async function choose(label: string, value: string) {
+  type(label, value);
+  await settle();
+}
+
+async function exportPdfDialog() {
+  ipc.slidesOpen.mockResolvedValue(DECK);
+  await show();
+  await act(async () => slidesController("t1")!.openOutput("pdf"));
+}
+
+const pdfChoice = {
+  layout: "slides",
+  perPage: 6,
+  slides: undefined,
+  hidden: false,
+  frames: false,
+  grey: false,
+  paper: "a4",
+};
+
+test("export_as_pdf_writes_what_was_chosen_beside_the_deck", async () => {
+  await exportPdfDialog();
+  await choose("Layout", "handouts");
+  await choose("Slides a page", "3");
+  await choose("Which slides", "range");
+  await choose("Slide numbers", "3,1-2,2");
+  await click("Choose file…");
+  expect(screen.getByLabelText<HTMLInputElement>("Path of the new file").value).toBe(
+    "/home/a/talk.pdf"
+  );
+  await click("Save");
+  expect(ipc.slidesExportPdf).toHaveBeenCalledWith(
+    7,
+    { ...pdfChoice, layout: "handouts", perPage: 3, slides: [256, 257, 258], hidden: true },
+    "/home/a/talk.pdf",
+    false,
+    expect.any(Number)
+  );
+  expect(screen.queryByTestId("save-as-dialog")).toBeNull();
+});
+
+test("a_range_of_slides_that_are_not_there_is_refused_in_the_dialog", async () => {
+  await exportPdfDialog();
+  await choose("Which slides", "range");
+  await choose("Slide numbers", "2-9");
+  expect(screen.getByRole("alert").textContent).toBe(
+    "Slide 9 does not exist. Slides run from 1 to 3."
+  );
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Choose file…" }).disabled).toBe(
+    true
+  );
+});
+
+test("export_never_replaces_without_asking", async () => {
+  there.add("/home/a/talk.pdf");
+  await exportPdfDialog();
+  await click("Choose file…");
+  await click("Save");
+  expect(ipc.slidesExportPdf).not.toHaveBeenCalled();
+  await click("Replace");
+  expect(ipc.slidesExportPdf.mock.calls.map((c) => c.slice(2, 4))).toEqual([
+    ["/home/a/talk.pdf", true],
+  ]);
+});
+
+test("a_file_that_appears_while_exporting_is_asked_about", async () => {
+  ipc.slidesExportPdf.mockImplementation(async () => {
+    there.add("/home/a/talk.pdf");
+    throw wireError("Exists");
+  });
+  await exportPdfDialog();
+  await click("Choose file…");
+  await click("Save");
+  expect(screen.getByRole("button", { name: "Replace" })).toBeTruthy();
+});
+
+async function exportAllPictures() {
+  ipc.slidesOpen.mockResolvedValue(DECK);
+  await show();
+  await act(async () => slidesController("t1")!.openOutput("pictures"));
+  await choose("Which slides", "all");
+  await click("Choose file…");
+  await click("Save");
+}
+
+test("pictures_of_several_slides_are_numbered_after_the_name_given", async () => {
+  await exportAllPictures();
+  // The hidden slide is left out, and the others keep their numbers.
+  expect(ipc.slidesExportPicture.mock.calls.map((c) => c.slice(0, 5))).toEqual([
+    [7, 256, "/home/a/talk-1.png", 1920, false],
+    [7, 258, "/home/a/talk-3.png", 1920, false],
+  ]);
+});
+
+test("pictures_are_not_written_over_files_that_are_there", async () => {
+  there.add("/home/a/talk-3.png");
+  await exportAllPictures();
+  expect(ipc.slidesExportPicture).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert").textContent).toContain("talk-3.png");
 });
