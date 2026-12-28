@@ -21,7 +21,9 @@ export const SLIDE_PT = { width: 720, height: 540 };
 const rels = (list: [string, string, string][]) =>
   `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${list
     .map(
-      ([id, type, target]) => `<Relationship Id="${id}" Type="${R}/${type}" Target="${target}"/>`
+      ([id, type, target]) =>
+        // A type from another family is given whole.
+        `<Relationship Id="${id}" Type="${type.startsWith("http") ? type : `${R}/${type}`}" Target="${target}"/>`
     )
     .join("")}</Relationships>`;
 
@@ -124,7 +126,7 @@ const clipRels = (): string =>
   `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/audio" Target="../media/chime.wav"/><Relationship Id="rId3" Type="http://schemas.microsoft.com/office/2007/relationships/media" Target="../media/chime.wav"/></Relationships>`;
 
 /** The bytes of a deck with one slide for each of `texts`; `clip` puts audio on the first. */
-export function deck(texts: string[], clip = false): Buffer {
+export function deck(texts: string[], clip = false, macros?: Buffer): Buffer {
   const types = `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="wav" ContentType="audio/wav"/><Override PartName="/ppt/presentation.xml" ContentType="${KINDS}.presentation.main+xml"/></Types>`;
   const slideRels: [string, string, string][] = texts.map((_, i) => [
     `rId${i + 2}`,
@@ -132,8 +134,29 @@ export function deck(texts: string[], clip = false): Buffer {
     `slides/slide${i + 1}.xml`,
   ]);
   const ids = texts.map((_, i) => `<p:sldId id="${256 + i}" r:id="rId${i + 2}"/>`).join("");
+  // With a macro project the file is a `.pptm`, and pressing the first slide's shape runs `Go`.
+  const contentTypes = macros
+    ? types
+        .replace(
+          `${KINDS}.presentation.main+xml`,
+          "application/vnd.ms-powerpoint.presentation.macroEnabled.main+xml"
+        )
+        .replace(
+          "</Types>",
+          '<Override PartName="/ppt/vbaProject.bin" ContentType="application/vnd.ms-office.vbaProject"/></Types>'
+        )
+    : types;
+  const project: [string, string, string][] = macros
+    ? [
+        [
+          "rIdVba",
+          "http://schemas.microsoft.com/office/2006/relationships/vbaProject",
+          "vbaProject.bin",
+        ],
+      ]
+    : [];
   const parts: [string, string | Buffer][] = [
-    ["[Content_Types].xml", types],
+    ["[Content_Types].xml", contentTypes],
     ["_rels/.rels", rels([["rId1", "officeDocument", "ppt/presentation.xml"]])],
     [
       "ppt/presentation.xml",
@@ -141,7 +164,7 @@ export function deck(texts: string[], clip = false): Buffer {
     ],
     [
       "ppt/_rels/presentation.xml.rels",
-      rels([["rId1", "slideMaster", "slideMasters/slideMaster1.xml"], ...slideRels]),
+      rels([["rId1", "slideMaster", "slideMasters/slideMaster1.xml"], ...slideRels, ...project]),
     ],
     [
       "ppt/slideMasters/slideMaster1.xml",
@@ -168,7 +191,12 @@ export function deck(texts: string[], clip = false): Buffer {
         `ppt/slides/slide${i + 1}.xml`,
         clip && i === 0
           ? slideXml(text).replace("</p:spTree>", `${CLIP}</p:spTree>`)
-          : slideXml(text),
+          : macros && i === 0
+            ? slideXml(text).replace(
+                'name="Red"/>',
+                'name="Red"><a:hlinkClick r:id="" action="ppaction://macro?name=Module1.Go"/></p:cNvPr>'
+              )
+            : slideXml(text),
       ],
       [
         `ppt/slides/_rels/slide${i + 1}.xml.rels`,
@@ -179,5 +207,6 @@ export function deck(texts: string[], clip = false): Buffer {
     ]),
   ];
   if (clip) parts.push(["ppt/media/chime.wav", wav()]);
+  if (macros) parts.push(["ppt/vbaProject.bin", macros]);
   return zip(parts);
 }
