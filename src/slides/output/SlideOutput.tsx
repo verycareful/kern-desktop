@@ -6,6 +6,7 @@ import {
   slidesPrint,
   toWireError,
   type JobId,
+  type Location,
   type PageChoice,
   type SlidesHandle,
   type WireEntry,
@@ -48,6 +49,8 @@ async function print(
 export function SlideOutput(props: {
   kind: OutputKind;
   path: WirePath;
+  /** Where the deck is shown. */
+  here: Location;
   handle: SlidesHandle;
   deck: DeckSlides;
   /** Waits for the typing under way, so it is in what is written. */
@@ -71,8 +74,9 @@ export function SlideOutput(props: {
     const running = nextJobId();
     job.current = running;
     const result = pages
-      ? await exportPdf(props.handle, pages, target, replace, running)
+      ? await exportPdf(props.here, props.handle, pages, target, replace, running)
       : await exportPictures(
+          props.here,
           props.handle,
           pictures!.slides,
           props.deck.slides.length,

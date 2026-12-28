@@ -2,11 +2,13 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import {
   displayPath,
+  docOpenElsewhere,
   entryOf,
   slidesExportPdf,
   slidesExportPicture,
   toWireError,
   type JobId,
+  type Location,
   type PageChoice,
   type SlidesHandle,
   type WireEntry,
@@ -42,8 +44,12 @@ async function found(path: WirePath): Promise<WireEntry | null> {
   }
 }
 
-/** One file written at `target`, over what is there only when `replace` is that very thing. */
+/**
+ * One file written at `target`, over what is there only when `replace` is that very thing. As with
+ * Save As, a file open in an editor is never written over.
+ */
 async function writeOne(
+  here: Location,
   target: WirePath,
   replace: WireEntry | null,
   write: (replace: boolean) => Promise<unknown>
@@ -52,6 +58,10 @@ async function writeOne(
     const entry = await found(target);
     if (entry?.kind === "dir") return failed("That is a folder. Enter a file name in it.");
     if (entry && !(replace && sameEntry(entry, replace))) return { status: "exists", entry };
+    if (entry) {
+      const held = await docOpenElsewhere(target, here);
+      if (held.state === "elsewhere") return { status: "open-elsewhere", location: held.location };
+    }
     await write(entry !== null);
     return { status: "saved" };
   } catch (e) {
@@ -65,7 +75,9 @@ async function writeOne(
   }
 }
 
+/** `here` is the place the deck is shown, which a file's being open is judged from. */
 export async function exportPdf(
+  here: Location,
   handle: SlidesHandle,
   choice: PageChoice,
   target: WirePath,
@@ -75,7 +87,9 @@ export async function exportPdf(
   const path = asText(target);
   if (path === null) return failed(NOT_TEXT);
   if (extensionOf(path) !== "pdf") return failed("Give the file a name ending in .pdf.");
-  return writeOne(target, replace, (over) => slidesExportPdf(handle, choice, path, over, job));
+  return writeOne(here, target, replace, (over) =>
+    slidesExportPdf(handle, choice, path, over, job)
+  );
 }
 
 export interface PictureSlide {
@@ -99,6 +113,7 @@ export function pictureNames(path: string, slides: readonly PictureSlide[], coun
  * taken, nothing is written and they are named, so nothing is replaced unasked.
  */
 export async function exportPictures(
+  here: Location,
   handle: SlidesHandle,
   slides: readonly PictureSlide[],
   count: number,
@@ -114,7 +129,7 @@ export async function exportPictures(
   const fits = kind === "png" ? ending === "png" : ending === "jpg" || ending === "jpeg";
   if (!fits) return failed(`Give the file a name ending in .${PICTURE_ENDINGS[kind]}.`);
   if (slides.length === 1) {
-    return writeOne(target, replace, (over) =>
+    return writeOne(here, target, replace, (over) =>
       slidesExportPicture(handle, slides[0]!.id, path, width, over, job)
     );
   }

@@ -22,6 +22,7 @@ import {
   type WirePath,
 } from "../ipc";
 import { registerDoc } from "../editor/doc-controller";
+import { tabPlace } from "../editor/useTextDoc";
 import type { Settled } from "../pdf/PdfViewer";
 import { errorText } from "../ops/error-text";
 import { baseName } from "../ops/labels";
@@ -153,7 +154,16 @@ export function SlideViewer(props: {
       </div>
     );
   } else {
-    body = <DeckBody tabId={tabId} path={path} deck={deck} active={active} session={session} />;
+    body = (
+      <DeckBody
+        tabId={tabId}
+        path={path}
+        here={props.location ?? tabPlace(tabId)}
+        deck={deck}
+        active={active}
+        session={session}
+      />
+    );
   }
 
   return (
@@ -241,12 +251,15 @@ export function SlideViewer(props: {
 function DeckBody({
   tabId,
   path,
+  here,
   deck,
   active,
   session: sessionRef,
 }: {
   tabId: string;
   path: WirePath;
+  /** Where the deck is shown. */
+  here: Location;
   deck: Deck;
   active: boolean;
   /** Where the document controller reaches the typing under way. */
@@ -912,6 +925,7 @@ function DeckBody({
         <SlideOutput
           kind={output}
           path={path}
+          here={here}
           handle={handle}
           deck={{ slides: deck.slides, current: slide.id, selected: chosen }}
           settle={async () => session?.idle()}

@@ -439,3 +439,17 @@ test("the_slides_menu_offers_export_print_and_the_password", async () => {
     expect(offered.some((o) => o?.includes(label))).toBe(true);
   }
 });
+
+test("export_does_not_write_over_a_file_open_in_an_editor", async () => {
+  there.add("/home/a/talk.pdf");
+  ipc.docOpenElsewhere.mockResolvedValue({
+    state: "elsewhere",
+    location: { kind: "window", label: "doc-2" },
+  });
+  await exportPdfDialog();
+  await click("Choose file…");
+  await click("Save");
+  await click("Replace");
+  expect(ipc.slidesExportPdf).not.toHaveBeenCalled();
+  expect(screen.getByTestId("open-elsewhere").textContent).toContain("talk.pdf is open");
+});
