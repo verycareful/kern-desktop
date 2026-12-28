@@ -15,6 +15,7 @@ const ipc = vi.hoisted(() => ({
   slidesCancel: vi.fn(),
   slidesSetPassword: vi.fn(),
   slidesExportPdf: vi.fn(),
+  slidesPrint: vi.fn(),
   slidesExportPicture: vi.fn(),
   slidesSave: vi.fn(),
   docOpenElsewhere: vi.fn(),
@@ -111,6 +112,7 @@ beforeEach(() => {
   ipc.slidesSetPassword.mockResolvedValue({ protected: true, modified: true });
   ipc.slidesSave.mockResolvedValue({ saved: true, asks: [], modified: false });
   ipc.slidesExportPdf.mockResolvedValue({});
+  ipc.slidesPrint.mockResolvedValue("sent");
   ipc.slidesExportPicture.mockResolvedValue({});
   ipc.docOpenElsewhere.mockResolvedValue({ state: "free" });
   ipc.docOpened.mockResolvedValue(undefined);
@@ -406,4 +408,23 @@ test("pictures_are_not_written_over_files_that_are_there", async () => {
   await exportAllPictures();
   expect(ipc.slidesExportPicture).not.toHaveBeenCalled();
   expect(screen.getByRole("alert").textContent).toContain("talk-3.png");
+});
+
+async function printDialog() {
+  await show();
+  await act(async () => slidesController("t1")!.openOutput("print"));
+  await click("Print");
+}
+
+test("print_hands_the_chosen_pages_to_the_portal", async () => {
+  await printDialog();
+  expect(ipc.slidesPrint).toHaveBeenCalledWith(7, pdfChoice, "talk.pptx");
+  expect(screen.queryByTestId("slide-pages")).toBeNull();
+  expect(useOps.getState().notice?.text).toBe("talk.pptx was sent to print.");
+});
+
+test("a_desktop_that_cannot_print_is_said", async () => {
+  ipc.slidesPrint.mockRejectedValue(wireError("NoPrintPortal", "nothing provides a print dialog"));
+  await printDialog();
+  expect(useOps.getState().notice?.text).toContain("Not printed: nothing provides a print dialog");
 });

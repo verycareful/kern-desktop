@@ -2070,6 +2070,17 @@ const slideActions: Action[] = [
     run: (c) => slidesOf(c)?.openOutput("pictures"),
   },
   {
+    id: "slides.print",
+    label: "Print…",
+    area: "File",
+    keys: ["Ctrl+P"],
+    when: "doc",
+    docKind: "slides",
+    inEditable: true,
+    enabled: (c) => slidesOf(c)?.canView() ?? false,
+    run: (c) => slidesOf(c)?.openOutput("print"),
+  },
+  {
     id: "slides.password",
     label: "Set password…",
     area: "File",

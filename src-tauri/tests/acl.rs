@@ -97,6 +97,7 @@ fn env(label: &str) -> Env {
             kern_lib::slide_picture::picture_size,
             kern_lib::pick::pick_folder,
             kern_lib::pick::pick_save_pdf,
+            kern_lib::print::slides_print,
             kern_lib::compact::compact_stage,
             kern_lib::compact::compact_save,
             kern_lib::compact::compact_discard,
@@ -1690,6 +1691,19 @@ const SLIDES_OUTPUT_COMMANDS: [&str; 3] = [
 
 /// The engine writes the files itself: a taken name is answered `Exists` and left alone until the
 /// request says to replace it.
+#[test]
+fn the_windows_that_show_decks_may_print_them() {
+    for (label, allowed) in [("doc-1", true), ("editor-1", true), ("settings", false)] {
+        let e = env(label);
+        let answered = invoke(&e, "slides_print", json!({}));
+        let refused = answered
+            .err()
+            .and_then(|err| err.as_str().map(|s| s.contains("not allowed")))
+            .unwrap_or(false);
+        assert_eq!(!refused, allowed, "{label}");
+    }
+}
+
 #[test]
 fn a_deck_is_exported_and_never_over_a_file_unasked() {
     let e = env("editor-1");

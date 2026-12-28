@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import {
   slidesCancel,
+  slidesPrint,
   toWireError,
   type JobId,
   type PageChoice,
@@ -21,11 +22,29 @@ import type { DeckSlides } from "./page-choice";
 import { PagesDialog } from "./PagesDialog";
 import { PicturesDialog, type PictureChoice } from "./PicturesDialog";
 
-export type OutputKind = "pdf" | "pictures";
+export type OutputKind = "pdf" | "pictures" | "print";
 
 const say = (text: string) => useOps.getState().notify(text);
 
-// An export of the open deck, from what goes in it to the file it is written to.
+/** Hands the deck to the print portal, whose dialog is left in its own time. */
+async function print(
+  handle: SlidesHandle,
+  choice: PageChoice,
+  title: string,
+  settle: () => Promise<unknown>
+) {
+  await settle();
+  say("Opening the print dialog…");
+  try {
+    if ((await slidesPrint(handle, choice, title)) === "sent") say(`${title} was sent to print.`);
+  } catch (e) {
+    const error = toWireError(e);
+    // A desktop with no portal is said in words; the engine's own failures keep their kind.
+    say(`Not printed: ${error.kind === "NoPrintPortal" ? error.message : errorText(error)}`);
+  }
+}
+
+// An export or a print of the open deck: what goes in it, and for an export the file.
 export function SlideOutput(props: {
   kind: OutputKind;
   path: WirePath;
@@ -86,6 +105,20 @@ export function SlideOutput(props: {
   }
   if (props.kind === "pictures") {
     return <PicturesDialog deck={props.deck} onChoose={setPictures} onClose={props.onClose} />;
+  }
+  if (props.kind === "print") {
+    return (
+      <PagesDialog
+        title="Print"
+        action="Print"
+        deck={props.deck}
+        onChoose={(choice) => {
+          void print(props.handle, choice, baseName(props.path), props.settle);
+          props.onClose();
+        }}
+        onClose={props.onClose}
+      />
+    );
   }
   return (
     <PagesDialog

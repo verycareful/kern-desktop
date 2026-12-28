@@ -19,6 +19,7 @@ pub mod linked_file;
 pub mod open;
 pub mod pick;
 pub mod prelaunch;
+pub mod print;
 pub mod print_settings;
 pub mod remove;
 pub mod restart;
@@ -226,6 +227,7 @@ pub fn run() {
             date_format::system_date_format,
             pick::pick_folder,
             pick::pick_save_pdf,
+            print::slides_print,
             compact::compact_stage,
             compact::compact_save,
             compact::compact_discard,

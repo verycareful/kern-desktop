@@ -48,3 +48,10 @@ export const slidesExportPicture = (
   invoke<Record<string, never>>("plugin:kernkraft-tauri|slides_export_picture", {
     request: { handle, slide, path, width, replace, job },
   });
+
+/** How the print dialog was left. */
+export type PrintEnd = "sent" | "cancelled";
+
+/** Prints the deck through the desktop's print portal; `title` names the job. */
+export const slidesPrint = (handle: SlidesHandle, choice: PageChoice, title: string) =>
+  invoke<PrintEnd>("slides_print", { handle, choice, title });
