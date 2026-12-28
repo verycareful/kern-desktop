@@ -428,3 +428,14 @@ test("a_desktop_that_cannot_print_is_said", async () => {
   await printDialog();
   expect(useOps.getState().notice?.text).toContain("Not printed: nothing provides a print dialog");
 });
+
+// A document window has no main menu, so the slide's own menu offers these.
+test("the_slides_menu_offers_export_print_and_the_password", async () => {
+  await show();
+  fireEvent.contextMenu(screen.getByTestId("slide-stage"));
+  await settle();
+  const offered = screen.getAllByRole("menuitem").map((m) => m.textContent);
+  for (const label of ["Export as PDF…", "Export as pictures…", "Print…", "Set password…"]) {
+    expect(offered.some((o) => o?.includes(label))).toBe(true);
+  }
+});

@@ -6,7 +6,7 @@ import { useTabs } from "../store/tabs";
 
 /**
  * The actions a right click on a slide offers: what acts on objects and table cells, what
- * inserts, and the slide's size and background.
+ * inserts, the slide's size and background, and what takes the deck out of the app or protects it.
  */
 const OFFERED = [
   "slides.object.",
@@ -16,6 +16,11 @@ const OFFERED = [
   "slides.grid",
   "slides.slide.size",
   "slides.slide.background",
+  "slides.exportPdf",
+  "slides.exportPictures",
+  "slides.print",
+  "slides.password",
+  "slides.removePassword",
 ];
 
 // The slide's own menu, and the slide list's. A document window has no main menu, so this is
