@@ -17,6 +17,7 @@ export const DECK_MIMES: ReadonlySet<string> = new Set([
   "application/vnd.ms-powerpoint.slideshow.macroEnabled.12",
   "application/vnd.openxmlformats-officedocument.presentationml.template",
   "application/vnd.ms-powerpoint.template.macroEnabled.12",
+  "application/vnd.ms-powerpoint",
 ]);
 
 interface KernOpensState {

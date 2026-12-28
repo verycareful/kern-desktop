@@ -134,6 +134,7 @@ fn the_handled_types_of_this_machine() {
         [
             "application/epub+zip",
             "application/pdf",
+            "application/vnd.ms-powerpoint",
             "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
             "application/vnd.ms-powerpoint.slideshow.macroEnabled.12",
             "application/vnd.ms-powerpoint.template.macroEnabled.12",
@@ -291,11 +292,11 @@ fn choosing_another_app_for_text_takes_plain_text_and_what_it_declares() {
         targets(&e.base, Group::Folders, KERN).unwrap(),
         ["inode/directory"]
     );
-    // Kern takes the six PowerPoint types and no legacy one; another application takes `.pptx`
-    // and what it declares.
+    // Kern takes the six PowerPoint types and the old binary one; another application takes
+    // `.pptx` and what it declares.
     let kerns = targets(&e.base, Group::Slides, KERN).unwrap();
-    assert_eq!(kerns.len(), 6);
-    assert!(!kerns.iter().any(|m| m == "application/vnd.ms-powerpoint"));
+    assert_eq!(kerns.len(), 7);
+    assert!(kerns.iter().any(|m| m == "application/vnd.ms-powerpoint"));
     assert_eq!(
         targets(&e.base, Group::Slides, "pad.desktop").unwrap(),
         ["application/vnd.openxmlformats-officedocument.presentationml.presentation"]
@@ -345,6 +346,7 @@ fn every_text_type_and_pdf_is_listed_with_kern_always_a_choice() {
         [
             "application/epub+zip",
             "application/pdf",
+            "application/vnd.ms-powerpoint",
             "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
             "application/vnd.ms-powerpoint.slideshow.macroEnabled.12",
             "application/vnd.ms-powerpoint.template.macroEnabled.12",

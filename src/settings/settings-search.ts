@@ -201,7 +201,7 @@ export const ROWS = {
     category: "files",
     group: "Default apps",
     label: "Presentations",
-    words: "default application powerpoint pptx slides deck open with",
+    words: "default application powerpoint pptx ppt slides deck open with",
   },
   default_books: {
     category: "files",

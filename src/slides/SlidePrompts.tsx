@@ -3,7 +3,7 @@
 import type { WirePath } from "../ipc";
 import { ExternalModificationPrompt, RecreatePrompt, SaveAsDialog } from "../editor/DocPrompts";
 import { ReloadPrompt } from "../pdf/PdfPrompts";
-import { DECK_KINDS_NOTE } from "./deck-kind";
+import { DECK_KINDS_NOTE, newDeckName } from "./deck-kind";
 import type { Deck } from "./useDeck";
 
 // The question of `deck.prompt`, if there is one: those of a PDF, with a presentation's words.
@@ -35,6 +35,8 @@ export function SlidePrompts({ path, deck }: { path: WirePath; deck: Deck }) {
       return (
         <SaveAsDialog
           path={path}
+          title={deck.converted && deck.saveAsOnly ? "Save as a new presentation" : undefined}
+          suggestion={deck.saveAsOnly ? newDeckName(path) : undefined}
           lossyNote={DECK_KINDS_NOTE}
           save={deck.saveAs}
           onCancel={deck.cancelPrompt}

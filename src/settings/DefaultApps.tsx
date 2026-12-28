@@ -69,7 +69,7 @@ const GROUPS: readonly {
     group: "slides",
     row: "default_slides",
     label: "Presentations",
-    note: "What opens a PowerPoint presentation, show or template.",
+    note: "What opens a PowerPoint presentation, show or template, old .ppt files included.",
   },
   { group: "books", row: "default_books", label: "Books", note: "What opens an EPUB book." },
   {

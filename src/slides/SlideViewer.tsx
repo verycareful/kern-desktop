@@ -32,7 +32,7 @@ import { useOps } from "../ops/useOps";
 import { SlidePrompts } from "./SlidePrompts";
 import { PasswordPrompt } from "../pdf/PasswordPrompt";
 import { SetPasswordDialog } from "./SetPasswordDialog";
-import { FontsNotice, ProblemsNotice, ProcessorNotice } from "./DeckNotices";
+import { ConvertedNotice, FontsNotice, ProblemsNotice, ProcessorNotice } from "./DeckNotices";
 import { BackgroundDialog } from "./BackgroundDialog";
 import { LayoutDialog } from "./LayoutDialog";
 import { LinkDialog } from "./LinkDialog";
@@ -194,6 +194,13 @@ export function SlideViewer(props: {
       {deck.phase === "ready" && (
         <>
           <ProcessorNotice backend={deck.backend} onTryAgain={deck.tryGpuAgain} />
+          {deck.converted && (
+            <ConvertedNotice
+              key={`converted-${deck.opening}`}
+              lost={deck.notCarried}
+              slides={deck.slides}
+            />
+          )}
           <FontsNotice key={`fonts-${deck.opening}`} replaced={deck.replacedFonts} />
           <ProblemsNotice
             key={`problems-${deck.opening}`}
@@ -945,14 +952,16 @@ function useDeckDocController(
       },
       canSave: () =>
         ready() &&
-        !latest.current.readOnly &&
         !latest.current.saving &&
-        (changed() || latest.current.change === "gone"),
+        // An old presentation's Save asks for the new file, changed or not.
+        (latest.current.saveAsOnly !== null ||
+          (!latest.current.readOnly && (changed() || latest.current.change === "gone"))),
       canSaveAs: () => ready() && !latest.current.saving,
       whySaveRefused: () => {
         const d = latest.current;
         if (!ready()) return null;
         if (d.saving) return "A save is already under way.";
+        if (d.saveAsOnly) return null;
         if (d.heldElsewhere) return d.heldElsewhere;
         return d.readOnly
           ? "This presentation is read-only. Use Save As to keep it in another file."
@@ -961,7 +970,12 @@ function useDeckDocController(
       closeRisk: () => {
         const d = latest.current;
         if (!ready() || !(changed() || d.change === "gone")) return null;
-        return { dirty: changed(), deleted: d.change === "gone", readOnly: d.readOnly };
+        return {
+          dirty: changed(),
+          deleted: d.change === "gone",
+          // The close question's Save would have nowhere to write.
+          readOnly: d.readOnly || d.saveAsOnly !== null,
+        };
       },
       saveForClose: async () => {
         await session.current?.idle();

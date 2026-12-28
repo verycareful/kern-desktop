@@ -55,12 +55,24 @@ export interface EngineAsks<Q> {
   agree(): void;
 }
 
+/** What opening a document gives. */
+export interface Opened<H, D> {
+  handle: H;
+  data: D;
+  readOnly: boolean;
+  /**
+   * Why the file itself is never written, in words: the document is only saved as another file.
+   * Absent for one that is saved over its own file.
+   */
+  saveAsOnly?: string;
+}
+
 /** What the engine of one kind of document does. */
 export interface DocEngine<H, D, Q> {
   /** What the thing is, in words: "presentation" or "book". */
   noun: string;
   /** A document that needs a `password` fails with `PasswordNeeded` or `WrongPassword`. */
-  open(path: WirePath, password?: string): Promise<{ handle: H; data: D; readOnly: boolean }>;
+  open(path: WirePath, password?: string): Promise<Opened<H, D>>;
   close(handle: H): Promise<unknown>;
   /** With `as`, writes to another path, which becomes the document's. */
   save(
@@ -97,6 +109,8 @@ export interface EngineDoc<H, D, Q> {
   readOnly: boolean;
   /** Set when another window or tab holds the file, in words. */
   heldElsewhere: string | null;
+  /** Set when the file is never written, in words; Save then asks for another file. */
+  saveAsOnly: string | null;
   prompt: EnginePrompt | null;
   /** The file waits for its password; `wrong` after one that was typed did not open it. */
   password: { wrong: boolean } | null;
@@ -143,6 +157,7 @@ type State<H, D, Q> = Pick<
   | "asks"
   | "prompt"
   | "password"
+  | "saveAsOnly"
 > & { held: WireReadOnly | null; fileReadOnly: boolean };
 
 const start = <H, D, Q>(): State<H, D, Q> => ({
@@ -155,6 +170,7 @@ const start = <H, D, Q>(): State<H, D, Q> => ({
   heldElsewhere: null,
   prompt: null,
   password: null,
+  saveAsOnly: null,
   modified: false,
   saving: false,
   asks: null,
@@ -232,6 +248,7 @@ export function useEngineDoc<H, D, Q>(
           data: opened.data,
           change: "none",
           fileReadOnly: opened.readOnly,
+          saveAsOnly: opened.saveAsOnly ?? null,
           prompt: null,
           password: null,
           modified: false,
@@ -401,7 +418,13 @@ export function useEngineDoc<H, D, Q>(
       useTabs.getState().retargetDoc(tabId, target);
       entry.current = await entryOf(target).catch(() => null);
       // Nothing else holds the file just written, and it can be written again.
-      setState((s) => ({ ...s, change: "none", fileReadOnly: false, held: null }));
+      setState((s) => ({
+        ...s,
+        change: "none",
+        fileReadOnly: false,
+        held: null,
+        saveAsOnly: null,
+      }));
       recentTouch(target).catch((e: unknown) =>
         say(`${baseName(target)} could not be added to Recent: ${errorText(toWireError(e))}`)
       );
@@ -486,6 +509,10 @@ export function useEngineDoc<H, D, Q>(
   const save = useCallback(async (): Promise<boolean> => {
     const s = now.current;
     if (s.phase !== "ready" || writing.current) return false;
+    if (s.saveAsOnly) {
+      setPrompt("saveAs");
+      return false;
+    }
     if (s.held || s.fileReadOnly) {
       say(readOnlyText(latestPath.current, s.held));
       return false;
@@ -500,6 +527,10 @@ export function useEngineDoc<H, D, Q>(
   const saveForClose = useCallback(async (): Promise<boolean> => {
     const s = now.current;
     if (s.phase !== "ready") return true;
+    if (s.saveAsOnly) {
+      say(s.saveAsOnly);
+      return false;
+    }
     if (s.held || s.fileReadOnly) {
       say(readOnlyText(latestPath.current, s.held));
       return false;
@@ -512,7 +543,7 @@ export function useEngineDoc<H, D, Q>(
     const s = now.current;
     const which = s.prompt;
     if (which !== "external" && which !== "recreate") return;
-    if (s.held || s.fileReadOnly) return;
+    if (s.held || s.fileReadOnly || s.saveAsOnly) return;
     setPrompt(null);
     await settle(latestPath.current, which === "external", []);
   }, [settle, setPrompt]);
@@ -530,7 +561,9 @@ export function useEngineDoc<H, D, Q>(
       if (writing.current) return failed("A save is already under way.");
       if (!latestEngine.current.saveable(target)) return failed(latestEngine.current.wrongName);
       const targetKey = pathKey(target);
-      if (targetKey === pathKey(from)) return failed("That is this file. Use Save to write it.");
+      if (targetKey === pathKey(from)) {
+        return failed(now.current.saveAsOnly ?? "That is this file. Use Save to write it.");
+      }
       const other = useTabs
         .getState()
         .tabs.find((t) => t.kind === "doc" && t.id !== tabId && pathKey(t.path) === targetKey);

@@ -49,6 +49,43 @@ export function FontsNotice(props: { replaced: readonly ReplacedFont[] }) {
   );
 }
 
+/** Said of a deck read from an old `.ppt`: what a save does, and what did not come with it. */
+export function ConvertedNotice(props: {
+  lost: readonly SlideProblem[];
+  slides: readonly SlideInfo[];
+}) {
+  const [put, setPut] = useState(false);
+  if (put) return null;
+  const { lost } = props;
+  return (
+    <div className="kern-doc-banner" role="note" data-testid="slides-converted">
+      <p>
+        This is an old presentation. The .ppt file is never written over: Save asks for a new .pptx
+        file.
+      </p>
+      {lost.length > 0 && (
+        <details>
+          <summary>
+            {lost.length === 1
+              ? "One thing was not carried over."
+              : `${lost.length} things were not carried over.`}
+          </summary>
+          <ul>
+            {lost.map((p, i) => (
+              <li key={i}>{problemText(p, props.slides)}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <span className="kern-doc-banner-actions">
+        <button type="button" className="kern-button" onClick={() => setPut(true)}>
+          Dismiss
+        </button>
+      </span>
+    </div>
+  );
+}
+
 export function ProblemsNotice(props: {
   problems: readonly SlideProblem[];
   slides: readonly SlideInfo[];

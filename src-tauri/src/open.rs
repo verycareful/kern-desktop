@@ -163,14 +163,16 @@ pub enum Target {
 pub const PDF_MIME: &str = "application/pdf";
 
 /// The MIME types kernkraft's database gives the PowerPoint decks Kern opens:
-/// presentations, shows and templates, with and without macros.
-pub const DECK_MIMES: [&str; 6] = [
+/// presentations, shows and templates, with and without macros, and the old
+/// binary kind, which is read into a new deck and never written.
+pub const DECK_MIMES: [&str; 7] = [
     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
     "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
     "application/vnd.ms-powerpoint.slideshow.macroEnabled.12",
     "application/vnd.openxmlformats-officedocument.presentationml.template",
     "application/vnd.ms-powerpoint.template.macroEnabled.12",
+    "application/vnd.ms-powerpoint",
 ];
 
 /// The MIME type kernkraft's database gives an EPUB book.

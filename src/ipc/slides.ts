@@ -57,6 +57,10 @@ export interface SlidesOpened {
   backend: Backend;
   /** The deck is saved with a password. */
   protected: boolean;
+  /** Read from an old binary presentation, which is never written. */
+  converted: boolean;
+  /** What that old presentation held that the deck does not. */
+  notCarried: SlideProblem[];
 }
 
 export type LayerKind =

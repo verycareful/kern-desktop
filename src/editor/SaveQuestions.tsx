@@ -9,7 +9,8 @@ type Noun = "presentation" | "book";
 const SAYS: Record<SaveQuestion, (noun: Noun) => string> = {
   removesSignature: (noun) =>
     `This ${noun} is signed. The signature will not hold for the changed file, so it is removed.`,
-  dropsMacros: () => "This kind of file holds no macros, so the macros are left out.",
+  dropsMacros: () =>
+    "This kind of file holds no macros, so the macros are left out. To keep them, cancel and use a name ending in .pptm.",
 };
 
 // What a save would lose, to be agreed to before anything is written.

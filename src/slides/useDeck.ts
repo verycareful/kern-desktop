@@ -64,6 +64,11 @@ export interface Deck {
   backend?: Backend;
   /** The deck is saved with a password. */
   protected: boolean;
+  /** Read from an old binary presentation: its file is never written. */
+  converted: boolean;
+  /** What that old presentation held that the deck does not. */
+  notCarried: readonly SlideProblem[];
+  saveAsOnly: string | null;
   /** Sets the password the next save writes, or with null removes it. */
   setPassword(password: string | null): Promise<void>;
   /** The deck waits for its password; `wrong` after one that was typed did not open it. */
@@ -127,6 +132,8 @@ type DeckData = Pick<
   | "problems"
   | "backend"
   | "protected"
+  | "converted"
+  | "notCarried"
   | "edits"
   | "undoName"
   | "redoName"
@@ -140,6 +147,8 @@ const EMPTY: DeckData = {
   replacedFonts: [],
   problems: [],
   protected: false,
+  converted: false,
+  notCarried: [],
   edits: 0,
   undoName: null,
   redoName: null,
@@ -156,6 +165,9 @@ const DECK_ENGINE: DocEngine<SlidesHandle, DeckData, SaveQuestion> = {
     return {
       handle: opened.handle,
       readOnly: opened.readOnly,
+      saveAsOnly: opened.converted
+        ? `${baseName(path)} is an old presentation and is never written over. Use Save As to keep your changes in a new .pptx file.`
+        : undefined,
       data: {
         ...EMPTY,
         slides: opened.slides,
@@ -165,6 +177,8 @@ const DECK_ENGINE: DocEngine<SlidesHandle, DeckData, SaveQuestion> = {
         problems: opened.problems,
         backend: opened.backend,
         protected: opened.protected,
+        converted: opened.converted,
+        notCarried: opened.notCarried,
       },
     };
   },

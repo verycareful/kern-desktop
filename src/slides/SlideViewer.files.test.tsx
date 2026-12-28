@@ -14,6 +14,8 @@ const ipc = vi.hoisted(() => ({
   slidesSearch: vi.fn(),
   slidesCancel: vi.fn(),
   slidesSetPassword: vi.fn(),
+  slidesSave: vi.fn(),
+  docOpenElsewhere: vi.fn(),
   docOpened: vi.fn(),
   docClosed: vi.fn(),
   on: vi.fn(),
@@ -28,6 +30,7 @@ const ipc = vi.hoisted(() => ({
 vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
 vi.mock("./system-fonts", () => ({ ensureSlideFonts: () => Promise.resolve() }));
 
+import { docController } from "../editor/doc-controller";
 import { useOps } from "../ops/useOps";
 import { useTabs } from "../store/tabs";
 import { slidesController } from "./slides-controller";
@@ -35,6 +38,9 @@ import { useSlidesView } from "./slides-view";
 import { SlideViewer } from "./SlideViewer";
 
 const FILE: WirePath = { k: "Utf8", v: "/home/a/talk.pptx" };
+/** An old presentation, and the new one it is saved as. */
+const OLD: WirePath = { k: "Utf8", v: "/home/a/lecture.ppt" };
+const COPY: WirePath = { k: "Utf8", v: "/home/a/lecture.pptx" };
 
 const opened = (over: Partial<SlidesOpened> = {}): SlidesOpened => ({
   handle: 7,
@@ -46,6 +52,8 @@ const opened = (over: Partial<SlidesOpened> = {}): SlidesOpened => ({
   problems: [],
   backend: { gpu: true, api: "vulkan", chip: "A chip" },
   protected: false,
+  converted: false,
+  notCarried: [],
   ...over,
 });
 
@@ -97,6 +105,8 @@ beforeEach(() => {
   ipc.slidesCancel.mockResolvedValue({ running: false });
   ipc.slidesSearch.mockResolvedValue({ matches: [] });
   ipc.slidesSetPassword.mockResolvedValue({ protected: true, modified: true });
+  ipc.slidesSave.mockResolvedValue({ saved: true, asks: [], modified: false });
+  ipc.docOpenElsewhere.mockResolvedValue({ state: "free" });
   ipc.docOpened.mockResolvedValue(undefined);
   ipc.docClosed.mockResolvedValue(undefined);
   ipc.watchDir.mockResolvedValue(undefined);
@@ -105,7 +115,12 @@ beforeEach(() => {
   ipc.placeGet.mockResolvedValue(null);
   ipc.placePut.mockResolvedValue(undefined);
   ipc.systemDateFormat.mockResolvedValue("dd/MM/yyyy");
-  ipc.entryOf.mockResolvedValue({ kind: "file", len: 10, modified_ms: 1000 });
+  // The deck's own file is there; nothing is at any other path until a save writes it.
+  const there = new Set<unknown>([FILE.v, OLD.v]);
+  ipc.entryOf.mockImplementation(async (path: WirePath) => {
+    if (!there.has(path.v)) throw wireError("NotFound");
+    return { kind: "file", len: 10, modified_ms: 1000 };
+  });
   ipc.on.mockResolvedValue(() => undefined);
 });
 
@@ -118,8 +133,12 @@ const settle = async () => {
   for (let i = 0; i < 8; i++) await act(async () => Promise.resolve());
 };
 
-async function show() {
-  render(<SlideViewer tabId="t1" path={FILE} active onSettled={settled} />);
+async function show(path: WirePath = FILE) {
+  useTabs.setState({
+    tabs: [{ id: "t1", kind: "doc", path, dirty: false, format: "slides" }],
+    activeId: "t1",
+  });
+  render(<SlideViewer tabId="t1" path={path} active onSettled={settled} />);
   await settle();
 }
 
@@ -217,4 +236,58 @@ test("removing_the_password_marks_the_deck_changed", async () => {
   expect(ipc.slidesSetPassword).toHaveBeenCalledWith(7, null);
   expect(slidesController("t1")!.hasPassword()).toBe(false);
   expect(useTabs.getState().tabs[0]).toMatchObject({ dirty: true });
+});
+
+const old = (over: Partial<SlidesOpened> = {}) =>
+  opened({ converted: true, notCarried: [{ slide: 256, what: "a WordArt effect" }], ...over });
+
+const changeSomething = async () => {
+  await act(async () => slidesController("t1")!.removePassword());
+  await settle();
+};
+
+test("saving_a_ppt_never_writes_the_original", async () => {
+  ipc.slidesOpen.mockResolvedValue(old());
+  await show(OLD);
+  await changeSomething();
+  await act(async () => docController("t1")!.save());
+  await settle();
+  expect(ipc.slidesSave).not.toHaveBeenCalled();
+  const field = screen.getByLabelText<HTMLInputElement>("Path of the new file");
+  expect(field.value).toBe(COPY.v);
+  await click("Save");
+  expect(ipc.slidesSave.mock.calls).toEqual([[7, [], { path: COPY, replace: false }]]);
+  // The new file is the deck's own now, and a save writes it.
+  await changeSomething();
+  await act(async () => docController("t1")!.save());
+  await settle();
+  expect(ipc.slidesSave).toHaveBeenLastCalledWith(7, []);
+});
+
+test("an_old_deck_can_be_saved_before_anything_is_changed", async () => {
+  ipc.slidesOpen.mockResolvedValue(old());
+  await show(OLD);
+  expect(docController("t1")!.canSave()).toBe(true);
+});
+
+test("closing_an_old_deck_writes_nothing_and_says_to_use_save_as", async () => {
+  ipc.slidesOpen.mockResolvedValue(old());
+  await show(OLD);
+  await changeSomething();
+  expect(docController("t1")!.closeRisk()).toMatchObject({ dirty: true, readOnly: true });
+  let done = true;
+  await act(async () => {
+    done = await docController("t1")!.saveForClose();
+  });
+  expect(done).toBe(false);
+  expect(ipc.slidesSave).not.toHaveBeenCalled();
+  expect(useOps.getState().notice?.text).toContain("never written over");
+});
+
+test("an_old_deck_says_what_was_not_carried_over", async () => {
+  ipc.slidesOpen.mockResolvedValue(old());
+  await show(OLD);
+  const notice = screen.getByTestId("slides-converted");
+  expect(notice.textContent).toContain("The .ppt file is never written over");
+  expect(notice.textContent).toContain("Slide 1: a WordArt effect");
 });

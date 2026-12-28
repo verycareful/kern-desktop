@@ -68,6 +68,8 @@ const opened = (over: Partial<SlidesOpened> = {}): SlidesOpened => ({
   problems: [],
   backend: GPU,
   protected: false,
+  converted: false,
+  notCarried: [],
   ...over,
 });
 
