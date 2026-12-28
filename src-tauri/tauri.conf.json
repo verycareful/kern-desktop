@@ -45,11 +45,12 @@
     "license": "AGPL-3.0-or-later",
     "category": "Utility",
     "shortDescription": "Browse, organise and edit your files",
-    "longDescription": "Kern is a file manager and text editor in one window. Folders and documents open as tabs beside each other, every file is read and written in place, and Kern never uses the network.",
+    "longDescription": "Kern is a file manager and editor for text, PDF, PowerPoint and EPUB files in one window. Folders and documents open as tabs beside each other, every file is read and written in place, and Kern never uses the network.",
     "linux": {
       "deb": {
         "desktopTemplate": "linux/io.github.verycareful.kern.desktop",
         "section": "utils",
+        "depends": ["libfontconfig1", "libfreetype6"],
         "files": {
           "/usr/share/metainfo/io.github.verycareful.kern.metainfo.xml": "linux/io.github.verycareful.kern.metainfo.xml",
           "/usr/share/icons/hicolor/scalable/apps/kern.svg": "icons/kern.svg",
