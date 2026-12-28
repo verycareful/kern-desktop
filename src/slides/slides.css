@@ -44,7 +44,7 @@
   border: 1px solid transparent;
   border-radius: 6px;
   background: none;
-  color: var(--kern-text-dim);
+  color: var(--kern-text);
   cursor: pointer;
 }
 
@@ -140,7 +140,7 @@
 
 .kern-slide-notes-hint {
   margin: 4px 0 0;
-  color: var(--kern-text-dim);
+  color: var(--kern-text);
   font-size: 0.85em;
 }
 

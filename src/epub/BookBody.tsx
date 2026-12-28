@@ -530,6 +530,8 @@ export function BookBody(props: {
 
   const before = chapters[at - 1];
   const after = chapters[at + 1];
+  const own = chapters[at]?.title;
+  const place = `Chapter ${at + 1} of ${chapters.length}${own ? `: ${own}` : ""}`;
   return (
     <div className="kern-book-body">
       {panel && (
@@ -584,6 +586,9 @@ export function BookBody(props: {
         </nav>
       )}
       <div className="kern-book-main">
+        <p className="kern-visually-hidden" aria-live="polite" data-testid="book-announced">
+          {place}
+        </p>
         <div className="kern-book-bar">
           <button
             type="button"
@@ -615,6 +620,8 @@ export function BookBody(props: {
           ref={box}
           className="kern-book-scroll"
           tabIndex={0}
+          role="document"
+          aria-label={place}
           onScroll={look}
           onClick={follow}
           onKeyDown={keyDown}

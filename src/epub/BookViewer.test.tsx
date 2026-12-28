@@ -228,3 +228,17 @@ test("save_as_takes_only_the_names_of_books", async () => {
   expect(screen.getByRole("alert").textContent).toContain(".epub");
   expect(ipc.epubSave).not.toHaveBeenCalled();
 });
+
+test("a_screen_reader_is_told_which_chapter_is_shown", async () => {
+  await show();
+  expect(screen.getByRole("document", { name: "Chapter 1 of 2: The start" })).toHaveTextContent(
+    "Once"
+  );
+  const said = screen.getByTestId("book-announced");
+  expect(said).toHaveAttribute("aria-live", "polite");
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Next chapter" }));
+  });
+  expect(said).toHaveTextContent("Chapter 2 of 2");
+  expect(screen.getByRole("document", { name: "Chapter 2 of 2" })).toBeInTheDocument();
+});
