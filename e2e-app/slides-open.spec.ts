@@ -88,6 +88,20 @@ async function waitForColours(): Promise<void> {
   }
 }
 
+/** Waits for the words of the slide in view to be in the page, where a screen reader finds them. */
+async function waitForWords(testId: string, words: string): Promise<void> {
+  await browser.waitUntil(
+    async () =>
+      String(
+        await browser.execute(
+          (id: string) => document.querySelector(`[data-testid="${id}"]`)?.textContent ?? "",
+          testId
+        )
+      ).includes(words),
+    { timeout: SHOWS_WITHIN_MS, timeoutMsg: `"${words}" is not among the words of ${testId}` }
+  );
+}
+
 describe("slides", function () {
   this.timeout(300_000);
   freshAppPerTest();
@@ -100,6 +114,7 @@ describe("slides", function () {
     await openDeck(file);
     await waitForSlide("Slide 1");
     await waitForColours();
+    await waitForWords("slide-stage", "First");
 
     await (await browser.$('[data-testid="slide-scroll"]')).click();
     await browser.keys(["PageDown"]);

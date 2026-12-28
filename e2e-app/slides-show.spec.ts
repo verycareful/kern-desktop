@@ -77,6 +77,16 @@ describe("slide show", function () {
       timeout: SHOWS_WITHIN_MS,
       timeoutMsg: "the slide was not drawn in the show",
     });
+    // The words are in the page for a screen reader, read by the show window's own commands.
+    await browser.waitUntil(
+      async () =>
+        String(
+          await browser.execute(
+            "return document.querySelector('[data-testid=\"show\"]')?.textContent ?? ''"
+          )
+        ).includes("Slide 1 of 2First"),
+      { timeout: SHOWS_WITHIN_MS, timeoutMsg: "the show's words are not in the page" }
+    );
 
     expect(await browser.$('[data-testid="show"] [role="status"]').isExisting()).toBe(false);
     const fetched = (await browser.execute(
