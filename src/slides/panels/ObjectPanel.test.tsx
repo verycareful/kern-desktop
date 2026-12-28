@@ -51,6 +51,7 @@ const details: ObjectDetails = {
   },
   line: null,
   effects: null,
+  threeD: null,
   textBox: {
     insets: [7.2, 3.6, 7.2, 3.6],
     anchor: "top",
@@ -163,5 +164,16 @@ test("an_adjustment_is_set_by_its_name", async () => {
   fireEvent.click(section("Shape adjustments").getByRole("button", { name: "Apply" }));
   expect(session.changeObjects).toHaveBeenCalledWith([
     { type: "setAdjust", shape: 2, guide: "adj", value: 25000 },
+  ]);
+});
+
+test("the_3d_format_writes_to_the_picked_shapes", async () => {
+  panel();
+  await screen.findByDisplayValue("A box");
+  const format = section("3-D format");
+  fireEvent.change(format.getByLabelText("Depth (pt)"), { target: { value: "12" } });
+  fireEvent.click(format.getByRole("button", { name: "Apply" }));
+  expect(session.changeObjects).toHaveBeenCalledWith([
+    { type: "setThreeD", shapes: [2], change: { type: "set", depth: 12 } },
   ]);
 });

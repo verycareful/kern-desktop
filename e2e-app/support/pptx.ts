@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
+import { inflateRawSync } from "node:zlib";
 //
 // A small PowerPoint deck for the specs, written by hand from ECMA-376 Part 1: a presentation
 // with one master, one layout and one theme, and a slide for each text given, each with a red
@@ -209,4 +210,20 @@ export function deck(texts: string[], clip = false, macros?: Buffer): Buffer {
   if (clip) parts.push(["ppt/media/chime.wav", wav()]);
   if (macros) parts.push(["ppt/vbaProject.bin", macros]);
   return zip(parts);
+}
+
+/** One part of a ZIP archive, found by its local header. */
+export function part(archive: Buffer, name: string): Buffer {
+  for (let at = 0; at + 4 <= archive.length; at++) {
+    // The central directory's entries have the sizes, which a local header may leave out.
+    if (archive.readUInt32LE(at) !== 0x02014b50) continue;
+    const length = archive.readUInt16LE(at + 28);
+    if (archive.toString("utf8", at + 46, at + 46 + length) !== name) continue;
+    const size = archive.readUInt32LE(at + 20);
+    const local = archive.readUInt32LE(at + 42);
+    const data = local + 30 + archive.readUInt16LE(local + 26) + archive.readUInt16LE(local + 28);
+    const stored = archive.subarray(data, data + size);
+    return archive.readUInt16LE(at + 10) === 0 ? stored : inflateRawSync(stored);
+  }
+  throw new Error(`no part ${name}`);
 }

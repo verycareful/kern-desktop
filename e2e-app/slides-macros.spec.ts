@@ -7,31 +7,14 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { inflateRawSync } from "node:zlib";
 import { expect } from "@wdio/globals";
 import { focusWindow, freshAppPerTest, kern, only, waitForWindows } from "./support/app";
 import { vbaProject } from "./support/macro";
-import { deck } from "./support/pptx";
+import { deck, part } from "./support/pptx";
 import { testDir } from "./support/world";
 
 /** The debug build indexes the system's fonts before the first deck of a window, which is slow. */
 const SHOWS_WITHIN_MS = 80_000;
-
-/** One part of a ZIP archive, found by its local header. */
-function part(archive: Buffer, name: string): Buffer {
-  for (let at = 0; at + 4 <= archive.length; at++) {
-    // The central directory's entries have the sizes, which a local header may leave out.
-    if (archive.readUInt32LE(at) !== 0x02014b50) continue;
-    const length = archive.readUInt16LE(at + 28);
-    if (archive.toString("utf8", at + 46, at + 46 + length) !== name) continue;
-    const size = archive.readUInt32LE(at + 20);
-    const local = archive.readUInt32LE(at + 42);
-    const data = local + 30 + archive.readUInt16LE(local + 26) + archive.readUInt16LE(local + 28);
-    const stored = archive.subarray(data, data + size);
-    return archive.readUInt16LE(at + 10) === 0 ? stored : inflateRawSync(stored);
-  }
-  throw new Error(`no part ${name}`);
-}
 
 const key = (name: string, extra = "") =>
   browser.execute(`

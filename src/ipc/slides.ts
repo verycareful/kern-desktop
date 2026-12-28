@@ -323,7 +323,36 @@ export type TableOp =
   | { type: "paste"; row: number; column: number; text: string };
 
 /** A change to the objects of a slide; boxes and distances are in slide points. */
+/** A change of a shape's 3-D; what is not named stays as it is. Lengths in points. */
+export type ThreeDChange =
+  | { type: "clear" }
+  | {
+      type: "set";
+      bevel?: { type: "none" } | { type: "preset"; preset: string; width: number; height: number };
+      depth?: number;
+      depthColour?: { type: "automatic" } | { type: "colour"; colour: ColourChoice };
+      material?: string;
+      camera?: { preset: string; rotation?: [number, number, number]; fieldOfView?: number };
+      light?: string;
+    };
+
+/** A shape's 3-D as the file has it. */
+export interface ThreeDShown {
+  own: boolean;
+  bevel: { preset: string; width: number; height: number } | null;
+  depth: number;
+  depthColour: ShownColour | null;
+  material: string | null;
+  camera: {
+    preset: string;
+    rotation: [number, number, number] | null;
+    fieldOfView: number | null;
+  } | null;
+  light: string | null;
+}
+
 export type ObjectOp =
+  | { type: "setThreeD"; shapes: number[]; change: ThreeDChange }
   | { type: "setFill"; shapes: number[]; fill: ShapeFill }
   | { type: "setLine"; shapes: number[]; line: LineChange }
   | { type: "setEffects"; shapes: number[]; effects: ShapeEffects }
@@ -647,6 +676,7 @@ export interface ObjectDetails {
     softEdge: number | null;
     reflection: boolean;
   } | null;
+  threeD: ThreeDShown | null;
   textBox: TextBox | null;
   adjustments: { name: string; value: number }[];
   /**

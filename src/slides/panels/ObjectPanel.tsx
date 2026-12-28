@@ -17,6 +17,7 @@ import { isOwnLayer, shapeOf } from "../text-model";
 import type { TextSession, TextView } from "../text-session";
 import { AdjustSection, AltTextSection, TextBoxSection } from "./DetailSections";
 import { NameSection, PictureSection, SizeSection } from "./ObjectSections";
+import { ThreeDSection } from "./ThreeDSection";
 import { EffectsSection, FillSection, LineSection } from "./StyleSections";
 
 // The panel beside a slide: the list of its objects, front most first, hidden and grouped ones
@@ -121,6 +122,11 @@ export function ObjectPanel(props: {
             key={from("effects", now?.effects)}
             now={now?.effects}
             onEffects={(effects) => change([{ type: "setEffects", shapes, effects }])}
+          />
+          <ThreeDSection
+            key={from("threeD", now?.threeD)}
+            now={now?.threeD}
+            onChange={(three) => change([{ type: "setThreeD", shapes, change: three }])}
           />
         </>
       )}

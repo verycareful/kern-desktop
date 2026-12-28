@@ -10,7 +10,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect } from "@wdio/globals";
 import { focusWindow, freshAppPerTest, kern, only, waitForWindows } from "./support/app";
-import { deck, SLIDE_PT } from "./support/pptx";
+import { deck, part, SLIDE_PT } from "./support/pptx";
 import { testDir } from "./support/world";
 
 const SHOWS_WITHIN_MS = 80_000;
@@ -157,7 +157,18 @@ describe("slides objects", function () {
       '//form[@aria-label="Text box"]//label[contains(., "Text sits")]//select'
     );
     await sits.selectByAttribute("value", "bottom");
+    for (const [label, value] of [
+      ["Bevel", "circle"],
+      ["View", "isometricTopUp"],
+    ]) {
+      const field = await browser.$(
+        `//form[@aria-label="3-D format"]//label[contains(., "${label}")]//select`
+      );
+      await field.scrollIntoView();
+      await field.selectByAttribute("value", value!);
+    }
     for (const [form, button] of [
+      ["3-D format", "Apply"],
       ["Fill", "Gradient"],
       ["Fill", "Apply"],
       ["Line", "Apply"],
@@ -195,6 +206,9 @@ describe("slides objects", function () {
     await until("the deck still counts as changed", async () => {
       return (await count('[data-testid="status-dirty"]')) === 0;
     });
+    const written = part(readFileSync(file), "ppt/slides/slide1.xml").toString();
+    expect(written).toContain('<a:camera prst="isometricTopUp"');
+    expect(written).toContain("<a:bevelT");
     await browser.keys(["Control", "f"]);
     const field = await browser.$('[data-testid="slide-find"] input');
     const found = await browser.$('[data-testid="slide-find-count"]');
