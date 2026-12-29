@@ -51,3 +51,12 @@ test.each(["src/slides/slides.css", "src/epub/epub.css"])(
     }
   }
 );
+
+test("the_dim_text_colour_can_be_read_on_the_background", () => {
+  for (const scheme of [light, dark]) {
+    const background = drawn("var(--kern-bg)", scheme);
+    expect(contrast(drawn("var(--kern-text-dim)", scheme), background)).toBeGreaterThanOrEqual(
+      CODE_CONTRAST
+    );
+  }
+});

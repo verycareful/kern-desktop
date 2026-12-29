@@ -17,7 +17,7 @@
   --kern-surface: #ffffffff;
   --kern-sunken: #f1f2f4ff;
   --kern-text: #17181cff;
-  --kern-text-dim: #9ca0a8ff;
+  --kern-text-dim: #6e727aff;
   --kern-border: #e3e5e9ff;
   --kern-link: #3f5b8bff;
   --kern-accent: #3f5b8bff;
@@ -63,7 +63,7 @@
     --kern-surface: #0e0e0fff;
     --kern-sunken: #161617ff;
     --kern-text: #ededf0ff;
-    --kern-text-dim: #67676eff;
+    --kern-text-dim: #86868eff;
     --kern-border: #2a2a2dff;
     --kern-accent-soft: #3f5b8b33;
     --kern-accent-secondary: #a1a1a8ff;
