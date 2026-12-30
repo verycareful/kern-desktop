@@ -21,6 +21,9 @@ const OFFERED = [
   "slides.print",
   "slides.password",
   "slides.removePassword",
+  "slides.show.custom",
+  "slides.show.rehearse",
+  "slides.text.settings",
 ];
 
 // The slide's own menu, and the slide list's. A document window has no main menu, so this is

@@ -1092,6 +1092,10 @@ test("a_right_click_picks_the_object_and_offers_what_can_be_done", async () => {
   const front = await screen.findByRole("menuitem", { name: /Bring to front/ });
   await waitFor(() => expect(front).toBeEnabled());
   expect(screen.getByRole("menuitem", { name: /Insert picture/ })).toBeEnabled();
+  // Entries with no key of their own, which a document window has nowhere else.
+  for (const name of [/Custom shows/, /Rehearse timings/, /Spacing, capitals and lists/]) {
+    expect(screen.getByRole("menuitem", { name })).toBeTruthy();
+  }
   expect(screen.queryByRole("menuitem", { name: /Select all the text/ })).toBeNull();
   fireEvent.click(front);
   await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
