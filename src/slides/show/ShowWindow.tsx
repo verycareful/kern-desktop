@@ -31,6 +31,8 @@ import { ShowStage } from "./ShowStage";
 import { allowMacros } from "../macros/consent";
 import { MacroRun } from "../macros/MacroRun";
 import { plays, type Change } from "./show-geometry";
+import { Rehearsal } from "./rehearsal";
+import { RehearsalClock } from "./RehearsalClock";
 import { Pictures } from "./show-pictures";
 import { clickCommand, keyCommand, penStroke, type ShowCommand } from "./show-input";
 import "./show.css";
@@ -82,10 +84,24 @@ export function ShowWindow() {
   const queue = useRef<Promise<void>>(Promise.resolve());
 
   const say = useCallback((e: unknown) => setSaid(errorText(toWireError(e))), []);
+  const rehearsal = useRef(new Rehearsal());
+  /** Times a rehearsal's slides, and hands the window that holds the deck what they took. */
+  const timed = useCallback(
+    async (slide: number | null) => {
+      const at = configNow.current;
+      if (!at?.rehearse) return;
+      const timings = rehearsal.current.now(slide);
+      if (timings && at.owner) {
+        await tellShow(at.owner, "kern://show-timings", { handle: at.handle, timings })?.catch(say);
+      }
+    },
+    [say]
+  );
   const leave = useCallback(() => {
     const at = configNow.current;
-    if (at) showEnd(at.handle).catch(say);
-  }, [say]);
+    if (!at) return;
+    void timed(null).then(() => showEnd(at.handle).catch(say));
+  }, [say, timed]);
 
   /** The show's button named `name`, pressed by `op`, asks for its macro to be run. */
   const askMacro = useCallback((name: string, op: ShowOp | undefined) => {
@@ -115,6 +131,7 @@ export function ShowWindow() {
       }
       if (move.type === "exit") leave();
       if (move.type === "end") {
+        void timed(null);
         setOver(true);
         setChange(null);
         return;
@@ -122,6 +139,7 @@ export function ShowWindow() {
       const at = configNow.current;
       if (!at || next.slide === null || move.type === "exit") return;
       setOver(false);
+      void timed(next.slide);
       const before = shownNow.current;
       if (before?.slide === next.slide && move.type !== "slide") return;
       const content = await slidesSlide(at.handle, next.slide);
@@ -136,7 +154,7 @@ export function ShowWindow() {
       setFrame(null);
       setShown(now);
     },
-    [leave, askMacro]
+    [leave, askMacro, timed]
   );
 
   /** Draws what a macro changed, and tells the window that holds the deck. */
@@ -221,7 +239,12 @@ export function ShowWindow() {
       configNow.current = found;
       if (found.macrosAllowed) allowMacros(found.handle);
       setConfig(found);
-      send({ type: "start", from: found.from, custom: null, presenter: found.presenter });
+      send({
+        type: "start",
+        from: found.from,
+        custom: found.custom ?? null,
+        presenter: found.presenter,
+      });
     }, say);
     return () => {
       live = false;
@@ -282,13 +305,14 @@ export function ShowWindow() {
   // A slide with a timing moves on by itself once its step has played.
   useEffect(() => {
     if (!standing || standing.advanceAfter === null || standing.blank) return;
-    if (change || asked || macro) return;
+    // A rehearsal is moved on by hand, since it is what sets the timings.
+    if (change || asked || macro || config?.rehearse) return;
     const timer = setTimeout(
       () => send({ type: "next" }),
       (standing.duration ?? 0) + standing.advanceAfter
     );
     return () => clearTimeout(timer);
-  }, [standing, change, asked, macro, send]);
+  }, [standing, change, asked, macro, send, config]);
 
   const run = useCallback(
     (command: ShowCommand | null) => {
@@ -493,6 +517,7 @@ export function ShowWindow() {
           )}
         </div>
       )}
+      {config?.rehearse && !over && <RehearsalClock />}
       {over && (
         <p className="kern-show-over" data-testid="show-end">
           End of slide show, click to exit.

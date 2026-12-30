@@ -21,6 +21,7 @@ import { useTheme } from "../../theme/useTheme";
 import { paintSlidePixels } from "../pixels";
 import { ShowInk } from "./ShowInk";
 import { keyCommand, penStroke } from "./show-input";
+import { clockText } from "./clock-text";
 import "./show.css";
 
 /** How wide the pictures of the current and next slide are painted, in pixels. */
@@ -31,12 +32,6 @@ const NOTES_STEP_PX = 2;
 const NOTES_MIN_PX = 10;
 const NOTES_MAX_PX = 40;
 const SECOND_MS = 1000;
-
-const clockText = (ms: number) => {
-  const s = Math.floor(ms / SECOND_MS);
-  const two = (n: number) => String(n).padStart(2, "0");
-  return `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
-};
 
 // The speaker's own screen: the slide on show, the one after it, the notes, the time and the
 // controls. It asks the show's window to do what is pressed here.

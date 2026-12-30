@@ -10,6 +10,14 @@ import type { TextSession } from "./text-session";
 // tab's id while it is mounted, as the PDF viewer does (pdf/pdf-controller.ts), so the action
 // table needs nothing of React.
 
+/** What a show plays other than the deck as it is. */
+export interface ShowHow {
+  /** A custom show, by its id. */
+  custom?: number;
+  /** Times each slide, for the person to keep as the slides' timings. */
+  rehearse?: boolean;
+}
+
 export interface SlidesController {
   zoomIn(): void;
   zoomOut(): void;
@@ -26,7 +34,9 @@ export interface SlidesController {
   canSlide(verb: SlideVerb): boolean;
   toggleNotes(): void;
   /** Starts the slide show, from the first slide shown or from the one in view. */
-  present(from: "start" | "current", presenter?: boolean): void;
+  present(from: "start" | "current", presenter?: boolean, how?: ShowHow): void;
+  /** Offers the deck's custom shows to play or change. */
+  openCustomShows(): void;
   toggleGrid(): void;
   /** Reads the file again. */
   reload(): void;

@@ -183,6 +183,12 @@ export type DesignOp =
       height: number;
     };
 
+export type CustomShowOp =
+  | { type: "add"; name: string; slides: number[] }
+  | { type: "remove"; id: number }
+  | { type: "rename"; id: number; name: string }
+  | { type: "setSlides"; id: number; slides: number[] };
+
 export type RichEdit =
   | { type: "timing"; slide: number; op: TimingOp }
   | {
@@ -191,6 +197,8 @@ export type RichEdit =
       op: { type: "setMedia"; shape: number; change: MediaChange | { removeCaptions: true } };
     }
   | { type: "design"; op: DesignOp }
+  | { type: "customShow"; op: CustomShowOp }
+  | { type: "rehearsed"; timings: [number, number][] }
   | { type: "object"; slide: number; op: InkOp }
   | {
       type: "object";

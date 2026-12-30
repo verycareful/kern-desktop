@@ -20,6 +20,10 @@ export interface ShowConfig {
   handle: SlidesHandle;
   /** The slide to begin on; null for the first shown. */
   from: number | null;
+  /** The custom show to play, by its id; null plays the deck. */
+  custom: number | null;
+  /** The show is a rehearsal, which times each slide. */
+  rehearse: boolean;
   presenter: boolean;
   /** The window that holds the deck; Kern fills it in. */
   owner?: string;
@@ -220,6 +224,8 @@ export interface ShowMessages {
   "kern://show-stroke": { handle: SlidesHandle; stroke: ShowStroke };
   "kern://show-erased": { handle: SlidesHandle; slide: number };
   "kern://show-ended": { handle: SlidesHandle };
+  /** How long a rehearsal has spent on each slide so far, `[slide, milliseconds]`. */
+  "kern://show-timings": { handle: SlidesHandle; timings: [number, number][] };
   "kern://show-macros-allowed": { handle: SlidesHandle };
   /** A macro run in the show changed the deck. */
   "kern://show-changed": { handle: SlidesHandle; changed: SlidesChanged };
@@ -373,8 +379,18 @@ export type TimingOp =
     }
   | { type: "applyToAll" };
 
+/** A named run of slides, in the order it shows them. */
+export interface CustomShow {
+  id: number;
+  name: string;
+  slides: number[];
+}
+
 export const slidesAnimations = (handle: SlidesHandle, slide: number) =>
-  invoke<{ effects: Effect[] }>(cmd("slides_animations"), { handle, slide });
+  invoke<{ effects: Effect[]; customShows: CustomShow[] }>(cmd("slides_animations"), {
+    handle,
+    slide,
+  });
 
 /** The transition by which the slide arrives. */
 export const slidesTransitionOf = (handle: SlidesHandle, slide: number) =>

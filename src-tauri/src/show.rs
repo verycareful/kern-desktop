@@ -37,6 +37,12 @@ pub fn is_show_window(label: &str) -> bool {
 pub struct ShowConfig {
     handle: i64,
     from: Option<u32>,
+    /// The custom show to play, by its id; none plays the deck.
+    #[serde(default)]
+    custom: Option<u32>,
+    /// The show is a rehearsal, which times each slide.
+    #[serde(default)]
+    rehearse: bool,
     presenter: bool,
     /// The window that holds the deck.
     #[serde(default)]

@@ -2519,6 +2519,31 @@ function slideWhole(verb: SlideVerb, label: string, keys: string[] = []): Action
 }
 
 // The slide show, on PowerPoint's keys.
+// Times each slide of a show, to set how long the slide stays.
+const slideRehearse: Action = {
+  id: "slides.show.rehearse",
+  label: "Rehearse timings",
+  area: "View",
+  keys: [],
+  when: "doc",
+  docKind: "slides",
+  inEditable: true,
+  enabled: (c) => slidesOf(c)?.canEdit() ?? false,
+  run: (c) => slidesOf(c)?.present("start", false, { rehearse: true }),
+};
+
+const slideCustomShows: Action = {
+  id: "slides.show.custom",
+  label: "Custom shows…",
+  area: "View",
+  keys: [],
+  when: "doc",
+  docKind: "slides",
+  inEditable: true,
+  enabled: (c) => slidesOf(c)?.canView() ?? false,
+  run: (c) => slidesOf(c)?.openCustomShows(),
+};
+
 function slideShow(
   from: "start" | "current",
   label: string,
@@ -2542,6 +2567,8 @@ const slideTextActions: Action[] = [
   slideShow("start", "Slide show from the start", ["F5"]),
   slideShow("current", "Slide show from this slide", ["Shift+F5"]),
   slideShow("current", "Slide show with presenter view", ["Alt+F5"], true),
+  slideCustomShows,
+  slideRehearse,
   slideHistory("undo", "Undo", ["Ctrl+Z"], (d) => d.undoName()),
   slideHistory("redo", "Redo", ["Ctrl+Y", "Ctrl+Shift+Z"], (d) => d.redoName()),
   slideWhole("new", "New slide…", ["Ctrl+M"]),

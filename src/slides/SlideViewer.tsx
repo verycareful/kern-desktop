@@ -50,6 +50,8 @@ import { InkOverlay } from "./rich/InkOverlay";
 import type { RichView } from "./rich/rich-view";
 import { SaveQuestions } from "../editor/SaveQuestions";
 import { KeepShowInk } from "./show/KeepShowInk";
+import { KeepShowTimings } from "./show/KeepShowTimings";
+import { CustomShows } from "./CustomShowsDialog";
 import { MacroRun } from "./macros/MacroRun";
 import { macrosAllowed } from "./macros/consent";
 import { ShowMacros } from "./macros/ShowMacros";
@@ -72,7 +74,7 @@ import type { MenuSection } from "../keys/ActionMenu";
 import { spellSections } from "../spell/spelling";
 import { SlideSizeDialog } from "./SlideSizeDialog";
 import { SlideStrip } from "./SlideStrip";
-import { registerSlides } from "./slides-controller";
+import { registerSlides, slidesController } from "./slides-controller";
 import { SLIDES_VIEW_START, useSlidesView } from "./slides-view";
 import { useDeck, type Deck } from "./useDeck";
 import { NO_TEXT_VIEW, TextSession } from "./text-session";
@@ -361,6 +363,7 @@ function DeckBody({
   const [sizing, setSizing] = useState(false);
   const [shaping, setShaping] = useState(false);
   const [styling, setStyling] = useState(false);
+  const [customising, setCustomising] = useState(false);
   const [dialog, setDialog] = useState<"size" | "background" | null>(null);
   const [securing, setSecuring] = useState(false);
   const [output, setOutput] = useState<OutputKind | null>(null);
@@ -642,12 +645,14 @@ function DeckBody({
         canSlide: (verb) => slideNow.current.canSlide(verb),
         toggleNotes: () =>
           patch(tabId, { notes: !(useSlidesView.getState().byTab[tabId]?.notes ?? true) }),
-        present: (from, presenter = false) => {
+        present: (from, presenter = false, how = {}) => {
           const at = deckNow.current;
           if (at.handle === undefined) return;
           showStart({
             handle: at.handle,
             from: from === "current" ? (slidesNow.current[shownNow.current]?.id ?? null) : null,
+            custom: how.custom ?? null,
+            rehearse: how.rehearse ?? false,
             presenter,
             readOnly: at.readOnly,
             macrosAllowed: macrosAllowed(at.handle),
@@ -673,6 +678,7 @@ function DeckBody({
         openTable: () => setSizing(true),
         openShapes: () => setShaping(true),
         openTextSettings: () => setStyling(true),
+        openCustomShows: () => setCustomising(true),
         askPassword: () => setSecuring(true),
         openOutput: (kind) => setOutput(kind),
         removePassword: () => {
@@ -730,6 +736,7 @@ function DeckBody({
       )}
       <SlideFindBar tabId={tabId} />
       <KeepShowInk handle={handle} session={session} readOnly={deck.readOnly} />
+      <KeepShowTimings handle={handle} session={session} readOnly={deck.readOnly} />
       <ShowMacros handle={handle} session={session} />
       {macro && (
         <MacroRun
@@ -994,6 +1001,21 @@ function DeckBody({
             if (list !== null) session?.setList(list);
           }}
           onClose={() => setStyling(false)}
+        />
+      )}
+      {active && customising && session && (
+        <CustomShows
+          handle={handle}
+          slide={slide.id}
+          edits={deck.edits}
+          slides={deck.slides}
+          readOnly={deck.readOnly}
+          onEdit={(op) => void session.send({ type: "customShow", op })}
+          onShow={(custom) => {
+            setCustomising(false);
+            slidesController(tabId)?.present("start", false, { custom });
+          }}
+          onClose={() => setCustomising(false)}
         />
       )}
       {active && shaping && (

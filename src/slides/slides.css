@@ -326,6 +326,23 @@
   flex-direction: column;
 }
 
+.kern-custom-shows {
+  max-height: 30vh;
+  overflow-y: auto;
+  padding-left: 0;
+  list-style: none;
+}
+
+.kern-custom-shows li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.kern-custom-shows li span {
+  flex: 1;
+}
+
 .kern-shape-gallery {
   max-height: 50vh;
   overflow-y: auto;

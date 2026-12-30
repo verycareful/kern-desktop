@@ -51,6 +51,7 @@ const controller = (): SlidesController => ({
   hasPassword: vi.fn(() => false),
   openShapes: vi.fn(),
   openTextSettings: vi.fn(),
+  openCustomShows: vi.fn(),
 });
 
 const IDS = [
@@ -188,4 +189,16 @@ test("every_text_action_has_a_menu_entry_or_shortcut", () => {
     TEXT_IDS.filter((a) => a.startsWith("slides.text."))
   );
   expect(findDuplicateBindings()).toEqual([]);
+});
+
+test("rehearsing starts a timed show and custom shows open their dialog", () => {
+  openDeck();
+  const id = useTabs.getState().activeId as string;
+  const c = { ...controller(), canEdit: () => true };
+  const off = registerSlides(id, c);
+  runAction(getAction("slides.show.rehearse")!, currentContext());
+  expect(c.present).toHaveBeenCalledWith("start", false, { rehearse: true });
+  runAction(getAction("slides.show.custom")!, currentContext());
+  expect(c.openCustomShows).toHaveBeenCalledTimes(1);
+  off();
 });

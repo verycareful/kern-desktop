@@ -443,3 +443,67 @@ test("a screen reader is told the slide of the show and hears its text", async (
   expect(stage.querySelector('[role="group"]')).toHaveAttribute("aria-label", "Title 1");
   expect(screen.getByTestId("show-announced")).toHaveTextContent("Slide 1 of 3");
 });
+
+const rehearsal = (extra: object) =>
+  ipc.showInfo.mockResolvedValue({
+    handle: 7,
+    from: null,
+    custom: null,
+    rehearse: false,
+    presenter: false,
+    owner: "doc-1",
+    readOnly: false,
+    width: 960,
+    height: 540,
+    slides: SLIDES,
+    ...extra,
+  });
+
+test("a custom show is started by its id", async () => {
+  rehearsal({ custom: 3 });
+  await start();
+  expect(ipc.slidesShow).toHaveBeenCalledWith(7, {
+    type: "start",
+    from: null,
+    custom: 3,
+    presenter: false,
+  });
+});
+
+test("a rehearsal hands the time spent on each slide to the deck's window", async () => {
+  const clock = vi.spyOn(performance, "now").mockReturnValue(1000);
+  rehearsal({ rehearse: true });
+  await start();
+  clock.mockReturnValue(5000);
+  ipc.slidesShow.mockResolvedValueOnce(
+    standing({ type: "slide", from: 256, to: 258, forward: true }, { slide: 258 })
+  );
+  await press(" ");
+  expect(ipc.tellShow).toHaveBeenLastCalledWith("doc-1", "kern://show-timings", {
+    handle: 7,
+    timings: [[256, 4000]],
+  });
+  clock.mockReturnValue(11000);
+  await press("Escape");
+  expect(ipc.tellShow).toHaveBeenLastCalledWith("doc-1", "kern://show-timings", {
+    handle: 7,
+    timings: [
+      [256, 4000],
+      [258, 6000],
+    ],
+  });
+  expect(ipc.showEnd).toHaveBeenCalledWith(7);
+  clock.mockRestore();
+});
+
+test("a rehearsal does not move on by the timings the slides have", async () => {
+  vi.useFakeTimers();
+  rehearsal({ rehearse: true });
+  ipc.slidesShow.mockReset().mockResolvedValue({ ...arrive, advanceAfter: 10 });
+  await start();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1000);
+  });
+  expect(ipc.slidesShow).toHaveBeenCalledTimes(1);
+  vi.useRealTimers();
+});
