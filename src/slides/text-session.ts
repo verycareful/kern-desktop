@@ -708,6 +708,39 @@ export class TextSession {
     });
   }
 
+  /** Joins the two picked objects with a connector, at the two sites nearest each other. */
+  connect(): void {
+    this.run(async () => {
+      if (this.refused()) return;
+      const [first, second] = this.chosen();
+      if (!first || !second) return;
+      const slide = this.host.slide();
+      const sites = async (layer: SlideLayer) => {
+        const shape = shapeOf(layer.id);
+        const { connections } = await slidesObjectDetails(this.host.handle, slide, shape);
+        const [left, top] = layer.rect;
+        return connections.map(([x, y], site) => ({ shape, site, x: left + x, y: top + y }));
+      };
+      const [from, to] = [await sites(first), await sites(second)];
+      const pairs = from.flatMap((a) =>
+        to.map((b) => ({ a, b, length: Math.hypot(a.x - b.x, a.y - b.y) }))
+      );
+      const nearest = pairs.sort((one, other) => one.length - other.length)[0];
+      if (!nearest) {
+        this.host.say("One of these objects has no place to join a connector to.");
+        return;
+      }
+      const end = ({ shape, site }: { shape: number; site: number }) => ({ site: { shape, site } });
+      const op: ObjectOp = {
+        type: "insertConnector",
+        preset: "straightConnector1",
+        from: end(nearest.a),
+        to: end(nearest.b),
+      };
+      await this.add({ type: "object", slide, op });
+    });
+  }
+
   /** Asks for a picture file and puts it in the middle of the slide in view. */
   insertPicture(): void {
     this.run(async () => {

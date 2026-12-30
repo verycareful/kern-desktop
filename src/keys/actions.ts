@@ -2658,6 +2658,12 @@ const slideTextActions: Action[] = [
       (s) => s.chosenCount() >= MERGED_LEAST
     )
   ),
+  slideObject(
+    "connect",
+    "Connect the two objects",
+    (s) => s.connect(),
+    (s) => s.chosenCount() === 2
+  ),
   slideInsert("textBox", "Insert text box", (s) => s.insertObject({ kind: "textBox" })),
   ...SHAPES.map(([preset, name]) =>
     slideInsert(`shape.${preset}`, `Insert ${name.toLowerCase()}`, (s) =>

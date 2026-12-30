@@ -45,6 +45,7 @@ const details: ObjectDetails = {
   shape: 2,
   handles: [],
   points: [],
+  connections: [],
   title: "A box",
   description: "Red, with a label",
   fill: {

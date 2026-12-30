@@ -1526,3 +1526,43 @@ test("a_picture_is_cropped_to_the_shape_chosen", async () => {
   expect(ops()).toEqual([{ type: "setGeometry", shape: 2, geometry: { preset: "ellipse" } }]);
   unmount();
 });
+
+test("two_picked_objects_are_joined_at_their_nearest_sites", async () => {
+  ipc.slidesSlide.mockResolvedValue(
+    content([
+      layer({ rect: [0, 0, 100, 50] }),
+      layer({ id: BOX + 1, rect: [300, 0, 100, 50], name: "Other" }),
+    ])
+  );
+  ipc.slidesObjectDetails.mockResolvedValue({
+    shape: 2,
+    adjustments: [],
+    handles: [],
+    points: [],
+    connections: [
+      [0, 25],
+      [100, 25],
+    ],
+  });
+  const { unmount } = await intoText();
+  dragFrom(50, 40);
+  fireEvent.mouseUp(window);
+  fireEvent.mouseDown(screen.getByTestId("slide-scroll"), {
+    clientX: 355,
+    clientY: 30,
+    shiftKey: true,
+    detail: 1,
+  });
+  fireEvent.mouseUp(window);
+  await settled();
+  act(() => void runAction(getAction("slides.object.connect")!, currentContext()));
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalled());
+  await settled();
+  expect(ops()[ops().length - 1]).toEqual({
+    type: "insertConnector",
+    preset: "straightConnector1",
+    from: { site: { shape: 2, site: 1 } },
+    to: { site: { shape: 3, site: 0 } },
+  });
+  unmount();
+});

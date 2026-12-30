@@ -271,7 +271,8 @@ export type Depth = "front" | "back" | "forward" | "backward";
 export type Edge = "left" | "centre" | "right" | "top" | "middle" | "bottom";
 
 /** Where a new connector's end is. */
-export type ConnectorEnd = { at: Point };
+/** A place on the slide, or a connection site of an object, which the connector then stays on. */
+export type ConnectorEnd = { at: Point } | { site: { shape: number; site: number } };
 
 /** A block of a table's cells, rows and columns counted from 0. */
 export interface CellBlock {
@@ -714,6 +715,8 @@ export interface ObjectDetails {
   handles: { at: Point; polar: boolean; first: string | null; second: string | null }[];
   /** The points of a freeform's outline, from the box's corner as the handles are. */
   points: { path: number; command: number; point: number; at: Point }[];
+  /** Where a connector can join, from the box's corner; an end names one by its place here. */
+  connections: Point[];
 }
 
 export const slidesObjects = (handle: SlidesHandle, slide: number) =>
