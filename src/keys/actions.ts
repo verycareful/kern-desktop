@@ -2596,6 +2596,12 @@ const slideTextActions: Action[] = [
   slideObject("back", "Send to back", (s) => s.order("back")),
   slideObject("flipHorizontal", "Flip horizontally", (s) => s.flip(true)),
   slideObject("flipVertical", "Flip vertically", (s) => s.flip(false)),
+  slideObject(
+    "editPoints",
+    "Edit points",
+    (s) => s.editPoints(),
+    (s) => s.chosenCount() === 1
+  ),
   ...(
     [
       ["left", "Align objects left"],

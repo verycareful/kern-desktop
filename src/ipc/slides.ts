@@ -383,6 +383,8 @@ export type ObjectOp =
   | { type: "setAdjust"; shape: number; guide: string; value: number }
   /** Puts handle `handle` of `ObjectDetails.handles` at `to`, in the same points. */
   | { type: "dragHandle"; shape: number; handle: number; to: Point }
+  /** Puts a point of `ObjectDetails.points` at `to`, in the same points. */
+  | { type: "movePoint"; shape: number; path: number; command: number; point: number; to: Point }
   | { type: "table"; shape: number; op: TableOp }
   | { type: "insertShape"; geometry: { preset: string }; at: SlideBox }
   | { type: "insertTextBox"; at: SlideBox }
@@ -705,6 +707,8 @@ export interface ObjectDetails {
    * it is turned or mirrored. A `dragHandle` operation names one by its place here.
    */
   handles: { at: Point; polar: boolean; first: string | null; second: string | null }[];
+  /** The points of a freeform's outline, from the box's corner as the handles are. */
+  points: { path: number; command: number; point: number; at: Point }[];
 }
 
 export const slidesObjects = (handle: SlidesHandle, slide: number) =>

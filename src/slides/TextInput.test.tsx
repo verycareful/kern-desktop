@@ -1423,6 +1423,7 @@ const withHandle = () => {
     shape: 2,
     adjustments: [{ name: "adj", value: 16667 }],
     handles: [{ at: [50, 0], polar: false, first: "adj", second: null }],
+    points: [],
   });
 };
 
@@ -1460,5 +1461,54 @@ test("a_press_on_a_handle_without_a_drag_changes_nothing", async () => {
   fireEvent.mouseUp(window);
   await settled();
   expect(ipc.slidesEdit).not.toHaveBeenCalled();
+  unmount();
+});
+
+/** A freeform box away from the slide's corner with one point on its top side. */
+const freeform = () => {
+  ipc.slidesSlide.mockResolvedValue(content([layer({ rect: [20, 10, 200, 100] })]));
+  ipc.slidesObjectDetails.mockResolvedValue({
+    shape: 2,
+    adjustments: [],
+    handles: [],
+    points: [{ path: 0, command: 1, point: 0, at: [50, 0] }],
+  });
+};
+
+test("a_dragged_point_of_a_freeform_sends_where_it_was_let_go", async () => {
+  freeform();
+  const { input, unmount } = await intoText();
+  fireEvent.keyDown(input, { key: "Escape" });
+  await settled();
+  expect(screen.queryByTestId("slide-adjust-handle")).toBeNull();
+  act(() => void runAction(getAction("slides.object.editPoints")!, currentContext()));
+  await screen.findByTestId("slide-adjust-handle");
+  dragFrom(70.5, 10, [100.5, 10]);
+  fireEvent.mouseUp(window);
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
+  await settled();
+  expect(ops()).toEqual([
+    {
+      type: "movePoint",
+      shape: 2,
+      path: 0,
+      command: 1,
+      point: 0,
+      to: [expect.closeTo(79.7, 0), expect.closeTo(0, 0)],
+    },
+  ]);
+  unmount();
+});
+
+test("a_shape_without_points_of_its_own_offers_none", async () => {
+  withHandle();
+  const { input, unmount } = await intoText();
+  fireEvent.keyDown(input, { key: "Escape" });
+  await screen.findByTestId("slide-adjust-handle");
+  act(() => void runAction(getAction("slides.object.editPoints")!, currentContext()));
+  await settled();
+  // The adjustment handle is still there to drag.
+  expect(screen.getByTestId("slide-adjust-handle")).toBeTruthy();
+  expect(JSON.stringify(useOps.getState().notice)).toContain("Only the points of a freeform");
   unmount();
 });

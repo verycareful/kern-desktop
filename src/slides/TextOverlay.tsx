@@ -132,7 +132,7 @@ export function TextOverlay(props: {
           single &&
           !view.ghost &&
           view.turn === null &&
-          view.adjusters.map((at, i) => {
+          view.adjusters.map(({ at }, i) => {
             const moving = view.adjusting?.handle === i;
             const [ax, ay] = moving ? view.adjusting!.at : at;
             const [cx, cy] = [x + ax, y + ay];

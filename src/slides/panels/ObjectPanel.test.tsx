@@ -44,6 +44,7 @@ const object = (over: Partial<SlideObject>): SlideObject => ({
 const details: ObjectDetails = {
   shape: 2,
   handles: [],
+  points: [],
   title: "A box",
   description: "Red, with a label",
   fill: {

@@ -161,6 +161,13 @@ export interface Spin {
   done: boolean;
 }
 
+/** A spot on the picked shape that can be dragged: an adjustment handle, or a point of it. */
+export interface Adjuster {
+  at: Point;
+  /** Which point of a freeform's outline it is; null for an adjustment handle. */
+  point: { path: number; command: number; point: number } | null;
+}
+
 export interface TextView {
   selection: Selection;
   /** Where the caret stands, in the layer's own frame. */
@@ -178,8 +185,8 @@ export interface TextView {
   turn: number | null;
   /** The lines the dragged object has snapped to. */
   lines: readonly Guide[];
-  /** Where the picked shape's adjustment handles stand, from its box's corner. */
-  adjusters: readonly Point[];
+  /** Where the picked shape's adjustment handles, or its points, stand from its box's corner. */
+  adjusters: readonly Adjuster[];
   /** The adjustment handle being dragged, and where it is now; null when none is. */
   adjusting: { handle: number; at: Point } | null;
   /** The model being turned by the pointer; null when none is. */
@@ -290,6 +297,8 @@ export class TextSession {
   /** The paragraphs of the body in hand, as of the last refresh. */
   private paragraphs: readonly string[] = [];
   private closed = false;
+  /** The layer whose points are being edited; null when none is. */
+  private pointsOf: number | null = null;
   private grab: Grab | null = null;
   private copied = false;
   /** The sizes last asked for by key, until a layer's revision moves on. */
@@ -1199,7 +1208,8 @@ export class TextSession {
   private adjusterAt(layer: SlideLayer, [px, py]: Point): number {
     const [left, top] = layer.rect;
     return this.view.adjusters.findIndex(
-      ([x, y]) => Math.abs(px - left - x) <= HANDLE_PT && Math.abs(py - top - y) <= HANDLE_PT
+      ({ at: [x, y] }) =>
+        Math.abs(px - left - x) <= HANDLE_PT && Math.abs(py - top - y) <= HANDLE_PT
     );
   }
 
@@ -1292,7 +1302,13 @@ export class TextSession {
       try {
         if (layer && adjusting) {
           const { handle, at } = adjusting;
-          await this.objects({ type: "dragHandle", shape: shapeOf(layer.id), handle, to: at });
+          const shape = shapeOf(layer.id);
+          const point = this.view.adjusters[handle]?.point;
+          await this.objects(
+            point
+              ? { type: "movePoint", shape, ...point, to: at }
+              : { type: "dragHandle", shape, handle, to: at }
+          );
         }
       } finally {
         this.patch({ adjusting: null });
@@ -1800,16 +1816,45 @@ export class TextSession {
   }
 
   /** Reads where the caret and the selection are drawn, and the look of what is selected. */
-  /** The handles of the one shape picked, which change what its outline holds. */
+  /** Shows the points of the picked freeform to drag, or its adjustment handles again. */
+  editPoints(): void {
+    this.run(async () => {
+      if (this.refused()) return;
+      const layer = this.picked();
+      if (!layer) return;
+      this.pointsOf = this.pointsOf === layer.id ? null : layer.id;
+      await this.readAdjusters(this.view.selection);
+      if (this.pointsOf !== null && this.view.adjusters.length === 0) {
+        this.pointsOf = null;
+        this.host.say("Only the points of a freeform shape can be moved.");
+        await this.readAdjusters(this.view.selection);
+      }
+    });
+  }
+
+  /**
+   * The handles of the one shape picked, which change what its outline holds; or its points,
+   * while they are being edited.
+   */
   private async readAdjusters(s: Selection): Promise<void> {
     const layer = this.picked();
     if (!layer || (layer.kind !== "shape" && layer.kind !== "connector")) return;
+    if (this.pointsOf !== layer.id) this.pointsOf = null;
     const details = await slidesObjectDetails(
       this.host.handle,
       this.host.slide(),
       shapeOf(layer.id)
     );
-    if (this.view.selection === s) this.patch({ adjusters: details.handles.map((h) => h.at) });
+    if (this.view.selection !== s) return;
+    this.patch({
+      adjusters:
+        this.pointsOf === null
+          ? details.handles.map((h) => ({ at: h.at, point: null }))
+          : details.points.map(({ at, path, command, point }) => ({
+              at,
+              point: { path, command, point },
+            })),
+    });
   }
 
   private async refresh(): Promise<void> {
