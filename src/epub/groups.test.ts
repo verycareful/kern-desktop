@@ -14,6 +14,7 @@ const block = (over: Partial<BookBlock> = {}): BookBlock => ({
   quote: false,
   cell: null,
   picture: null,
+  anchors: [],
   ...over,
 });
 

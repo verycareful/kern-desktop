@@ -63,10 +63,11 @@ const block = (text: string, bold = false): BookBlock => ({
   quote: false,
   cell: null,
   picture: null,
+  anchors: [],
 });
 
-const one = { id: "c1", title: "One", linear: true };
-const two = { id: "c2", title: "Two", linear: true };
+const one = { id: "c1", title: "One", linear: true, path: "one.xhtml" };
+const two = { id: "c2", title: "Two", linear: true, path: "two.xhtml" };
 
 const opened: BookOpened = {
   handle: 3,
@@ -75,6 +76,7 @@ const opened: BookOpened = {
   language: "en",
   rightToLeft: false,
   chapters: [one, two],
+  contents: [],
   canUndo: false,
   canRedo: false,
   modified: false,
@@ -288,7 +290,7 @@ test("an_added_chapter_is_shown_and_the_last_one_is_not_deleted", async () => {
   await edit();
   await act(async () => controller().addChapter());
   fireEvent.change(screen.getByLabelText("Chapter title"), { target: { value: " New " } });
-  const three = { id: "c3", title: "New", linear: true };
+  const three = { id: "c3", title: "New", linear: true, path: "three.xhtml" };
   ipc.epubEdit.mockResolvedValueOnce(
     changed({ chapters: ["c3"], structure: true, added: "c3", chapterList: [one, three, two] })
   );
@@ -401,4 +403,42 @@ test("the_headings_of_the_chapter_in_view_are_listed_under_it", async () => {
   target.scrollIntoView = vi.fn();
   fireEvent.click(heading);
   expect(target.scrollIntoView).toHaveBeenCalled();
+});
+
+const linked = () => {
+  const link = block("See two");
+  link.runs[0]!.link = "two.xhtml#sec";
+  ipc.epubOpen.mockResolvedValue({
+    ...opened,
+    chapters: [
+      { ...one, path: "OEBPS/one.xhtml" },
+      { ...two, path: "OEBPS/two.xhtml" },
+    ],
+    contents: [{ title: "The road", chapter: "c2", anchor: "sec", level: 2 }],
+  });
+  ipc.epubBlocks.mockImplementation((_handle: number, chapter: string) =>
+    Promise.resolve({
+      blocks: chapter === "c1" ? [link] : [block("Alpha"), { ...block("Beta"), anchors: ["sec"] }],
+    })
+  );
+};
+
+const arrivesAtBeta = async (press: () => HTMLElement) => {
+  const scrolled: string[] = [];
+  Element.prototype.scrollIntoView = function (this: Element) {
+    scrolled.push(this.textContent ?? "");
+  };
+  linked();
+  render(<BookViewer tabId="t1" path={FILE} active />);
+  await waitFor(() => expect(screen.getByText("See two")).toBeTruthy());
+  await act(async () => void fireEvent.click(press()));
+  await waitFor(() => expect(scrolled).toContain("Beta"));
+};
+
+test("a_link_inside_the_book_goes_to_the_place_it_names", async () => {
+  await arrivesAtBeta(() => screen.getByText("See two"));
+});
+
+test("the_book_s_own_contents_are_listed_and_followed", async () => {
+  await arrivesAtBeta(() => screen.getByRole("button", { name: "The road" }));
 });

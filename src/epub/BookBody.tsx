@@ -14,6 +14,7 @@ import {
   epubBlocks,
   toWireError,
   type BookBlock,
+  type BookChapter,
   type BookChanged,
   type BookMatch,
   type BookStyle,
@@ -26,7 +27,7 @@ import { spellSections } from "../spell/spelling";
 import { BOOK_KEYS_ATTR } from "../keys/file-keys";
 import { currentPlace, notePlace, onFlushPlace } from "../store/file-places";
 import { registerBook } from "./book-controller";
-import { followBookLink } from "./book-links";
+import { followBookLink, placeInBook } from "./book-links";
 import { BookSession } from "./book-session";
 import { allStyled, picked, rangeIn, select, textOf } from "./book-text";
 import { BOOK_VIEW_START, useBookView } from "./book-view";
@@ -100,6 +101,8 @@ export function BookBody(props: {
   // The block to bring to the top once the chapter is drawn, and the last one seen there.
   const wanted = useRef<number | null>(left?.chapter === current ? left.block : null);
   const seen = useRef(wanted.current ?? 0);
+  // The id a link or a line of the contents leads to, until its chapter is drawn.
+  const wantedAnchor = useRef<string | null>(null);
   // Where the caret goes once the chapter is drawn again, and where it was last.
   const caret = useRef<Place | null>(null);
   const last = useRef<Place | null>(null);
@@ -129,6 +132,7 @@ export function BookBody(props: {
               language: answer.language ?? d.language,
               rightToLeft: answer.rightToLeft ?? d.rightToLeft,
               chapters: answer.chapterList ?? d.chapters,
+              contents: answer.contents ?? d.contents,
               canUndo: answer.canUndo,
               canRedo: answer.canRedo,
             }),
@@ -186,6 +190,11 @@ export function BookBody(props: {
   useLayoutEffect(() => {
     const view = box.current;
     if (!active || !view || blocks === null) return;
+    if (wantedAnchor.current !== null && shown?.chapter === current) {
+      const found = blocks.findIndex((b) => b.anchors.includes(wantedAnchor.current!));
+      if (found >= 0) wanted.current = found;
+      wantedAnchor.current = null;
+    }
     if (wanted.current === null) {
       if (view.scrollTop !== 0 || seen.current === 0) return;
       wanted.current = seen.current;
@@ -194,7 +203,7 @@ export function BookBody(props: {
     wanted.current = null;
     if (target && target !== view.querySelector("[data-block]")) target.scrollIntoView?.();
     else view.scrollTop = 0;
-  }, [active, blocks]);
+  }, [active, blocks, current, shown]);
   useEffect(() => {
     if (active) box.current?.focus({ preventScroll: true });
   }, [active]);
@@ -498,7 +507,13 @@ export function BookBody(props: {
     // While the text is typed in, a plain click places the caret.
     if (!link || (editing && !event.ctrlKey && !event.metaKey)) return;
     event.preventDefault();
-    followBookLink(tabId, link.dataset.link!);
+    followBookLink(tabId, link.dataset.link!, (address) => {
+      const from = chapters.find((c) => c.id === current)?.path;
+      const place = from === undefined ? null : placeInBook(from, address);
+      const chapter = place && chapters.find((c) => c.path === place.path);
+      if (chapter) goToPlace(chapter.id, place.anchor);
+      return !!chapter;
+    });
   };
   const keyDown = (e: KeyboardEvent) => {
     if (e.key === "Enter" && (!editing || e.ctrlKey || e.metaKey)) {
@@ -537,8 +552,23 @@ export function BookBody(props: {
       ? [{ block, level: b.level ?? 1, text: b.text }]
       : []
   );
+  // The lines of the book's own contents under a chapter, but for the one that is the chapter.
+  const entriesOf = (c: BookChapter) =>
+    data.contents.filter((e) => e.chapter === c.id && (e.anchor !== null || e.title !== c.title));
   const toBlock = (block: number) =>
     page.current?.querySelector(`[data-block="${block}"]`)?.scrollIntoView?.({ block: "start" });
+
+  /** Shows `chapter`, at the block that holds `anchor` where one is named. */
+  const goToPlace = (chapter: string, anchor: string | null) => {
+    if (chapter !== current) {
+      goTo(chapter);
+      wantedAnchor.current = anchor;
+      return;
+    }
+    const found =
+      anchor === null ? 0 : (blocks?.findIndex((b) => b.anchors.includes(anchor)) ?? -1);
+    if (found >= 0) toBlock(found);
+  };
 
   const before = chapters[at - 1];
   const after = chapters[at + 1];
@@ -558,7 +588,18 @@ export function BookBody(props: {
                 >
                   {titleOf(i)}
                 </button>
-                {c.id === current && headings.length > 0 && (
+                {entriesOf(c).length > 0 && (
+                  <ol aria-label={`Contents of ${titleOf(i)}`}>
+                    {entriesOf(c).map((e, n) => (
+                      <li key={n} data-level={e.level}>
+                        <button type="button" onClick={() => goToPlace(c.id, e.anchor)}>
+                          {e.title}
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+                {c.id === current && entriesOf(c).length === 0 && headings.length > 0 && (
                   <ol aria-label="Headings of this chapter">
                     {headings.map((h) => (
                       <li key={h.block} data-level={h.level}>

@@ -6,6 +6,7 @@ import {
   epubOpen,
   epubSave,
   type BookChapter,
+  type ContentsEntry,
   type BookHandle,
   type BookQuestion,
   type WirePath,
@@ -27,6 +28,7 @@ export interface BookData {
   language: string;
   rightToLeft: boolean;
   chapters: readonly BookChapter[];
+  contents: readonly ContentsEntry[];
   canUndo: boolean;
   canRedo: boolean;
 }

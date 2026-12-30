@@ -60,6 +60,7 @@ const block = (runs: BookRun[], over: Partial<BookBlock> = {}): BookBlock => ({
   quote: false,
   cell: null,
   picture: null,
+  anchors: [],
   ...over,
 });
 
@@ -72,9 +73,10 @@ const opened: BookOpened = {
   language: "en-GB",
   rightToLeft: false,
   chapters: [
-    { id: "c1", title: "The start", linear: true },
-    { id: "c2", title: "", linear: true },
+    { id: "c1", title: "The start", linear: true, path: "c1.xhtml" },
+    { id: "c2", title: "", linear: true, path: "c2.xhtml" },
   ],
+  contents: [],
   canUndo: false,
   canRedo: false,
   modified: false,

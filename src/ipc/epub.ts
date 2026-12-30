@@ -22,6 +22,16 @@ export interface BookChapter {
   /** Empty where the book's contents do not name it. */
   title: string;
   linear: boolean;
+  /** The file of the book that holds it, which its links are written against. */
+  path: string;
+}
+
+/** A line of the book's own contents: where it leads, and how deep it stands. */
+export interface ContentsEntry {
+  title: string;
+  chapter: string;
+  anchor: string | null;
+  level: number;
 }
 
 export interface BookOpened {
@@ -31,6 +41,7 @@ export interface BookOpened {
   language: string;
   rightToLeft: boolean;
   chapters: BookChapter[];
+  contents: ContentsEntry[];
   canUndo: boolean;
   canRedo: boolean;
   modified: boolean;
@@ -72,6 +83,8 @@ export interface BookBlock {
   cell: { table: number; row: number; column: number; header: boolean } | null;
   /** `entry` is null for a picture the book does not hold, such as one on the web. */
   picture: { entry: string | null; alt: string } | null;
+  /** The ids in the block that a link can name. */
+  anchors: string[];
 }
 
 export type BookStyle = "bold" | "italic" | "underline" | "strike";
@@ -106,6 +119,7 @@ export interface BookChanged {
   added: string | null;
   caret?: { block: number; offset: number };
   chapterList?: BookChapter[];
+  contents?: ContentsEntry[];
   title?: string;
   authors?: string[];
   language?: string;
