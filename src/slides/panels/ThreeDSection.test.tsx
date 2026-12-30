@@ -13,7 +13,13 @@ const SHOWN: ThreeDShown = {
   depth: 12,
   depthColour: { rgb: 0x336699, theme: null, transparency: 0 },
   material: "metal",
-  camera: { preset: "isometricTopUp", rotation: [10, 20, 30], fieldOfView: null },
+  camera: {
+    preset: "isometricTopUp",
+    rotation: [10, 20, 30],
+    fieldOfView: null,
+    effectiveRotation: [10, 20, 30],
+    effectiveFieldOfView: null,
+  },
   light: "balanced",
 };
 
@@ -102,4 +108,27 @@ test("a bevel and the depth colour are taken away, and all of 3-D at once", () =
   });
   press("No 3-D");
   expect(onChange).toHaveBeenLastCalledWith({ type: "clear" });
+});
+
+test("a preset's own turn and field of view fill the fields, and are written only once changed", () => {
+  const onChange = open({
+    ...SHOWN,
+    camera: {
+      preset: "perspectiveRelaxed",
+      rotation: null,
+      fieldOfView: null,
+      effectiveRotation: [309.6, 0, 0],
+      effectiveFieldOfView: 45,
+    },
+  });
+  expect(screen.getByLabelText("X rotation")).toHaveValue(309.6);
+  expect(screen.getByLabelText("Field of view")).toHaveValue(45);
+  press("Apply");
+  expect(onChange).not.toHaveBeenCalled();
+  set("Y rotation", "10");
+  press("Apply");
+  expect(onChange).toHaveBeenLastCalledWith({
+    type: "set",
+    camera: { preset: "perspectiveRelaxed", rotation: [309.6, 10, 0], fieldOfView: 45 },
+  });
 });

@@ -365,6 +365,9 @@ export interface ThreeDShown {
     preset: string;
     rotation: [number, number, number] | null;
     fieldOfView: number | null;
+    /** The turn and field of view the camera stands at, its own or its preset's. */
+    effectiveRotation: [number, number, number] | null;
+    effectiveFieldOfView: number | null;
   } | null;
   light: string | null;
 }

@@ -136,6 +136,19 @@ interface Fields {
   fieldOfView: string;
 }
 
+/** A camera's angle as a field shows it, to a tenth of a degree. */
+const angle = (degrees: number) => String(Math.round(degrees * 10) / 10);
+
+const turnOf = (camera: ThreeDShown["camera"] | undefined): Fields["turn"] => {
+  const turn = camera?.rotation ?? camera?.effectiveRotation;
+  return turn ? (turn.map(angle) as Fields["turn"]) : ["", "", ""];
+};
+
+const fieldOfViewOf = (camera: ThreeDShown["camera"] | undefined) => {
+  const degrees = camera?.fieldOfView ?? camera?.effectiveFieldOfView;
+  return degrees == null ? "" : angle(degrees);
+};
+
 const shownFields = (now: ThreeDShown | null | undefined): Fields => ({
   bevel: now?.bevel?.preset ?? "",
   width: String(now?.bevel?.width ?? BEVEL_PT),
@@ -146,8 +159,8 @@ const shownFields = (now: ThreeDShown | null | undefined): Fields => ({
   material: now?.material ?? "",
   light: now?.light ?? "",
   view: now?.camera?.preset ?? "",
-  turn: (now?.camera?.rotation?.map(String) as Fields["turn"] | undefined) ?? ["", "", ""],
-  fieldOfView: now?.camera?.fieldOfView == null ? "" : String(now.camera.fieldOfView),
+  turn: turnOf(now?.camera),
+  fieldOfView: fieldOfViewOf(now?.camera),
 });
 
 /** What differs between the fields as they were filled and as they are; null for nothing. */
