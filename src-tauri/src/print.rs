@@ -15,7 +15,7 @@ use std::os::fd::AsFd;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use kernkraft_tauri::{KernkraftExt, WireError};
+use kernkraft_tauri::{KernkraftExt, WireError, WirePath};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use tauri::{Manager, Runtime, WebviewWindow};
@@ -195,6 +195,15 @@ pub fn print_copy(
     print_file(&connection, title, &file)
 }
 
+/// The engine's export request for a print: the choice as made, of deck `handle`, to the new
+/// file `path`.
+pub fn export_request(mut choice: Map<String, Value>, handle: i64, path: &Path) -> Value {
+    choice.insert("handle".to_owned(), json!(handle));
+    choice.insert("path".to_owned(), json!(WirePath::from(path)));
+    choice.insert("replace".to_owned(), json!(false));
+    Value::Object(choice)
+}
+
 /// Prints the deck `handle` as `choice` lays it out (the fields of the engine's export request
 /// but for the handle and the path). `title` names the job.
 #[tauri::command]
@@ -211,11 +220,7 @@ pub async fn slides_print<R: Runtime>(
             copy,
             &title,
             |path| {
-                let mut request = choice;
-                request.insert("handle".to_owned(), json!(handle));
-                request.insert("path".to_owned(), json!(path));
-                request.insert("replace".to_owned(), json!(false));
-                let request = serde_json::from_value(Value::Object(request))
+                let request = serde_json::from_value(export_request(choice, handle, path))
                     .map_err(|e| wire_error("BadRequest", e.to_string(), None))?;
                 app.kernkraft().slides_export_pdf(request).map(drop)
             },

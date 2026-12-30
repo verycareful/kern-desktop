@@ -1726,6 +1726,17 @@ fn a_deck_is_exported_and_never_over_a_file_unasked() {
     )
     .unwrap();
     let (handle, slide) = (&deck["handle"], &deck["slides"][0]["id"]);
+    // The request a print writes its private copy by is one the engine takes.
+    let copy = dir.path().join("print-copy.pdf");
+    let request =
+        kern_lib::print::export_request(Default::default(), handle.as_i64().unwrap(), &copy);
+    invoke(
+        &e,
+        &kernkraft("slides_export_pdf"),
+        json!({ "request": request }),
+    )
+    .unwrap();
+    assert!(fs::read(&copy).unwrap().starts_with(b"%PDF"));
     fs::write(file("talk.pdf"), b"mine").unwrap();
     fs::write(file("talk.png"), b"mine").unwrap();
     for (command, mut request, name, magic) in [
