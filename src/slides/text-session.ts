@@ -809,6 +809,14 @@ export class TextSession {
     this.run(() => this.onIndent(direction));
   }
 
+  /** Gives the selected paragraphs this list, or none. */
+  setList(list: ListKind): void {
+    this.run(async () => {
+      const range = await this.formatRange();
+      if (range) await this.edit([{ type: "setList", range, list }]);
+    });
+  }
+
   list(kind: "bullet" | "numbered"): void {
     this.run(async () => {
       const range = await this.formatRange();

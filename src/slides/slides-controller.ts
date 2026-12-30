@@ -59,6 +59,8 @@ export interface SlidesController {
   openTable(): void;
   /** Offers every preset shape to insert. */
   openShapes(): void;
+  /** Asks for the paragraph and character settings the toolbar has no button for. */
+  openTextSettings(): void;
   /** Shows or hides the panel of objects and their settings. */
   togglePanel(): void;
   /** Opens a panel or a dialog of rich content, or closes it when it is the one open. */

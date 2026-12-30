@@ -313,6 +313,19 @@
 }
 
 /* The text tools over the slide (TextToolbar.tsx). */
+.kern-slide-text-settings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.kern-slide-text-settings label {
+  display: flex;
+  flex-direction: column;
+}
+
 .kern-shape-gallery {
   max-height: 50vh;
   overflow-y: auto;

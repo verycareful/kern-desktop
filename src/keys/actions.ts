@@ -2723,6 +2723,7 @@ const slideTextActions: Action[] = [
   slideText("copyFormat", "Copy formatting", ["Ctrl+Shift+C"], (t) => t.copyFormat()),
   slideText("pasteFormat", "Paste formatting", ["Ctrl+Shift+V"], (t) => t.pasteFormat()),
   slideText("link", "Link…", ["Ctrl+K"], (_, d) => d.openLink()),
+  slideText("settings", "Spacing, capitals and lists…", [], (_, d) => d.openTextSettings()),
   slideText("unlink", "Remove link", [], (t) => t.link(null)),
   {
     id: "slides.replace",

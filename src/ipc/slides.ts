@@ -232,6 +232,9 @@ export interface RunStyle {
   colour?: SlideColour;
   highlight?: SlideColour;
   typeface?: string;
+  caps?: "none" | "small" | "all";
+  /** Points added between characters. */
+  spacing?: number;
 }
 
 export type SlideAlign = "left" | "center" | "right" | "justify" | "distributed";
@@ -239,8 +242,18 @@ export type SlideAlign = "left" | "center" | "right" | "justify" | "distributed"
 export interface ParagraphChange {
   align?: SlideAlign;
   level?: number;
-  line?: { percent: number } | { points: number };
+  line?: LineSpacing;
+  before?: LineSpacing;
+  after?: LineSpacing;
+  rtl?: boolean;
+  /** Points from the box's left inset to where the paragraph's lines start. */
+  marginLeft?: number;
+  /** Points the first line starts to the right of the others; negative for a hanging list. */
+  indent?: number;
 }
+
+/** A percentage of the line's height, or points. */
+export type LineSpacing = { percent: number } | { points: number };
 
 export type ListKind =
   "none" | { bullet: string } | { numbered: { scheme: string; start: number } };

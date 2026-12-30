@@ -352,6 +352,54 @@ test("a_double_click_selects_the_word_and_copy_takes_it", async () => {
   unmount();
 });
 
+async function textSettings() {
+  ipc.slidesHitLayer.mockResolvedValue({
+    target: TARGET,
+    at: { paragraph: 0, offset: 8 },
+    upstream: false,
+  });
+  const found = await intoText({ detail: 2 });
+  await screen.findByTestId("slide-selection");
+  act(() => void runAction(getAction("slides.text.settings"), currentContext()));
+  await screen.findByTestId("slide-text-settings");
+  const set = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const apply = () => fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+  return { ...found, set, apply };
+}
+
+test("spacing_direction_capitals_and_the_list_are_set_from_one_dialog", async () => {
+  const { set, apply, unmount } = await textSettings();
+  set("Line spacing (lines)", "1.5");
+  set("Space after (pt)", "6");
+  set("First line (pt)", "-18");
+  set("Direction", "rtl");
+  set("Character spacing (pt)", "1");
+  set("Capitals", "small");
+  set("List", "arabicParenR");
+  set("Start numbering at", "3");
+  apply();
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(3));
+  expect(ipc.slidesEdit.mock.calls.flatMap((c) => c[1])).toMatchObject([
+    {
+      type: "setParagraphStyle",
+      change: { rtl: true, indent: -18, line: { percent: 150 }, after: { points: 6 } },
+    },
+    { type: "setRunStyle", style: { spacing: 1, caps: "small" } },
+    { type: "setList", list: { numbered: { scheme: "arabicParenR", start: 3 } } },
+  ]);
+  expect(screen.queryByTestId("slide-text-settings")).toBeNull();
+  unmount();
+});
+
+test("an_untouched_text_dialog_changes_nothing", async () => {
+  const { apply, unmount } = await textSettings();
+  apply();
+  await settled();
+  expect(ipc.slidesEdit).not.toHaveBeenCalled();
+  unmount();
+});
+
 test("escape_goes_out_from_the_text_to_the_object_and_tab_between_objects", async () => {
   ipc.slidesSlide.mockResolvedValue(
     content([layer(), layer({ id: own(3), rect: [300, 0, 50, 50] })])

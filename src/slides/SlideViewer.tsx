@@ -58,6 +58,7 @@ import { useSlideFind } from "./slide-find";
 import { SlideFindBar } from "./SlideFindBar";
 import { TableDialog } from "./TableDialog";
 import { ShapeDialog } from "./ShapeDialog";
+import { TextSettingsDialog } from "./TextSettingsDialog";
 import { SlideMenu } from "./SlideMenu";
 import { SlideNotes } from "./SlideNotes";
 import {
@@ -359,6 +360,7 @@ function DeckBody({
   const [linking, setLinking] = useState(false);
   const [sizing, setSizing] = useState(false);
   const [shaping, setShaping] = useState(false);
+  const [styling, setStyling] = useState(false);
   const [dialog, setDialog] = useState<"size" | "background" | null>(null);
   const [securing, setSecuring] = useState(false);
   const [output, setOutput] = useState<OutputKind | null>(null);
@@ -670,6 +672,7 @@ function DeckBody({
         openLink: () => setLinking(true),
         openTable: () => setSizing(true),
         openShapes: () => setShaping(true),
+        openTextSettings: () => setStyling(true),
         askPassword: () => setSecuring(true),
         openOutput: (kind) => setOutput(kind),
         removePassword: () => {
@@ -981,6 +984,16 @@ function DeckBody({
             )
           }
           onClose={() => setDialog(null)}
+        />
+      )}
+      {active && styling && (
+        <TextSettingsDialog
+          onApply={({ paragraph, run, list }) => {
+            if (Object.keys(paragraph).length > 0) session?.paragraph(paragraph);
+            if (Object.keys(run).length > 0) session?.format(run);
+            if (list !== null) session?.setList(list);
+          }}
+          onClose={() => setStyling(false)}
         />
       )}
       {active && shaping && (
