@@ -9,7 +9,7 @@ const WAVE_PT = 4;
 const AMPLITUDE_PT = 1.2;
 
 /** A wavy line from `a` to `b`. */
-export function wave([ax, ay]: Point, [bx, by]: Point): string {
+function wave([ax, ay]: Point, [bx, by]: Point): string {
   const length = Math.hypot(bx - ax, by - ay);
   if (length === 0) return "";
   const [ux, uy] = [(bx - ax) / length, (by - ay) / length];
