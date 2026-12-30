@@ -162,6 +162,7 @@ const TEXT_IDS = [
     "copyFormat",
     "pasteFormat",
     "link",
+    "settings",
     "unlink",
   ].map((id) => `slides.text.${id}`),
 ];
