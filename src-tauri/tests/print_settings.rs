@@ -85,6 +85,8 @@ fn the_defaults_in_the_walk_s_forms() {
         ("single_click_editor", "false"),
         ("single_click_left", "true"),
         ("single_click_right", "false"),
+        ("spelling", "true"),
+        ("spelling_language", "null"),
         ("terminal", "null"),
         ("theme_mode", "\"system\""),
         ("time_format", "\"system\""),
