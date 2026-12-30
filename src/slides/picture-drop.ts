@@ -10,7 +10,7 @@ import { toCssPoint } from "../ops/dnd";
 export const PICTURE_DROP_ATTR = "data-picture-drop";
 
 /** The kinds of picture a presentation takes as they are (pick.rs `PICTURE_EXTENSIONS`). */
-const PICTURES = ["png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff"];
+const PICTURES = ["png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "svg", "emf", "wmf"];
 
 export const REASON_NOT_PICTURES = "Only pictures can be dropped on a slide.";
 
