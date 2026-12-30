@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
+import type { WirePath } from "./wire-path";
 import { invoke } from "./invoke";
 import type { JobId } from "./pdf";
 import type { SlidesHandle } from "./slides";
@@ -28,7 +29,7 @@ export interface PageChoice {
 export const slidesExportPdf = (
   handle: SlidesHandle,
   choice: PageChoice,
-  path: string,
+  path: WirePath,
   replace: boolean,
   job?: JobId
 ) =>
@@ -40,7 +41,7 @@ export const slidesExportPdf = (
 export const slidesExportPicture = (
   handle: SlidesHandle,
   slide: number,
-  path: string,
+  path: WirePath,
   width: number,
   replace: boolean,
   job?: JobId

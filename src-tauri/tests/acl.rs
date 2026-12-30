@@ -1745,7 +1745,7 @@ fn a_deck_is_exported_and_never_over_a_file_unasked() {
             &b"\x89PNG"[..],
         ),
     ] {
-        request["path"] = json!(file(name));
+        request["path"] = wire(name);
         let refused = invoke(&e, &kernkraft(command), json!({ "request": request })).unwrap_err();
         assert_eq!(refused["kind"], "Exists", "{command}: {refused}");
         assert_eq!(fs::read(file(name)).unwrap(), b"mine");

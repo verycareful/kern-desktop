@@ -36,7 +36,7 @@ import { errorText } from "../ops/error-text";
 import { baseName } from "../ops/labels";
 import { useOps } from "../ops/useOps";
 import { chartDateFormat } from "./date-format";
-import { isDeckPath, DECK_KINDS_NOTE } from "./deck-kind";
+import { isDeckPath, DECK_KINDS_NOTE, newDeckEnding } from "./deck-kind";
 import type { Section } from "./slide-ops";
 import { ensureSlideFonts } from "./system-fonts";
 
@@ -67,6 +67,8 @@ export interface Deck {
   protected: boolean;
   /** Read from an old binary presentation: its file is never written. */
   converted: boolean;
+  /** It holds macros. */
+  macros: boolean;
   /** What that old presentation held that the deck does not. */
   notCarried: readonly SlideProblem[];
   saveAsOnly: string | null;
@@ -134,6 +136,7 @@ type DeckData = Pick<
   | "backend"
   | "protected"
   | "converted"
+  | "macros"
   | "notCarried"
   | "edits"
   | "undoName"
@@ -149,6 +152,7 @@ const EMPTY: DeckData = {
   problems: [],
   protected: false,
   converted: false,
+  macros: false,
   notCarried: [],
   edits: 0,
   undoName: null,
@@ -167,7 +171,7 @@ const DECK_ENGINE: DocEngine<SlidesHandle, DeckData, SaveQuestion> = {
       handle: opened.handle,
       readOnly: opened.readOnly,
       saveAsOnly: opened.converted
-        ? `${baseName(path)} is an old presentation and is never written over. Use Save As to keep your changes in a new .pptx file.`
+        ? `${baseName(path)} is an old presentation and is never written over. Use Save As to keep your changes in a new ${newDeckEnding(opened.macros)} file.`
         : undefined,
       data: {
         ...EMPTY,
@@ -179,6 +183,7 @@ const DECK_ENGINE: DocEngine<SlidesHandle, DeckData, SaveQuestion> = {
         backend: opened.backend,
         protected: opened.protected,
         converted: opened.converted,
+        macros: opened.macros,
         notCarried: opened.notCarried,
       },
     };

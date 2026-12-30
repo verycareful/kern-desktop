@@ -10,9 +10,14 @@ export const DECK_EXTENSIONS = ["pptx", "pptm", "ppsx", "ppsm", "potx", "potm"] 
 export const DECK_KINDS_NOTE =
   "The ending of the name sets the kind: .pptx, .pptm (keeps macros), .ppsx or .ppsm (a show), .potx or .potm (a template).";
 
-/** The path an old presentation is offered to be saved at: its own, ending in `.pptx`. */
-export function newDeckName(path: WirePath): string {
-  return displayPath(path).replace(/\.[^./]*$/, "") + ".pptx";
+/** The ending an old presentation is offered to be saved with, which keeps any macros it holds. */
+export function newDeckEnding(macros: boolean): ".pptm" | ".pptx" {
+  return macros ? ".pptm" : ".pptx";
+}
+
+/** The path an old presentation is offered to be saved at: its own, with the new ending. */
+export function newDeckName(path: WirePath, macros: boolean): string {
+  return displayPath(path).replace(/\.[^./]*$/, "") + newDeckEnding(macros);
 }
 
 /** The name ends like a deck that can be written. */

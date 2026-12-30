@@ -59,6 +59,8 @@ export interface SlidesOpened {
   protected: boolean;
   /** Read from an old binary presentation, which is never written. */
   converted: boolean;
+  /** The deck holds macros, which only a `.pptm`, `.ppsm` or `.potm` keeps. */
+  macros: boolean;
   /** What that old presentation held that the deck does not. */
   notCarried: SlideProblem[];
 }

@@ -29,10 +29,6 @@ export type PictureKind = keyof typeof PICTURE_ENDINGS;
 
 const failed = (message: string): SaveAsResult => ({ status: "failed", message });
 
-/** The engine takes an export's path as text, which a name that is not UTF-8 cannot be. */
-const asText = (path: WirePath): string | null => (path.k === "Utf8" ? path.v : null);
-const NOT_TEXT = "Kern cannot export to a name with bytes that are not text. Choose another name.";
-
 /** What is at `path` now; null where nothing is. */
 async function found(path: WirePath): Promise<WireEntry | null> {
   try {
@@ -84,11 +80,11 @@ export async function exportPdf(
   replace: WireEntry | null,
   job: JobId
 ): Promise<SaveAsResult> {
-  const path = asText(target);
-  if (path === null) return failed(NOT_TEXT);
-  if (extensionOf(path) !== "pdf") return failed("Give the file a name ending in .pdf.");
+  if (extensionOf(displayPath(target)) !== "pdf") {
+    return failed("Give the file a name ending in .pdf.");
+  }
   return writeOne(here, target, replace, (over) =>
-    slidesExportPdf(handle, choice, path, over, job)
+    slidesExportPdf(handle, choice, target, over, job)
   );
 }
 
@@ -98,14 +94,19 @@ export interface PictureSlide {
   number: number;
 }
 
-/** The files several slides are written to: `talk.png` gives `talk-01.png` and so on. */
-export function pictureNames(path: string, slides: readonly PictureSlide[], count: number) {
-  const dot = path.lastIndexOf(".");
+/**
+ * The files several slides are written to: `talk.png` gives `talk-01.png` and so on. A path of
+ * bytes is numbered on its bytes, which base64 carries one character each and where a dot is a dot.
+ */
+export function pictureNames(path: WirePath, slides: readonly PictureSlide[], count: number) {
+  const text = path.k === "Utf8" ? path.v : atob(path.v);
+  const dot = text.lastIndexOf(".");
   const digits = String(count).length;
-  return slides.map((s) => ({
-    ...s,
-    path: `${path.slice(0, dot)}-${String(s.number).padStart(digits, "0")}${path.slice(dot)}`,
-  }));
+  return slides.map((s) => {
+    const named = `${text.slice(0, dot)}-${String(s.number).padStart(digits, "0")}${text.slice(dot)}`;
+    const file: WirePath = { k: path.k, v: path.k === "Utf8" ? named : btoa(named) };
+    return { ...s, path: file };
+  });
 }
 
 /**
@@ -123,23 +124,21 @@ export async function exportPictures(
   replace: WireEntry | null,
   job: JobId
 ): Promise<SaveAsResult> {
-  const path = asText(target);
-  if (path === null) return failed(NOT_TEXT);
-  const ending = extensionOf(path);
+  const ending = extensionOf(displayPath(target));
   const fits = kind === "png" ? ending === "png" : ending === "jpg" || ending === "jpeg";
   if (!fits) return failed(`Give the file a name ending in .${PICTURE_ENDINGS[kind]}.`);
   if (slides.length === 1) {
     return writeOne(here, target, replace, (over) =>
-      slidesExportPicture(handle, slides[0]!.id, path, width, over, job)
+      slidesExportPicture(handle, slides[0]!.id, target, width, over, job)
     );
   }
-  const files = pictureNames(path, slides, count);
+  const files = pictureNames(target, slides, count);
   let written = 0;
   try {
     const taken: string[] = [];
     for (const file of files) {
-      if (await found({ k: "Utf8", v: file.path })) {
-        taken.push(baseName({ k: "Utf8", v: file.path }));
+      if (await found(file.path)) {
+        taken.push(baseName(file.path));
       }
     }
     if (taken.length > 0) {

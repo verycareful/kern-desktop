@@ -36,7 +36,7 @@ export function SlidePrompts({ path, deck }: { path: WirePath; deck: Deck }) {
         <SaveAsDialog
           path={path}
           title={deck.converted && deck.saveAsOnly ? "Save as a new presentation" : undefined}
-          suggestion={deck.saveAsOnly ? newDeckName(path) : undefined}
+          suggestion={deck.saveAsOnly ? newDeckName(path, deck.macros) : undefined}
           lossyNote={DECK_KINDS_NOTE}
           save={deck.saveAs}
           onCancel={deck.cancelPrompt}

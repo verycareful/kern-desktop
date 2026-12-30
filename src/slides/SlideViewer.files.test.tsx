@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { SlidesOpened, WireError, WirePath } from "../ipc";
+import type { PageChoice, SlidesOpened, WireError, WirePath } from "../ipc";
 
 const ipc = vi.hoisted(() => ({
   slidesOpen: vi.fn(),
@@ -36,6 +36,7 @@ vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()),
 vi.mock("./system-fonts", () => ({ ensureSlideFonts: () => Promise.resolve() }));
 
 import { docController } from "../editor/doc-controller";
+import { exportPdf, exportPictures } from "./output/export";
 import { useOps } from "../ops/useOps";
 import { useTabs } from "../store/tabs";
 import { slidesController } from "./slides-controller";
@@ -59,6 +60,7 @@ const opened = (over: Partial<SlidesOpened> = {}): SlidesOpened => ({
   backend: { gpu: true, api: "vulkan", chip: "A chip" },
   protected: false,
   converted: false,
+  macros: false,
   notCarried: [],
   ...over,
 });
@@ -257,6 +259,17 @@ const changeSomething = async () => {
   await settle();
 };
 
+test("an_old_deck_with_macros_is_offered_as_pptm", async () => {
+  ipc.slidesOpen.mockResolvedValue(old({ macros: true }));
+  await show(OLD);
+  await changeSomething();
+  await act(async () => docController("t1")!.save());
+  await settle();
+  expect(screen.getByLabelText<HTMLInputElement>("Path of the new file").value).toBe(
+    "/home/a/lecture.pptm"
+  );
+});
+
 test("saving_a_ppt_never_writes_the_original", async () => {
   ipc.slidesOpen.mockResolvedValue(old());
   await show(OLD);
@@ -346,7 +359,7 @@ test("export_as_pdf_writes_what_was_chosen_beside_the_deck", async () => {
   expect(ipc.slidesExportPdf).toHaveBeenCalledWith(
     7,
     { ...pdfChoice, layout: "handouts", perPage: 3, slides: [256, 257, 258], hidden: true },
-    "/home/a/talk.pdf",
+    { k: "Utf8", v: "/home/a/talk.pdf" },
     false,
     expect.any(Number)
   );
@@ -373,7 +386,7 @@ test("export_never_replaces_without_asking", async () => {
   expect(ipc.slidesExportPdf).not.toHaveBeenCalled();
   await click("Replace");
   expect(ipc.slidesExportPdf.mock.calls.map((c) => c.slice(2, 4))).toEqual([
-    ["/home/a/talk.pdf", true],
+    [{ k: "Utf8", v: "/home/a/talk.pdf" }, true],
   ]);
 });
 
@@ -401,8 +414,8 @@ test("pictures_of_several_slides_are_numbered_after_the_name_given", async () =>
   await exportAllPictures();
   // The hidden slide is left out, and the others keep their numbers.
   expect(ipc.slidesExportPicture.mock.calls.map((c) => c.slice(0, 5))).toEqual([
-    [7, 256, "/home/a/talk-1.png", 1920, false],
-    [7, 258, "/home/a/talk-3.png", 1920, false],
+    [7, 256, { k: "Utf8", v: "/home/a/talk-1.png" }, 1920, false],
+    [7, 258, { k: "Utf8", v: "/home/a/talk-3.png" }, 1920, false],
   ]);
 });
 
@@ -465,4 +478,22 @@ test("the_answer_is_not_kept_after_closing", async () => {
   cleanup();
   await settle();
   expect(macrosAllowed(7)).toBe(false);
+});
+
+test("an_export_goes_to_a_name_with_bytes_that_are_not_text", async () => {
+  ipc.slidesExportPdf.mockResolvedValue({});
+  ipc.slidesExportPicture.mockResolvedValue({});
+  const named = (name: string): WirePath => ({ k: "Bytes", v: btoa(`/home/a/\xff${name}`) });
+  const here = { kind: "tab" as const, window: "main", tab_id: "t1" };
+  await exportPdf(here, 7, pdfChoice as PageChoice, named(".pdf"), null, 1);
+  expect(ipc.slidesExportPdf).toHaveBeenCalledWith(7, pdfChoice, named(".pdf"), false, 1);
+  const two = [
+    { id: 256, number: 1 },
+    { id: 257, number: 2 },
+  ];
+  await exportPictures(here, 7, two, 2, 800, "png", named(".png"), null, 2);
+  expect(ipc.slidesExportPicture.mock.calls.map((c) => c[2])).toEqual([
+    named("-1.png"),
+    named("-2.png"),
+  ]);
 });
