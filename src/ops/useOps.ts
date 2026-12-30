@@ -256,7 +256,10 @@ export const useOps = create<OpsState>()((set, get) => ({
       await flushPlaces();
       // A document that could not follow (its new path is open in another place) is told so by
       // the backend in its own window, and its tab says what became of it.
-      await docMoved(pairs);
+      const { places } = await docMoved(pairs);
+      if (places) {
+        get().notify(`The saved places of the renamed files were not moved: ${errorText(places)}`);
+      }
     } catch (e) {
       get().notify(
         `Tabs open on the renamed files may not follow them: ${errorText(toWireError(e))}`

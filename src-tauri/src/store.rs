@@ -2119,31 +2119,19 @@ impl Store {
 
     /// Moves the places kept under `from` to the same place under `to`, for a file or a folder
     /// renamed or moved inside Kern, so a closed file opens where it was left under its new name.
-    /// Whatever was kept at or under `to` before is forgotten first: it was for a file that is no
-    /// longer there. Entries keep their order. Equal paths, or none kept under `from`, change
-    /// nothing. Only whole path components match, so `dir` does not take `dir2`.
     pub fn place_move(&self, from: &WirePath, to: &WirePath) -> Result<Loaded<()>, WireError> {
-        let (from, to) = (from.to_path_buf()?, to.to_path_buf()?);
+        self.place_move_all(vec![(from.to_path_buf()?, to.to_path_buf()?)])
+    }
+
+    /// `place_move` for several renames or moves at once, written in one update. The pairs apply
+    /// in order. Entries keep their order. An entry is dropped only when it is exactly a `to` that
+    /// a moved entry does not take, or when a moved entry takes its path: a file already at a
+    /// destination is replaced, and nothing else under the destination is touched.
+    pub fn place_move_all(&self, moves: Vec<(PathBuf, PathBuf)>) -> Result<Loaded<()>, WireError> {
         let done = self.places.update(|places| {
-            if from == to {
-                return Ok(false);
-            }
-            let before = places.entries.len();
-            places.entries.retain(|e| !path_under(&e.path, &to));
-            let mut changed = places.entries.len() != before;
-            for entry in &mut places.entries {
-                let Ok(stored) = entry.path.to_path_buf() else {
-                    continue;
-                };
-                if let Ok(rest) = stored.strip_prefix(&from) {
-                    let moved = if rest.as_os_str().is_empty() {
-                        to.clone()
-                    } else {
-                        to.join(rest)
-                    };
-                    entry.path = WirePath::from(moved.as_path());
-                    changed = true;
-                }
+            let mut changed = false;
+            for (from, to) in &moves {
+                changed |= move_entries(&mut places.entries, from, to);
             }
             Ok(changed)
         })?;
@@ -2352,8 +2340,39 @@ fn same_path(stored: &WirePath, key: &Path) -> bool {
 }
 
 /// Whether `stored` is `dir` or lies under it, by whole path components.
-fn path_under(stored: &WirePath, dir: &Path) -> bool {
-    stored.to_path_buf().is_ok_and(|p| p.starts_with(dir))
+/// Applies one `from` to `to` move to `entries`; true when anything changed.
+fn move_entries(entries: &mut Vec<PlaceEntry>, from: &Path, to: &Path) -> bool {
+    if from == to {
+        return false;
+    }
+    let mut moved = vec![false; entries.len()];
+    let mut taken: Vec<PathBuf> = Vec::new();
+    for (i, entry) in entries.iter_mut().enumerate() {
+        let Ok(stored) = entry.path.to_path_buf() else {
+            continue;
+        };
+        if let Ok(rest) = stored.strip_prefix(from) {
+            let new = if rest.as_os_str().is_empty() {
+                to.to_path_buf()
+            } else {
+                to.join(rest)
+            };
+            entry.path = WirePath::from(new.as_path());
+            taken.push(new);
+            moved[i] = true;
+        }
+    }
+    if taken.is_empty() {
+        return false;
+    }
+    let mut i = 0;
+    entries.retain(|e| {
+        let keep =
+            moved[i] || (!same_path(&e.path, to) && !taken.iter().any(|t| same_path(&e.path, t)));
+        i += 1;
+        keep
+    });
+    true
 }
 
 /// The mount directory `path` lies on, when it is under one of `layouts`.

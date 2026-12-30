@@ -14,6 +14,8 @@ use std::time::Duration;
 
 use common::{env, env_with, invoke, tab, wait_for, wp, Answer, QUIET};
 use kern_lib::open::{FileId, Location, Stat};
+use kern_lib::store::{Place, TextPlace};
+use kern_lib::store_cmds::StoreState;
 use kern_lib::windows::{
     page_reloading, WindowState, EVENT_ADOPT_CANCELLED, EVENT_ADOPT_DOC, EVENT_CLOSE_REQUESTED,
     EVENT_DOC_MOVED, EVENT_DOC_MOVED_ONTO_OPEN, EVENT_DOC_RELEASED, EVENT_OPEN, EVENT_OPEN_ERROR,
@@ -2340,4 +2342,26 @@ fn a_document_kept_in_another_window_is_told_there() {
         events_for(&e, "main", EVENT_DOC_MOVED_ONTO_OPEN),
         Vec::<Value>::new()
     );
+}
+
+#[test]
+fn a_kept_place_moves_with_its_document_before_the_tab_is_told() {
+    let e = env(Duration::from_secs(5));
+    let (a, b) = (e.text("a.txt"), e.text("b.txt"));
+    e.with_main();
+    register(&e, "main", "t1", &a);
+    let store = e.app.state::<StoreState>().store().unwrap();
+    let mut place = Place::default();
+    place.text = Some(TextPlace {
+        top: 7.5,
+        line: 2,
+        column: 1,
+    });
+    store.place_put(&wp(&a), &place).unwrap();
+
+    let out = moved(&e, "main", &[(&a, &b)]);
+    assert_eq!(out["places"], Value::Null);
+    assert_eq!(store.place_get(&wp(&a)).unwrap().value, None);
+    assert_eq!(store.place_get(&wp(&b)).unwrap().value, Some(place));
+    assert_eq!(moves_for(&e, "main").len(), 1);
 }

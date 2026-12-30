@@ -2304,6 +2304,50 @@ fn a_place_moves_with_a_file_renamed_or_moved_inside_kern() {
 }
 
 #[test]
+fn a_folder_moved_onto_an_existing_one_keeps_the_places_already_there() {
+    let e = env();
+    let s = store(&e);
+    let under = |p: &str| wp(&e.files.join(p));
+
+    // The folder's files move in; a file already in the destination keeps its place.
+    s.place_put(&under("src/Notes/new.txt"), &text_at(1.0))
+        .unwrap();
+    s.place_put(&under("Notes/old.txt"), &text_at(2.0)).unwrap();
+    s.place_move(&under("src/Notes"), &under("Notes")).unwrap();
+    assert_eq!(
+        s.place_get(&under("Notes/new.txt")).unwrap().value,
+        Some(text_at(1.0))
+    );
+    assert_eq!(
+        s.place_get(&under("Notes/old.txt")).unwrap().value,
+        Some(text_at(2.0))
+    );
+    assert_eq!(
+        s.place_get(&under("src/Notes/new.txt")).unwrap().value,
+        None
+    );
+}
+
+#[test]
+fn a_folder_moved_onto_its_own_name_keeps_the_places_it_moves() {
+    let e = env();
+    let s = store(&e);
+    let under = |p: &str| wp(&e.files.join(p));
+
+    // "x/x" moved onto "x": the place of the file moves to "x"; a place kept at "x" for the
+    // file that was there goes, and nothing else is lost.
+    s.place_put(&under("x/x"), &text_at(3.0)).unwrap();
+    s.place_put(&under("x/y"), &text_at(4.0)).unwrap();
+    s.place_move(&under("x/x"), &under("x")).unwrap();
+    assert_eq!(s.place_get(&under("x")).unwrap().value, Some(text_at(3.0)));
+    assert_eq!(s.place_get(&under("x/x")).unwrap().value, None);
+    assert_eq!(
+        s.place_get(&under("x/y")).unwrap().value,
+        Some(text_at(4.0))
+    );
+}
+
+#[test]
 fn keys_of_a_newer_kern_in_the_places_are_kept() {
     let e = env();
     let file = e.files.join("a.txt");

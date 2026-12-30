@@ -43,7 +43,7 @@ use crate::open::{
     Target, PDF_MIME,
 };
 use crate::store::SessionTab;
-use crate::store_cmds::{announce_corrupt, StoreState};
+use crate::store_cmds::{announce_corrupt, blocking, StoreState};
 
 pub const EVENT_OPEN: &str = "kern://open";
 /// A document was let go of by the place that held it (a tab closed, a window went): every
@@ -1766,39 +1766,46 @@ pub struct MovedPair {
     to: WirePath,
 }
 
-/// What `doc_moved` did not do: the documents whose new path is open already.
+/// What `doc_moved` did not do: the documents whose new path is open already. `places` is the
+/// error, if any, from moving the kept places; the tabs were still told.
 #[derive(Serialize)]
 pub struct DocsMoved {
     kept: Vec<WirePath>,
+    places: Option<WireError>,
 }
 
 /// Files were renamed or moved inside Kern. Every open document at a `from`, or under it when it
 /// is a folder, is registered under its new path at the same place, and the window that holds it
 /// is told (`EVENT_DOC_MOVED`) so the tab follows the file. A document whose new path is open
 /// already stays registered where it was, its window is told (`EVENT_DOC_MOVED_ONTO_OPEN`), and
-/// it is returned in `kept`. The place kept for each moved file, closed or open, moves with it
-/// before any window is told, so a tab that follows writes its place under the new path.
+/// it is returned in `kept`. The places kept for the moved files, closed or open, move with them
+/// in one update before any window is told, so a tab that follows writes its place under the new
+/// path. A failure to move the places is returned in `places`; the tabs are still told.
 #[tauri::command]
-pub fn doc_moved<R: Runtime>(
+pub async fn doc_moved<R: Runtime>(
     app: AppHandle<R>,
     pairs: Vec<MovedPair>,
 ) -> Result<DocsMoved, WireError> {
+    let mut paths = Vec::with_capacity(pairs.len());
+    for pair in &pairs {
+        paths.push((pair.from.to_path_buf()?, pair.to.to_path_buf()?));
+    }
+    let mut places = None;
+    if let Some(stores) = app.try_state::<StoreState>() {
+        let moved = match stores.store() {
+            Ok(store) => blocking(move || store.place_move_all(paths)).await,
+            Err(e) => Err(e),
+        };
+        match moved {
+            Ok(loaded) => announce_corrupt(&app, &loaded.corrupt),
+            Err(e) => places = Some(e),
+        }
+    }
     let st = state(&app)?;
     let mut kept = Vec::new();
     let mut unsent = None;
     for pair in pairs {
         let (from, to) = (pair.from.to_path_buf()?, pair.to.to_path_buf()?);
-        if let Some(stores) = app.try_state::<StoreState>() {
-            let moved = stores
-                .store()
-                .and_then(|s| s.place_move(&pair.from, &pair.to));
-            match moved {
-                Ok(loaded) => announce_corrupt(&app, &loaded.corrupt),
-                Err(e) => {
-                    unsent.get_or_insert(e);
-                }
-            }
-        }
         let done = st.open.retarget(&from, &to);
         let told = done
             .moved
@@ -1820,7 +1827,7 @@ pub fn doc_moved<R: Runtime>(
     }
     match unsent {
         Some(e) => Err(e),
-        None => Ok(DocsMoved { kept }),
+        None => Ok(DocsMoved { kept, places }),
     }
 }
 

@@ -681,6 +681,17 @@ test("a_failure_to_tell_the_backend_is_said_not_swallowed", async () => {
   ]);
 });
 
+test("a_failure_to_move_the_saved_places_is_said_apart_from_the_tabs", async () => {
+  ipc.docMoved.mockResolvedValue({
+    kept: [],
+    places: err("Internal", "places.json could not be written"),
+  });
+  await useOps.getState().documentsMoved([{ from: p("/a/x.txt"), to: p("/a/y.txt") }]);
+  expect(noticeText()).toEqual([
+    "The saved places of the renamed files were not moved: Internal: places.json could not be written",
+  ]);
+});
+
 test("a_move_that_ends_tells_the_backend_what_moved_and_where", async () => {
   ipc.docMoved.mockResolvedValue({ kept: [] });
   ipc.startOp.mockResolvedValueOnce(7);
