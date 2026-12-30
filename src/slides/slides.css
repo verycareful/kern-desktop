@@ -313,6 +313,21 @@
 }
 
 /* The text tools over the slide (TextToolbar.tsx). */
+.kern-shape-gallery {
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.kern-shape-gallery section {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.kern-shape-gallery h3 {
+  flex-basis: 100%;
+}
+
 .kern-slide-tools {
   display: flex;
   flex-wrap: wrap;

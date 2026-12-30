@@ -57,6 +57,8 @@ export interface SlidesController {
   hasPassword(): boolean;
   /** Asks how large a new table is to be. */
   openTable(): void;
+  /** Offers every preset shape to insert. */
+  openShapes(): void;
   /** Shows or hides the panel of objects and their settings. */
   togglePanel(): void;
   /** Opens a panel or a dialog of rich content, or closes it when it is the one open. */

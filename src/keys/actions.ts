@@ -2352,6 +2352,8 @@ function slideRich(
 
 /** The fewest objects whose gaps can be made equal. */
 const DISTRIBUTED_LEAST = 3;
+/** Merging takes two shapes or more. */
+const MERGED_LEAST = 2;
 
 // What is done to objects picked whole; each is in the menu.
 function slideObject(
@@ -2590,12 +2592,29 @@ const slideTextActions: Action[] = [
       (s) => s.chosenCount() >= DISTRIBUTED_LEAST
     )
   ),
+  ...(
+    [
+      ["union", "Union shapes"],
+      ["combine", "Combine shapes"],
+      ["fragment", "Fragment shapes"],
+      ["intersect", "Intersect shapes"],
+      ["subtract", "Subtract shapes"],
+    ] as const
+  ).map(([how, label]) =>
+    slideObject(
+      `merge.${how}`,
+      label,
+      (s) => s.merge(how),
+      (s) => s.chosenCount() >= MERGED_LEAST
+    )
+  ),
   slideInsert("textBox", "Insert text box", (s) => s.insertObject({ kind: "textBox" })),
   ...SHAPES.map(([preset, name]) =>
     slideInsert(`shape.${preset}`, `Insert ${name.toLowerCase()}`, (s) =>
       s.insertObject({ kind: "shape", preset })
     )
   ),
+  slideInsert("gallery", "Insert shape…", (_, d) => d.openShapes()),
   slideInsert("line", "Insert line", (s) => s.insertObject({ kind: "line" })),
   slideInsert("picture", "Insert picture…", (s) => s.insertPicture()),
   slideInsert("model", "Insert 3D model…", (s) => s.insertModel()),

@@ -248,6 +248,9 @@ export type ListKind =
 export type SlideLink =
   { url: string } | { slide: number } | "nextSlide" | "previousSlide" | "firstSlide" | "lastSlide";
 
+/** How shapes are made into one, as PowerPoint names it. */
+export type MergeKind = "union" | "combine" | "fragment" | "intersect" | "subtract";
+
 /** Where an object goes among the others. */
 export type Depth = "front" | "back" | "forward" | "backward";
 
@@ -381,6 +384,9 @@ export type ObjectOp =
   | { type: "align"; shapes: number[]; edge: Edge; toSlide: boolean }
   | { type: "distribute"; shapes: number[]; across: boolean; toSlide: boolean }
   | { type: "group"; shapes: number[] }
+  | { type: "merge"; shapes: number[]; how: MergeKind }
+  /** Keeps no more of each picture than `dpi` pixels to the inch of what is shown. */
+  | { type: "compressPictures"; shapes: number[]; dpi: number }
   | { type: "ungroup"; shape: number }
   /** Degrees clockwise, about each object's own middle. */
   | { type: "rotate"; shapes: number[]; by: number }

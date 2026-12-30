@@ -68,6 +68,14 @@ export function NameSection(props: { layer: SlideLayer; onChange(ops: ObjectOp[]
   );
 }
 
+/** The resolutions PowerPoint offers to compress to, in pixels to the inch. */
+const RESOLUTIONS = [
+  ["330", "330 ppi"],
+  ["220", "220 ppi"],
+  ["150", "150 ppi"],
+  ["96", "96 ppi"],
+] as const;
+
 const TONES = [
   ["", "As it is"],
   ["grayscale", "Grayscale"],
@@ -81,6 +89,7 @@ export function PictureSection(props: { layer: SlideLayer; onChange(ops: ObjectO
   const [contrast, setContrast] = useState("0");
   const [transparency, setTransparency] = useState("0");
   const [tone, setTone] = useState("");
+  const [dpi, setDpi] = useState<string>("220");
   const [crop, setCrop] = useState(["0", "0", "0", "0"]);
   const side = (i: number, label: string) => (
     <NumberField
@@ -140,6 +149,14 @@ export function PictureSection(props: { layer: SlideLayer; onChange(ops: ObjectO
         {side(1, "From the top (%)")}
         {side(2, "From the right (%)")}
         {side(3, "From the bottom (%)")}
+      </Section>
+      <Section
+        title="Resolution"
+        onApply={() =>
+          props.onChange([{ type: "compressPictures", shapes: [shape], dpi: Number(dpi) }])
+        }
+      >
+        <SelectField label="Keep at most" value={dpi} onChange={setDpi} options={RESOLUTIONS} />
       </Section>
     </>
   );

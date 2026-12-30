@@ -49,6 +49,7 @@ const controller = (): SlidesController => ({
   openOutput: vi.fn(),
   removePassword: vi.fn(),
   hasPassword: vi.fn(() => false),
+  openShapes: vi.fn(),
 });
 
 const IDS = [

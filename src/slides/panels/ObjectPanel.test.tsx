@@ -6,6 +6,7 @@ import type { ObjectDetails, SlideLayer, SlideObject } from "../../ipc";
 import { holding } from "../object-model";
 import type { TextSession, TextView } from "../text-session";
 import { ObjectPanel } from "./ObjectPanel";
+import { PictureSection } from "./ObjectSections";
 
 const ipc = vi.hoisted(() => ({
   slidesObjects: vi.fn(),
@@ -176,4 +177,13 @@ test("the_3d_format_writes_to_the_picked_shapes", async () => {
   expect(session.changeObjects).toHaveBeenCalledWith([
     { type: "setThreeD", shapes: [2], change: { type: "set", depth: 12 } },
   ]);
+});
+
+test("a_picture_is_compressed_at_the_resolution_chosen", () => {
+  const onChange = vi.fn();
+  render(<PictureSection layer={{ id: 2 } as SlideLayer} onChange={onChange} />);
+  const box = section("Resolution");
+  fireEvent.change(box.getByLabelText("Keep at most"), { target: { value: "150" } });
+  fireEvent.click(box.getByRole("button", { name: "Apply" }));
+  expect(onChange).toHaveBeenCalledWith([{ type: "compressPictures", shapes: [2], dpi: 150 }]);
 });

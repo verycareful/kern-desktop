@@ -766,6 +766,26 @@ test("the_menu_aligns_and_distributes_what_is_picked", async () => {
   unmount();
 });
 
+test("the_menu_merges_the_picked_objects_as_asked", async () => {
+  const { unmount } = await intoBoth();
+  act(() => void runAction(getAction("slides.object.merge.subtract"), currentContext()));
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
+  expect(ops()).toEqual([{ type: "merge", shapes: [2, 3], how: "subtract" }]);
+  unmount();
+});
+
+test("any_preset_shape_is_inserted_from_the_gallery", async () => {
+  const { unmount } = await intoText();
+  act(() => void runAction(getAction("slides.insert.gallery"), currentContext()));
+  fireEvent.click(await screen.findByRole("button", { name: "Cloud" }));
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
+  expect(ops()).toEqual([
+    { type: "insertShape", geometry: { preset: "cloud" }, at: [444, 234, 72, 72] },
+  ]);
+  expect(screen.queryByTestId("slide-shape-gallery")).toBeNull();
+  unmount();
+});
+
 test("ctrl_c_and_ctrl_v_copy_objects_and_pick_what_is_pasted", async () => {
   ipc.slidesCopy.mockResolvedValue({});
   const { input, unmount } = await intoObject();

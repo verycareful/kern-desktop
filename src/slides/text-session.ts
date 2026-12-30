@@ -50,6 +50,7 @@ import {
   type Depth,
   type Guide,
   type Edge,
+  type MergeKind,
   type ObjectOp,
   type SlideBox,
 } from "../ipc";
@@ -568,6 +569,16 @@ export class TextSession {
   /** Mirrors the picked objects. */
   flip(horizontal: boolean): void {
     this.onChosen((shapes) => ({ type: "flip", shapes, horizontal }));
+  }
+
+  /** Makes the picked shapes into one, or into the pieces they cut one another into. */
+  merge(how: MergeKind): void {
+    this.run(async () => {
+      const layers = this.chosen();
+      if (layers.length < 2) return;
+      const op: ObjectOp = { type: "merge", shapes: shapesOf(layers), how };
+      if (await this.objects(op)) this.select({ kind: "none" });
+    });
   }
 
   /** Lines the picked objects up; one alone with the slide. */

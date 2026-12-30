@@ -57,6 +57,7 @@ import { SlideCanvas } from "./SlideCanvas";
 import { useSlideFind } from "./slide-find";
 import { SlideFindBar } from "./SlideFindBar";
 import { TableDialog } from "./TableDialog";
+import { ShapeDialog } from "./ShapeDialog";
 import { SlideMenu } from "./SlideMenu";
 import { SlideNotes } from "./SlideNotes";
 import {
@@ -357,6 +358,7 @@ function DeckBody({
   const [replacing, setReplacing] = useState(0);
   const [linking, setLinking] = useState(false);
   const [sizing, setSizing] = useState(false);
+  const [shaping, setShaping] = useState(false);
   const [dialog, setDialog] = useState<"size" | "background" | null>(null);
   const [securing, setSecuring] = useState(false);
   const [output, setOutput] = useState<OutputKind | null>(null);
@@ -667,6 +669,7 @@ function DeckBody({
         openReplace: () => setReplacing((n) => n + 1),
         openLink: () => setLinking(true),
         openTable: () => setSizing(true),
+        openShapes: () => setShaping(true),
         askPassword: () => setSecuring(true),
         openOutput: (kind) => setOutput(kind),
         removePassword: () => {
@@ -978,6 +981,12 @@ function DeckBody({
             )
           }
           onClose={() => setDialog(null)}
+        />
+      )}
+      {active && shaping && (
+        <ShapeDialog
+          onInsert={(preset) => session?.insertObject({ kind: "shape", preset })}
+          onClose={() => setShaping(false)}
         />
       )}
       {active && sizing && (
