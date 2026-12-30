@@ -23,7 +23,16 @@ const FORMATS = [
   "3:05:09 PM",
 ].map((example, n) => [`datetime${n + 1}`, example] as const);
 
+/** What the dialog sets: the slides, or the pages of notes and handouts. */
+type Pages = "slide" | "notes";
+
+const PAGES = [
+  ["slide", "Slides"],
+  ["notes", "Notes pages and handouts"],
+] as const;
+
 export function HeaderFooterDialog(props: RichProps) {
+  const [pages, setPages] = useState<Pages>("slide");
   const read = useRead(`${props.handle}/${props.slide}`, 0, () =>
     slidesHeaderFooter(props.handle, props.slide)
   );
@@ -36,13 +45,25 @@ export function HeaderFooterDialog(props: RichProps) {
     >
       <h2 className="kern-modal-title">Header and footer</h2>
       {read.error && <p role="alert">{read.error}</p>}
-      {read.value && <FooterForm {...props} was={read.value.slide} />}
+      <fieldset>
+        <legend className="kern-visually-hidden">Pages</legend>
+        {PAGES.map(([id, label]) => (
+          <label key={id} className="kern-modal-text">
+            <input type="radio" checked={pages === id} onChange={() => setPages(id)} />
+            {label}
+          </label>
+        ))}
+      </fieldset>
+      {read.value && <FooterForm key={pages} {...props} pages={pages} was={read.value[pages]} />}
     </Modal>
   );
 }
 
-function FooterForm(props: RichProps & { was: FooterSettings }) {
+function FooterForm(props: RichProps & { pages: Pages; was: FooterSettings }) {
   const { was } = props;
+  const notes = props.pages === "notes";
+  const [headed, setHeaded] = useState(was.header !== undefined);
+  const [header, setHeader] = useState(was.header ?? "");
   const [dated, setDated] = useState<"off" | "auto" | "fixed">(was.date?.type ?? "off");
   const [format, setFormat] = useState(
     was.date?.type === "auto" ? was.date.format : FORMATS[0]![0]
@@ -56,7 +77,7 @@ function FooterForm(props: RichProps & { was: FooterSettings }) {
   const apply = (slides?: number[]) => {
     const settings: FooterSettings = {
       number,
-      hideOnTitle,
+      ...(notes ? { header: headed ? header : undefined } : { hideOnTitle }),
       footer: footed ? footer : undefined,
       date:
         dated === "off"
@@ -67,7 +88,9 @@ function FooterForm(props: RichProps & { was: FooterSettings }) {
     };
     void props.session.send({
       type: "slides",
-      op: { type: "setHeaderFooter", slides, settings },
+      op: notes
+        ? { type: "setNotesHeaderFooter", settings }
+        : { type: "setHeaderFooter", slides, settings },
     });
     props.onClose();
   };
@@ -120,7 +143,16 @@ function FooterForm(props: RichProps & { was: FooterSettings }) {
           onChange={(e) => setDay(e.target.value)}
         />
       )}
-      {tick("Slide number", number, setNumber)}
+      {notes && tick("Header", headed, setHeaded)}
+      {notes && headed && (
+        <input
+          aria-label="Header text"
+          className="kern-modal-input"
+          value={header}
+          onChange={(e) => setHeader(e.target.value)}
+        />
+      )}
+      {tick(notes ? "Page number" : "Slide number", number, setNumber)}
       {tick("Footer", footed, setFooted)}
       {footed && (
         <input
@@ -130,14 +162,16 @@ function FooterForm(props: RichProps & { was: FooterSettings }) {
           onChange={(e) => setFooter(e.target.value)}
         />
       )}
-      {tick("Not on the title slide", hideOnTitle, setHideOnTitle)}
+      {!notes && tick("Not on the title slide", hideOnTitle, setHideOnTitle)}
       <div className="kern-modal-actions">
         <button type="submit" className="kern-button">
           Apply to all
         </button>
-        <button type="button" className="kern-button" onClick={() => apply([props.slide])}>
-          Apply to this slide
-        </button>
+        {!notes && (
+          <button type="button" className="kern-button" onClick={() => apply([props.slide])}>
+            Apply to this slide
+          </button>
+        )}
         <button type="button" className="kern-button" onClick={props.onClose}>
           Cancel
         </button>

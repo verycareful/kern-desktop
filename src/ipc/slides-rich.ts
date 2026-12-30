@@ -53,8 +53,10 @@ export interface EquationEdit {
 
 export type DateShown = { type: "auto"; format: string } | { type: "fixed"; text: string };
 
-/** What a slide's footer row shows; a field left out is off. */
+/** What a slide's footer row, or a notes page, shows; a field left out is off. */
 export interface FooterSettings {
+  /** Notes pages and handouts only. */
+  header?: string;
   footer?: string;
   number?: boolean;
   date?: DateShown;
@@ -62,7 +64,9 @@ export interface FooterSettings {
 }
 
 export const slidesHeaderFooter = (handle: SlidesHandle, slide: number) =>
-  invoke<{ slide: FooterSettings }>(cmd("slides_header_footer"), { request: { handle, slide } });
+  invoke<{ slide: FooterSettings; notes: FooterSettings }>(cmd("slides_header_footer"), {
+    request: { handle, slide },
+  });
 
 export interface Named {
   id: string;
@@ -214,5 +218,7 @@ export type RichEdit =
   | {
       type: "slides";
       /** No `slides` means every one, with the masters and layouts. */
-      op: { type: "setHeaderFooter"; slides?: number[]; settings: FooterSettings };
+      op:
+        | { type: "setHeaderFooter"; slides?: number[]; settings: FooterSettings }
+        | { type: "setNotesHeaderFooter"; settings: FooterSettings };
     };
