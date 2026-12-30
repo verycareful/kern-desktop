@@ -45,6 +45,7 @@
     "allow-pick-picture",
     "allow-pick-captions",
     "allow-pick-model",
+    "allow-pick-media",
     "kernkraft-tauri:allow-slides-add-caption",
     "kernkraft-tauri:allow-slides-media",
     "allow-pick-save-pdf",

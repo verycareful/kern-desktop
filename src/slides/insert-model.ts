@@ -43,11 +43,20 @@ export function pictureBox(slide: SlideSize, width: number, height: number): Sli
 
 /** The share of the slide's shorter side the box of a new 3-D model takes. */
 const MODEL_SHARE = 1 / 2;
+const MEDIA_SHARE = 1 / 2;
+const SOUND_ICON_PT = 48;
 
 /** The box of a new 3-D model: a square mid slide, which the engine fits the model into. */
 export function modelBox(slide: SlideSize): SlideBox {
   const side = Math.min(slide.width, slide.height) * MODEL_SHARE;
   return middle(slide, side, side);
+}
+
+/** The box of a new video: 16:9 and `MEDIA_SHARE` of the slide's width. A sound is an icon. */
+export function mediaBox(slide: SlideSize, video: boolean): SlideBox {
+  if (!video) return middle(slide, SOUND_ICON_PT, SOUND_ICON_PT);
+  const width = slide.width * MEDIA_SHARE;
+  return middle(slide, width, (width * 9) / 16);
 }
 
 const middle = (slide: SlideSize, width: number, height: number): SlideBox => [

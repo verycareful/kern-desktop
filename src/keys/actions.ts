@@ -2617,6 +2617,7 @@ const slideTextActions: Action[] = [
   slideInsert("gallery", "Insert shape…", (_, d) => d.openShapes()),
   slideInsert("line", "Insert line", (s) => s.insertObject({ kind: "line" })),
   slideInsert("picture", "Insert picture…", (s) => s.insertPicture()),
+  slideInsert("media", "Insert video or audio…", (s) => s.insertMedia()),
   slideInsert("model", "Insert 3D model…", (s) => s.insertModel()),
   slideInsert("table", "Insert table…", (_, d) => d.openTable()),
   ...(
@@ -2656,6 +2657,7 @@ const slideTextActions: Action[] = [
   slideRich("equation", "Equation…", "Insert", ["Alt+="], true),
   slideRich("ink", "Draw with ink", "Insert", [], true),
   slideRich("master", "Master view and themes", "View", []),
+  slideRich("media", "Playback of a video or sound…", "Insert", []),
   slideRich("captions", "Captions of a video or sound…", "Insert", []),
   slideRich("animation", "Transitions and animations", "View", ["Ctrl+Alt+A"]),
   slideRich("chart", "Chart…", "Insert", [], true),

@@ -33,6 +33,12 @@ const PICTURE_EXTENSIONS: &[&str] = &[
     "TIFF",
 ];
 
+/// The kinds of video and sound a presentation takes, as kernkraft names a format by its ending.
+const MEDIA_EXTENSIONS: &[&str] = &[
+    "mp4", "MP4", "m4v", "M4V", "mov", "MOV", "wmv", "WMV", "avi", "AVI", "webm", "WEBM", "mkv",
+    "MKV", "mp3", "MP3", "wav", "WAV", "m4a", "M4A", "aac", "AAC", "wma", "WMA", "ogg", "OGG",
+];
+
 /// A chosen picture and its size in pixels, which gives the object its proportion.
 #[derive(Debug, serde::Serialize)]
 pub struct PickedPicture {
@@ -114,6 +120,19 @@ pub async fn pick_model<R: Runtime>(
     title: String,
 ) -> Result<Option<WirePath>, WireError> {
     let builder = start_in(&window, &title, &None)?.add_filter("3D models", &["glb", "GLB"]);
+    builder
+        .blocking_pick_file()
+        .map(|picked| path_of(picked).map(|path| WirePath::from(path.as_path())))
+        .transpose()
+}
+
+/// Asks for one video or sound file. `None` when the chooser is closed.
+#[tauri::command]
+pub async fn pick_media<R: Runtime>(
+    window: WebviewWindow<R>,
+    title: String,
+) -> Result<Option<WirePath>, WireError> {
+    let builder = start_in(&window, &title, &None)?.add_filter("Video and sound", MEDIA_EXTENSIONS);
     builder
         .blocking_pick_file()
         .map(|picked| path_of(picked).map(|path| WirePath::from(path.as_path())))

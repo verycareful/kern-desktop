@@ -92,6 +92,7 @@ fn env(label: &str) -> Env {
             kern_lib::pick::pick_picture,
             kern_lib::pick::pick_captions,
             kern_lib::pick::pick_model,
+            kern_lib::pick::pick_media,
             kern_lib::slide_picture::paste_picture_stage,
             kern_lib::slide_picture::paste_picture_discard,
             kern_lib::slide_picture::picture_size,
@@ -1314,13 +1315,14 @@ const PDF_VIEW_COMMANDS: [&str; 16] = [
 const PDF_FILE_COMMANDS: [&str; 3] = ["pdf_merge", "pdf_extract", "pdf_split"];
 
 /// Kern's own file chooser commands (pick.rs), which the page operations use to name files.
-const PICK_COMMANDS: [&str; 6] = [
+const PICK_COMMANDS: [&str; 7] = [
     "pick_pdfs",
     "pick_folder",
     "pick_save_pdf",
     "pick_picture",
     "pick_captions",
     "pick_model",
+    "pick_media",
 ];
 
 /// What putting a picture on a slide calls beyond the chooser: the clipboard's picture, staged and
@@ -2035,6 +2037,29 @@ fn the_show_window_may_read_a_slides_words() {
                 .and_then(|err| err.as_str().map(|s| s.contains("not allowed")))
                 .unwrap_or(false);
             assert!(!refused, "{label} may not call {command}");
+        }
+    }
+}
+
+/// What a deck's clips add: putting a video or sound on a slide and giving it a still picture.
+const SLIDES_CLIP_COMMANDS: [&str; 2] = ["slides_insert_media", "slides_set_poster"];
+
+#[test]
+fn only_the_windows_that_edit_decks_may_add_clips() {
+    for (label, allowed) in [
+        ("doc-1", true),
+        ("editor-1", true),
+        ("show", false),
+        ("settings", false),
+    ] {
+        let e = env(label);
+        for cmd in SLIDES_CLIP_COMMANDS {
+            let answered = invoke(&e, &kernkraft(cmd), json!({}));
+            let refused = answered
+                .err()
+                .and_then(|err| err.as_str().map(|s| s.contains("not allowed")))
+                .unwrap_or(false);
+            assert_eq!(!refused, allowed, "{label} {cmd}");
         }
     }
 }

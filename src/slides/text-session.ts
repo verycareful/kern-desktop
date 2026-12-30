@@ -19,7 +19,10 @@ import {
   slidesInsertPicture,
   slidesInsertModel,
   slidesModelInfo,
+  pickMedia,
   pickModel,
+  slidesInsertMedia,
+  displayPath,
   type Turns,
   pickPicture,
   pictureSize,
@@ -89,7 +92,17 @@ import {
   holding,
   snapped,
 } from "./object-model";
-import { insertion, modelBox, pictureBox, type Insertion, type SlideSize } from "./insert-model";
+import {
+  insertion,
+  mediaBox,
+  modelBox,
+  pictureBox,
+  type Insertion,
+  type SlideSize,
+} from "./insert-model";
+import { extensionOf } from "../files/file-type";
+/** The endings of the files a clip shows as a picture that moves. */
+const VIDEO_ENDINGS = ["mp4", "m4v", "mov", "wmv", "avi", "webm", "mkv"];
 import {
   blockOf,
   inCell,
@@ -684,6 +697,21 @@ export class TextSession {
   }
 
   /** Asks for a 3-D model file and puts it in the middle of the slide in view. */
+  /** Asks for a video or sound file and puts it mid slide. */
+  insertMedia(): void {
+    this.run(async () => {
+      if (this.refused()) return;
+      const path = await pickMedia("Insert video or audio");
+      if (!path) return;
+      const slide = this.host.slide();
+      const video = VIDEO_ENDINGS.includes(extensionOf(displayPath(path)));
+      const at = mediaBox(this.host.size(), video);
+      await this.adding(slide, () =>
+        this.put(() => slidesInsertMedia(this.host.handle, slide, path, at))
+      );
+    });
+  }
+
   insertModel(): void {
     this.run(async () => {
       if (this.refused()) return;

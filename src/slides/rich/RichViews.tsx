@@ -12,6 +12,7 @@ import { MasterPanel } from "./MasterPanel";
 import { ModelPanel } from "./ModelPanel";
 import { InkPanel } from "./InkPanel";
 import { MacroPanel } from "./MacroPanel";
+import { MediaPanel } from "./MediaPanel";
 import { HeaderFooterDialog } from "./HeaderFooterDialog";
 import type { RichView } from "./rich-view";
 
@@ -36,6 +37,8 @@ export function RichViews({ open, ...props }: RichProps & { open: RichView }) {
   switch (open) {
     case "animation":
       return <AnimationPanel {...props} />;
+    case "media":
+      return <MediaPanel {...props} />;
     case "captions":
       return <CaptionsPanel {...props} />;
     case "comments":

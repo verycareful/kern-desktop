@@ -20,6 +20,8 @@ const ipc = vi.hoisted(() => ({
   slidesInsertPicture: vi.fn(),
   pickPicture: vi.fn(),
   pickModel: vi.fn(),
+  pickMedia: vi.fn(),
+  slidesInsertMedia: vi.fn(),
   slidesInsertModel: vi.fn(),
   slidesModelInfo: vi.fn(),
   slidesModelPicture: vi.fn(),
@@ -938,6 +940,28 @@ test("a_chosen_model_goes_mid_slide_half_as_high_as_the_slide", async () => {
   await waitFor(() => expect(ipc.slidesInsertModel).toHaveBeenCalledTimes(1));
   // A square half as high as the 960 by 540 slide, in its middle.
   expect(ipc.slidesInsertModel).toHaveBeenCalledWith(7, 256, file, [345, 135, 270, 270]);
+  unmount();
+});
+
+test("a_chosen_video_goes_mid_slide_half_as_wide_as_the_slide", async () => {
+  const file = p("/home/a/clip.MP4");
+  ipc.pickMedia.mockResolvedValue(file);
+  ipc.slidesInsertMedia.mockResolvedValue(answer({ undo: "insertMedia" }));
+  const { unmount } = await intoText();
+  act(() => void runAction(getAction("slides.insert.media"), currentContext()));
+  await waitFor(() => expect(ipc.slidesInsertMedia).toHaveBeenCalledTimes(1));
+  // 16:9, half the width of the 960 by 540 slide, in its middle.
+  expect(ipc.slidesInsertMedia).toHaveBeenCalledWith(7, 256, file, [240, 135, 480, 270]);
+  unmount();
+});
+
+test("a_chosen_sound_goes_mid_slide_as_an_icon", async () => {
+  ipc.pickMedia.mockResolvedValue(p("/home/a/chime.mp3"));
+  ipc.slidesInsertMedia.mockResolvedValue(answer({ undo: "insertMedia" }));
+  const { unmount } = await intoText();
+  act(() => void runAction(getAction("slides.insert.media"), currentContext()));
+  await waitFor(() => expect(ipc.slidesInsertMedia).toHaveBeenCalledTimes(1));
+  expect(ipc.slidesInsertMedia.mock.calls[0]![3]).toEqual([456, 246, 48, 48]);
   unmount();
 });
 

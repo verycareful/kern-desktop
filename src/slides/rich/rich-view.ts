@@ -13,4 +13,5 @@ export type RichView =
   | "animation"
   | "model"
   | "captions"
+  | "media"
   | "macros";

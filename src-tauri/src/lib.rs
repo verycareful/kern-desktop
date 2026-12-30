@@ -221,6 +221,7 @@ pub fn run() {
             pick::pick_picture,
             pick::pick_captions,
             pick::pick_model,
+            pick::pick_media,
             slide_picture::paste_picture_stage,
             slide_picture::paste_picture_discard,
             slide_picture::picture_size,

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
+import type { MediaChange } from "./slides-show";
 import type { TimingOp } from "./slides-show";
 import { invoke } from "./invoke";
 import type { SlideBox, SlidesChanged, SlidesHandle, TextPos, TextTarget } from "./slides";
@@ -187,7 +188,7 @@ export type RichEdit =
   | {
       type: "object";
       slide: number;
-      op: { type: "setMedia"; shape: number; change: { removeCaptions: true } };
+      op: { type: "setMedia"; shape: number; change: MediaChange | { removeCaptions: true } };
     }
   | { type: "design"; op: DesignOp }
   | { type: "object"; slide: number; op: InkOp }

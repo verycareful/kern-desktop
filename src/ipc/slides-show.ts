@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { emitTo, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { invoke, invokeBytes } from "./invoke";
-import type { SlidesChanged } from "./slides";
+import type { SlidesChanged, SlideBox } from "./slides";
 import type { StrokePoint } from "./slides-rich";
 import { currentWindowLabel } from "./window-label";
 import type { WirePath } from "./wire-path";
@@ -258,6 +258,19 @@ export interface MediaClip {
   captions: { label: string; language: string }[];
 }
 
+/** A change to how a clip plays (`setMedia`); what is left out stays. Times are milliseconds. */
+export interface MediaChange {
+  trim?: [number, number];
+  fade?: [number, number];
+  volume?: number;
+  mute?: boolean;
+  start?: MediaClip["start"];
+  loop?: boolean;
+  acrossSlides?: number;
+  hideWhenStopped?: boolean;
+  fullScreen?: boolean;
+}
+
 export const slidesMedia = (handle: SlidesHandle, slide: number) =>
   invoke<{ clips: MediaClip[] }>(cmd("slides_media"), { handle, slide });
 
@@ -309,6 +322,24 @@ export const slidesAddCaption = (
 
 /** Asks for a file of captions. Null when the chooser is closed. */
 export const pickCaptions = (title: string) => invoke<WirePath | null>("pick_captions", { title });
+
+export const pickMedia = (title: string) => invoke<WirePath | null>("pick_media", { title });
+
+/** Puts a video or sound file on a slide, in the box given. */
+export const slidesInsertMedia = (
+  handle: SlidesHandle,
+  slide: number,
+  path: WirePath,
+  at: SlideBox
+) => invoke<SlidesChanged>(cmd("slides_insert_media"), { handle, slide, path, at });
+
+/** Gives a clip the picture in a file, shown while it does not play. */
+export const slidesSetPoster = (
+  handle: SlidesHandle,
+  slide: number,
+  shape: number,
+  path: WirePath
+) => invoke<SlidesChanged>(cmd("slides_set_poster"), { handle, slide, shape, path });
 
 // The animations and the transition of a slide, as the editor lists and changes them.
 
