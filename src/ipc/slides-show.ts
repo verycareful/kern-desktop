@@ -362,6 +362,8 @@ export interface Effect {
   class: EffectClass;
   preset: number | null;
   effect: string | null;
+  /** Which way, or how much, where the effect has a choice. */
+  option: string | null;
   /** Milliseconds. */
   duration: number | null;
   delay: number;
@@ -375,6 +377,7 @@ export type TimingOp =
   | { type: "setStart"; effect: number; start: EffectStart }
   | { type: "setDuration" | "setDelay"; effect: number; ms: number }
   | { type: "setPath"; effect: number; path: string }
+  | { type: "setOption"; effect: number; option: string }
   | {
       type: "setTransition";
       change: { kind?: string; duration?: number; onClick?: boolean; after?: number | null };

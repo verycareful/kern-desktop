@@ -63,6 +63,53 @@ const EFFECTS: [cls: EffectClass, effect: string, label: string][] = [
   ["path", "custom", "Motion path"],
 ];
 
+const SIDES = [
+  ["bottom", "From the bottom"],
+  ["left", "From the left"],
+  ["right", "From the right"],
+  ["top", "From the top"],
+] as const;
+
+/** The choices of the effects that have more than one, by effect, with their names. */
+const OPTIONS: Record<string, readonly (readonly [option: string, label: string])[]> = {
+  flyIn: SIDES,
+  wipe: SIDES,
+  split: [
+    ["verticalIn", "Vertical, inwards"],
+    ["horizontalIn", "Horizontal, inwards"],
+    ["verticalOut", "Vertical, outwards"],
+    ["horizontalOut", "Horizontal, outwards"],
+  ],
+  circle: [
+    ["in", "Inwards"],
+    ["out", "Outwards"],
+  ],
+  wheel: [
+    ["1", "1 spoke"],
+    ["2", "2 spokes"],
+    ["3", "3 spokes"],
+    ["4", "4 spokes"],
+    ["8", "8 spokes"],
+  ],
+  randomBars: [
+    ["horizontal", "Horizontal"],
+    ["vertical", "Vertical"],
+  ],
+  growShrink: [
+    ["larger", "Larger"],
+    ["smaller", "Smaller"],
+  ],
+  spin: [
+    ["clockwise", "Clockwise"],
+    ["counterclockwise", "Counterclockwise"],
+  ],
+  transparency: [
+    ["25", "25%"],
+    ["50", "50%"],
+    ["75", "75%"],
+  ],
+};
+
 const STARTS: [EffectStart, string][] = [
   ["onClick", "On click"],
   ["withPrevious", "With previous"],
@@ -198,6 +245,20 @@ export function AnimationPanel(props: RichProps) {
                 </option>
               ))}
             </select>
+            {effect.effect !== null && OPTIONS[effect.effect] && (
+              <select
+                aria-label={`Direction of animation ${i + 1}`}
+                value={effect.option ?? ""}
+                disabled={readOnly}
+                onChange={(e) => change({ type: "setOption", effect: i, option: e.target.value })}
+              >
+                {OPTIONS[effect.effect]!.map(([option, label]) => (
+                  <option key={option} value={option}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            )}
             {seconds(`Duration of animation ${i + 1} (s)`, effect.duration, (ms) => {
               if (ms !== null) change({ type: "setDuration", effect: i, ms });
             })}

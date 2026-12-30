@@ -67,3 +67,47 @@ test("the transition and the animations are changed, ordered and added to", asyn
   fireEvent.click(screen.getByRole("button", { name: "Add to the picked object" }));
   sent({ type: "addEffect", shape: 9, class: "entrance", effect: "appear", start: "onClick" });
 });
+
+test("an effect with directions takes another one, and one without has no list", async () => {
+  const flown = {
+    shape: 4,
+    paragraphs: null,
+    trigger: null,
+    start: "onClick",
+    class: "entrance",
+    preset: 2,
+    effect: "flyIn",
+    option: "bottom",
+    duration: 500,
+    delay: 0,
+    path: null,
+  };
+  ipc.slidesAnimations.mockResolvedValue({
+    effects: [flown, { ...flown, preset: 10, effect: "fade", option: null }],
+    customShows: [],
+  });
+  const send = vi.fn().mockResolvedValue(null);
+  await act(async () => {
+    render(
+      <AnimationPanel
+        session={{ send } as unknown as TextSession}
+        view={{ selection: { kind: "none" } } as unknown as TextView}
+        layers={[]}
+        handle={7}
+        slide={256}
+        edits={0}
+        readOnly={false}
+        onClose={() => undefined}
+      />
+    );
+  });
+  fireEvent.change(screen.getByLabelText("Direction of animation 1"), {
+    target: { value: "left" },
+  });
+  expect(send).toHaveBeenCalledWith({
+    type: "timing",
+    slide: 256,
+    op: { type: "setOption", effect: 0, option: "left" },
+  });
+  expect(screen.queryByLabelText("Direction of animation 2")).toBeNull();
+});
