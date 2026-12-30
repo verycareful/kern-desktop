@@ -2250,6 +2250,14 @@ const bookActions: Action[] = [
     (b) => b.canMoveChapter(1)
   ),
   bookAction(
+    "details",
+    "Book details…",
+    "Edit",
+    [],
+    (b) => b.details(),
+    (b) => b.canEdit()
+  ),
+  bookAction(
     "chapter.delete",
     "Delete the chapter",
     "Edit",

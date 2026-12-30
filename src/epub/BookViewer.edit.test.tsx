@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { BookBlock, BookChanged, BookOpened, WireEntry, WirePath } from "../ipc";
 
@@ -369,4 +369,36 @@ test("an_unknown_word_is_offered_its_spellings", async () => {
     block: 1,
     text: "Better",
   });
+});
+
+test("book_details_write_only_what_was_changed", async () => {
+  await edit();
+  await act(async () => controller().details());
+  expect(screen.getByLabelText("Title")).toHaveProperty("value", "Tales");
+  fireEvent.change(screen.getByLabelText("Authors, one on each line"), {
+    target: { value: "Ada Lovelace\n\n Mary Shelley " },
+  });
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Save" })));
+  await settle();
+  expect(ipc.epubEdit).toHaveBeenCalledWith(3, {
+    type: "setMetadata",
+    authors: ["Ada Lovelace", "Mary Shelley"],
+  });
+});
+
+test("the_headings_of_the_chapter_in_view_are_listed_under_it", async () => {
+  blocks = [
+    { ...block("One"), kind: "heading", level: 1 },
+    block("Alpha"),
+    { ...block("The road"), kind: "heading", level: 2 },
+  ];
+  await edit();
+  const contents = screen.getByRole("navigation", { name: "Chapters" });
+  // The chapter's own title is not listed a second time.
+  expect(within(contents).getAllByRole("button", { name: "One" })).toHaveLength(1);
+  const heading = within(contents).getByRole("button", { name: "The road" });
+  const target = paragraph(2);
+  target.scrollIntoView = vi.fn();
+  fireEvent.click(heading);
+  expect(target.scrollIntoView).toHaveBeenCalled();
 });

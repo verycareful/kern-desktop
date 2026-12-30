@@ -26,6 +26,8 @@ export interface BookController {
   /** The caret is in the text of the book. */
   typing(): boolean;
   addChapter(): void;
+  /** Asks for the book's title, authors and language. */
+  details(): void;
   /** Opens the find bar, with the replacement asked for when `replacing`. */
   openFind(replacing: boolean): void;
   /** Goes to the next (`1`) or the previous (`-1`) match, opening the bar when it is closed. */

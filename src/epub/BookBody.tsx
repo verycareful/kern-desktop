@@ -34,6 +34,7 @@ import { BookFindBar } from "./BookFindBar";
 import { BookMarks, type Mark } from "./BookMarks";
 import { BookMenu } from "./BookMenu";
 import { BookPage } from "./BookPage";
+import { BookDetailsDialog } from "./BookDetailsDialog";
 import { ChapterDialog } from "./ChapterDialog";
 import type { Book } from "./useBook";
 import { useBookFind } from "./useBookFind";
@@ -377,7 +378,7 @@ export function BookBody(props: {
     }).then((first) => setMenu({ x, y, first }));
   };
 
-  const [dialog, setDialog] = useState<"add" | "rename" | null>(null);
+  const [dialog, setDialog] = useState<"add" | "rename" | "details" | null>(null);
   const titleOf = (index: number) => chapters[index]?.title || `Chapter ${index + 1}`;
   const moveChapter = (direction: 1 | -1) => {
     if (!chapters[at + direction]) return;
@@ -412,6 +413,7 @@ export function BookBody(props: {
     setKind,
     typing: () => editing && pickedNow() !== null,
     addChapter: () => setDialog("add"),
+    details: () => setDialog("details"),
     renameChapter: () => setDialog("rename"),
     moveChapter,
     canMoveChapter: (direction: 1 | -1) => editing && chapters[at + direction] !== undefined,
@@ -454,6 +456,7 @@ export function BookBody(props: {
         setKind: (level) => latest.current.setKind(level),
         typing: () => latest.current.typing(),
         addChapter: () => latest.current.addChapter(),
+        details: () => latest.current.details(),
         renameChapter: () => latest.current.renameChapter(),
         moveChapter: (direction) => latest.current.moveChapter(direction),
         canMoveChapter: (direction) => latest.current.canMoveChapter(direction),
@@ -528,6 +531,15 @@ export function BookBody(props: {
     }
   };
 
+  // The headings within the chapter in view, without the one that only repeats its title.
+  const headings = (blocks ?? []).flatMap((b, block) =>
+    b.kind === "heading" && b.text.trim() !== "" && b.text.trim() !== chapters[at]?.title
+      ? [{ block, level: b.level ?? 1, text: b.text }]
+      : []
+  );
+  const toBlock = (block: number) =>
+    page.current?.querySelector(`[data-block="${block}"]`)?.scrollIntoView?.({ block: "start" });
+
   const before = chapters[at - 1];
   const after = chapters[at + 1];
   const own = chapters[at]?.title;
@@ -546,6 +558,17 @@ export function BookBody(props: {
                 >
                   {titleOf(i)}
                 </button>
+                {c.id === current && headings.length > 0 && (
+                  <ol aria-label="Headings of this chapter">
+                    {headings.map((h) => (
+                      <li key={h.block} data-level={h.level}>
+                        <button type="button" onClick={() => toBlock(h.block)}>
+                          {h.text}
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+                )}
               </li>
             ))}
           </ol>
@@ -691,7 +714,14 @@ export function BookBody(props: {
         </div>
       </div>
       {active && menu && <BookMenu tabId={tabId} {...menu} onClose={() => setMenu(null)} />}
-      {active && dialog && (
+      {active && dialog === "details" && (
+        <BookDetailsDialog
+          details={{ title: data.title, authors: data.authors, language: data.language }}
+          onClose={() => setDialog(null)}
+          onSave={(op) => void apply(() => session.edit(op), null)}
+        />
+      )}
+      {active && (dialog === "add" || dialog === "rename") && (
         <ChapterDialog
           heading={dialog === "add" ? "New chapter" : "Rename the chapter"}
           title={dialog === "add" ? "" : (chapters[at]?.title ?? "")}

@@ -179,3 +179,10 @@
   background: var(--kern-accent-soft);
   outline: 1px solid var(--kern-accent);
 }
+
+.kern-book-chapters ol ol li[data-level="3"],
+.kern-book-chapters ol ol li[data-level="4"],
+.kern-book-chapters ol ol li[data-level="5"],
+.kern-book-chapters ol ol li[data-level="6"] {
+  padding-left: 1em;
+}
