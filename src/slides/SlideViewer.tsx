@@ -361,7 +361,7 @@ function DeckBody({
   const [replacing, setReplacing] = useState(0);
   const [linking, setLinking] = useState(false);
   const [sizing, setSizing] = useState(false);
-  const [shaping, setShaping] = useState(false);
+  const [shaping, setShaping] = useState<"insert" | "crop" | null>(null);
   const [styling, setStyling] = useState(false);
   const [customising, setCustomising] = useState(false);
   const [dialog, setDialog] = useState<"size" | "background" | null>(null);
@@ -676,7 +676,8 @@ function DeckBody({
         openReplace: () => setReplacing((n) => n + 1),
         openLink: () => setLinking(true),
         openTable: () => setSizing(true),
-        openShapes: () => setShaping(true),
+        openShapes: () => setShaping("insert"),
+        openCrop: () => setShaping("crop"),
         openTextSettings: () => setStyling(true),
         openCustomShows: () => setCustomising(true),
         askPassword: () => setSecuring(true),
@@ -1020,8 +1021,13 @@ function DeckBody({
       )}
       {active && shaping && (
         <ShapeDialog
-          onInsert={(preset) => session?.insertObject({ kind: "shape", preset })}
-          onClose={() => setShaping(false)}
+          title={shaping === "crop" ? "Crop to shape" : "Insert shape"}
+          onChoose={(preset) =>
+            shaping === "crop"
+              ? session?.cropToShape(preset)
+              : session?.insertObject({ kind: "shape", preset })
+          }
+          onClose={() => setShaping(null)}
         />
       )}
       {active && sizing && (

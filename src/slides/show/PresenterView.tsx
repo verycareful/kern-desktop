@@ -22,6 +22,7 @@ import { paintSlidePixels } from "../pixels";
 import { ShowInk } from "./ShowInk";
 import { keyCommand, penStroke } from "./show-input";
 import { clockText } from "./clock-text";
+import { SlideSpeech } from "./SlideSpeech";
 import "./show.css";
 
 /** How wide the pictures of the current and next slide are painted, in pixels. */
@@ -273,5 +274,15 @@ function Still(props: {
       current = false;
     };
   }, [config, slide, step, width, onError]);
-  return <canvas ref={canvas} width={width} height={(width * config.height) / config.width} />;
+  return (
+    <>
+      <canvas
+        ref={canvas}
+        aria-hidden="true"
+        width={width}
+        height={(width * config.height) / config.width}
+      />
+      <SlideSpeech key={slide} handle={config.handle} slide={slide} onError={onError} />
+    </>
+  );
 }

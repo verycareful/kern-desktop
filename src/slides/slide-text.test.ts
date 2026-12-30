@@ -8,6 +8,7 @@ const ipc = vi.hoisted(() => ({
   slidesObjects: vi.fn(),
   slidesObjectDetails: vi.fn(),
   slidesDiagram: vi.fn(),
+  slidesChartData: vi.fn(),
 }));
 vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
 
@@ -105,4 +106,24 @@ test("text that cannot be read is said so", async () => {
   ipc.slidesParagraphs.mockRejectedValue({ kind: "BadRequest", message: "broken" });
   const [spoken] = await readLayer(7, 256, layer(4, "shape"));
   expect(spoken).toMatchObject({ type: "failed" });
+});
+
+test("a chart is read as its table of data", async () => {
+  ipc.slidesChartData.mockResolvedValue({
+    sheet: "Sheet1",
+    cells: [
+      [null, "Sales"],
+      ["May", 12.5],
+    ],
+  });
+  await expect(readLayer(7, 256, layer(4, "chart"))).resolves.toEqual([
+    {
+      type: "table",
+      rows: [
+        ["", "Sales"],
+        ["May", "12.5"],
+      ],
+    },
+  ]);
+  expect(ipc.slidesChartData).toHaveBeenCalledWith(7, 256, 4);
 });

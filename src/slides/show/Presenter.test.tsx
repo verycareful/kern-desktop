@@ -9,6 +9,7 @@ const ipc = vi.hoisted(() => ({
   showSwap: vi.fn(),
   slidesSlide: vi.fn(),
   slidesStill: vi.fn(),
+  slidesParagraphs: vi.fn(),
   tellShow: vi.fn(),
   onShow: vi.fn(),
 }));
@@ -76,7 +77,7 @@ test("the presenter view shows the notes and asks the show to move", async () =>
       { id: 257, name: "Plan", hidden: false },
     ],
   });
-  ipc.slidesSlide.mockResolvedValue({ notes: "Say hello." });
+  ipc.slidesSlide.mockResolvedValue({ layers: [], notes: "Say hello." });
   await act(async () => {
     render(<PresenterView />);
   });
@@ -109,4 +110,50 @@ test("the presenter view shows the notes and asks the show to move", async () =>
     type: "command",
     op: { type: "next" },
   });
+});
+
+test("the presenter view's slide pictures carry the slides' words", async () => {
+  ipc.showInfo.mockResolvedValue({
+    handle: 7,
+    width: 960,
+    height: 540,
+    slides: [
+      { id: 256, name: "Title", hidden: false },
+      { id: 257, name: "Plan", hidden: false },
+    ],
+  });
+  ipc.slidesSlide.mockImplementation((_handle: number, slide: number) =>
+    Promise.resolve({
+      background: null,
+      notes: "",
+      layers: [
+        {
+          id: 3 * 2 ** 32 + slide,
+          revision: 1,
+          rect: [0, 0, 10, 10],
+          bounds: [0, 0, 10, 10],
+          rotation: 0,
+          flip: [false, false],
+          kind: "shape",
+          name: "Box",
+          alt: "",
+        },
+      ],
+    })
+  );
+  ipc.slidesParagraphs.mockImplementation((_handle: number, target: { slide: number }) =>
+    Promise.resolve({ paragraphs: [`Words of ${target.slide}`], equations: [] })
+  );
+  await act(async () => {
+    render(<PresenterView />);
+  });
+  await tell("kern://show-state", {
+    slide: 256,
+    over: false,
+    ink: [],
+    standing: { slide: 256, step: 0, following: 257, move: { type: "stay" }, blank: null },
+  });
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+  expect(screen.getByText("Words of 256")).toBeTruthy();
+  expect(screen.getByTestId("presenter-next").textContent).toContain("Words of 257");
 });

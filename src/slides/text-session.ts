@@ -693,6 +693,21 @@ export class TextSession {
     });
   }
 
+  /** One object is picked, and it is a picture. */
+  holdsPicture(): boolean {
+    return this.picked()?.kind === "picture";
+  }
+
+  /** Cuts the picked picture to the outline of a preset shape. */
+  cropToShape(preset: string): void {
+    this.run(async () => {
+      if (this.refused()) return;
+      const layer = this.picked();
+      if (layer?.kind !== "picture") return;
+      await this.objects({ type: "setGeometry", shape: shapeOf(layer.id), geometry: { preset } });
+    });
+  }
+
   /** Asks for a picture file and puts it in the middle of the slide in view. */
   insertPicture(): void {
     this.run(async () => {

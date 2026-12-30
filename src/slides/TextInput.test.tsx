@@ -1512,3 +1512,17 @@ test("a_shape_without_points_of_its_own_offers_none", async () => {
   expect(JSON.stringify(useOps.getState().notice)).toContain("Only the points of a freeform");
   unmount();
 });
+
+test("a_picture_is_cropped_to_the_shape_chosen", async () => {
+  picture();
+  const { unmount } = await intoText();
+  dragFrom(50, 40);
+  fireEvent.mouseUp(window);
+  await settled();
+  act(() => void runAction(getAction("slides.object.cropShape")!, currentContext()));
+  fireEvent.click(await screen.findByRole("button", { name: "Oval" }));
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
+  await settled();
+  expect(ops()).toEqual([{ type: "setGeometry", shape: 2, geometry: { preset: "ellipse" } }]);
+  unmount();
+});

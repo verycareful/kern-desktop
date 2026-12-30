@@ -4,8 +4,12 @@ import { useRef, useState } from "react";
 import { Modal } from "../ops/Modal";
 import { SHAPE_GROUPS } from "./shape-gallery";
 
-/** Every preset shape, in groups, narrowed by name; one press inserts it. */
-export function ShapeDialog(props: { onInsert(preset: string): void; onClose(): void }) {
+/** Every preset shape, in groups, narrowed by name; one press chooses it. */
+export function ShapeDialog(props: {
+  title: string;
+  onChoose(preset: string): void;
+  onClose(): void;
+}) {
   const first = useRef<HTMLInputElement>(null);
   const [sought, setSought] = useState("");
   const wanted = sought.trim().toLowerCase();
@@ -16,12 +20,12 @@ export function ShapeDialog(props: { onInsert(preset: string): void; onClose(): 
   return (
     <Modal
       role="dialog"
-      label="Insert shape"
+      label={props.title}
       initialFocus={first}
       onEscape={props.onClose}
       testId="slide-shape-gallery"
     >
-      <h2 className="kern-modal-title">Insert shape</h2>
+      <h2 className="kern-modal-title">{props.title}</h2>
       <input
         ref={first}
         className="kern-modal-input"
@@ -39,7 +43,7 @@ export function ShapeDialog(props: { onInsert(preset: string): void; onClose(): 
                 type="button"
                 className="kern-button"
                 onClick={() => {
-                  props.onInsert(preset);
+                  props.onChoose(preset);
                   props.onClose();
                 }}
               >

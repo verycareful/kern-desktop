@@ -386,6 +386,8 @@ export type ObjectOp =
   | { type: "setAdjust"; shape: number; guide: string; value: number }
   /** Puts handle `handle` of `ObjectDetails.handles` at `to`, in the same points. */
   | { type: "dragHandle"; shape: number; handle: number; to: Point }
+  /** Gives an object the outline of a preset shape; a picture is cropped to it. */
+  | { type: "setGeometry"; shape: number; geometry: { preset: string } }
   /** Puts a point of `ObjectDetails.points` at `to`, in the same points. */
   | { type: "movePoint"; shape: number; path: number; command: number; point: number; to: Point }
   | { type: "table"; shape: number; op: TableOp }

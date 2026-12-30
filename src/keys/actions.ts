@@ -2604,6 +2604,15 @@ const slideTextActions: Action[] = [
   slideObject("back", "Send to back", (s) => s.order("back")),
   slideObject("flipHorizontal", "Flip horizontally", (s) => s.flip(true)),
   slideObject("flipVertical", "Flip vertically", (s) => s.flip(false)),
+  {
+    ...slideObject(
+      "cropShape",
+      "Crop picture to shape…",
+      () => undefined,
+      (s) => s.holdsPicture()
+    ),
+    run: (c) => slidesOf(c)?.openCrop(),
+  },
   slideObject(
     "editPoints",
     "Edit points",

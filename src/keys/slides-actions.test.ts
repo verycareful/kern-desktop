@@ -52,6 +52,7 @@ const controller = (): SlidesController => ({
   openShapes: vi.fn(),
   openTextSettings: vi.fn(),
   openCustomShows: vi.fn(),
+  openCrop: vi.fn(),
 });
 
 const IDS = [

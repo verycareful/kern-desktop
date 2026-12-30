@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import {
   LINE_BREAK,
+  slidesChartData,
   slidesDiagram,
   slidesObjectDetails,
   slidesObjects,
@@ -117,6 +118,11 @@ async function contentOf(
       const rows = await tableOf(handle, slide, shape);
       return rows ? [{ type: "table", rows }] : [];
     }
+    case "chart": {
+      const { cells } = await slidesChartData(handle, slide, shape);
+      const rows = cells.map((row) => row.map((cell) => (cell === null ? "" : String(cell))));
+      return rows.length > 0 ? [{ type: "table", rows }] : [];
+    }
     case "diagram": {
       const { items } = await slidesDiagram(handle, slide, shape);
       return items.length > 0 ? [{ type: "list", items }] : [];
@@ -136,7 +142,7 @@ async function contentOf(
 
 /** The kinds of layer that may hold words; the others are said by their name or alt text. */
 export const hasWords = (layer: SlideLayer): boolean =>
-  isOwnLayer(layer.id) && ["shape", "table", "diagram", "group"].includes(layer.kind);
+  isOwnLayer(layer.id) && ["shape", "table", "chart", "diagram", "group"].includes(layer.kind);
 
 /** What `layer` of slide `slide` holds to be said, or why it could not be read. */
 export async function readLayer(

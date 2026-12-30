@@ -2022,6 +2022,7 @@ fn the_show_window_may_read_a_slides_words() {
         "slides_object_details",
         "slides_paragraphs",
         "slides_diagram",
+        "slides_chart_data",
     ];
     for label in ["show", "presenter"] {
         let env = env(label);

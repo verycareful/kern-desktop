@@ -69,6 +69,8 @@ export interface SlidesController {
   openTable(): void;
   /** Offers every preset shape to insert. */
   openShapes(): void;
+  /** Offers every preset shape to crop the picked picture to. */
+  openCrop(): void;
   /** Asks for the paragraph and character settings the toolbar has no button for. */
   openTextSettings(): void;
   /** Shows or hides the panel of objects and their settings. */
