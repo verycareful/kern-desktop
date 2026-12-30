@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { useState } from "react";
-import { slidesDesign, slidesThemes, type DesignOp, type SlideMaster } from "../../ipc";
+import {
+  pickTheme,
+  slidesDesign,
+  slidesThemes,
+  toWireError,
+  type DesignOp,
+  type SlideMaster,
+} from "../../ipc";
+import { errorText } from "../../ops/error-text";
 import type { RichProps } from "./RichViews";
 import { useRead } from "./useRead";
 
@@ -70,6 +78,16 @@ function Editing(props: RichProps & { master: SlideMaster }) {
   const [added, setAdded] = useState("");
   const [kept, setKept] = useState<Record<string, string>>({});
   const change = (op: DesignOp) => void session.send({ type: "design", op });
+  const [problem, setProblem] = useState<string | null>(null);
+  const themeFromFile = async () => {
+    setProblem(null);
+    try {
+      const path = await pickTheme("Choose a theme or presentation");
+      if (path) change({ type: "applyThemeFile", master: master.page, path });
+    } catch (e) {
+      setProblem(errorText(toWireError(e)));
+    }
+  };
 
   const form = (submit: () => void, content: React.ReactNode) => (
     <form
@@ -115,7 +133,6 @@ function Editing(props: RichProps & { master: SlideMaster }) {
           {submit("Rename")}
         </>
       )}
-      {/* A document window may not list the built-in themes. */}
       {themes.value && (
         <select
           aria-label="Theme"
@@ -135,6 +152,10 @@ function Editing(props: RichProps & { master: SlideMaster }) {
           ))}
         </select>
       )}
+      <button type="button" className="kern-button" onClick={() => void themeFromFile()}>
+        Theme from a file…
+      </button>
+      {problem && <p role="alert">{problem}</p>}
       <fieldset>
         <legend>Theme colours</legend>
         {COLOURS.map(([key, label]) => (

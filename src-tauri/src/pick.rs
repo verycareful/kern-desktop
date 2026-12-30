@@ -33,6 +33,10 @@ const PICTURE_EXTENSIONS: &[&str] = &[
     "TIFF",
 ];
 
+const THEME_EXTENSIONS: &[&str] = &[
+    "thmx", "pptx", "potx", "ppsx", "pptm", "THMX", "PPTX", "POTX", "PPSX", "PPTM",
+];
+
 /// The kinds of video and sound a presentation takes, as kernkraft names a format by its ending.
 const MEDIA_EXTENSIONS: &[&str] = &[
     "mp4", "MP4", "m4v", "M4V", "mov", "MOV", "wmv", "WMV", "avi", "AVI", "webm", "WEBM", "mkv",
@@ -137,6 +141,34 @@ pub async fn pick_media<R: Runtime>(
         .blocking_pick_file()
         .map(|picked| path_of(picked).map(|path| WirePath::from(path.as_path())))
         .transpose()
+}
+
+/// Asks for a theme file, or a presentation or template to take the theme of. `None` when the
+/// chooser is closed. The answer is text, since the engine's theme edit takes a path as text.
+#[tauri::command]
+pub async fn pick_theme<R: Runtime>(
+    window: WebviewWindow<R>,
+    title: String,
+) -> Result<Option<String>, WireError> {
+    let builder =
+        start_in(&window, &title, &None)?.add_filter("Themes and presentations", THEME_EXTENSIONS);
+    let Some(picked) = builder.blocking_pick_file() else {
+        return Ok(None);
+    };
+    path_of(picked)?
+        .into_os_string()
+        .into_string()
+        .map(Some)
+        .map_err(|name| {
+            wire_error(
+                "BadPath",
+                format!(
+                    "a theme is not read from a file whose name is not UTF-8: {}",
+                    name.to_string_lossy()
+                ),
+                None,
+            )
+        })
 }
 
 /// Asks for one or more PDF files. `None` when the chooser is closed.

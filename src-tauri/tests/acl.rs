@@ -93,6 +93,7 @@ fn env(label: &str) -> Env {
             kern_lib::pick::pick_captions,
             kern_lib::pick::pick_model,
             kern_lib::pick::pick_media,
+            kern_lib::pick::pick_theme,
             kern_lib::slide_picture::paste_picture_stage,
             kern_lib::slide_picture::paste_picture_discard,
             kern_lib::slide_picture::picture_size,
@@ -1315,7 +1316,7 @@ const PDF_VIEW_COMMANDS: [&str; 16] = [
 const PDF_FILE_COMMANDS: [&str; 3] = ["pdf_merge", "pdf_extract", "pdf_split"];
 
 /// Kern's own file chooser commands (pick.rs), which the page operations use to name files.
-const PICK_COMMANDS: [&str; 7] = [
+const PICK_COMMANDS: [&str; 8] = [
     "pick_pdfs",
     "pick_folder",
     "pick_save_pdf",
@@ -1323,6 +1324,7 @@ const PICK_COMMANDS: [&str; 7] = [
     "pick_captions",
     "pick_model",
     "pick_media",
+    "pick_theme",
 ];
 
 /// What putting a picture on a slide calls beyond the chooser: the clipboard's picture, staged and
@@ -1638,25 +1640,18 @@ const SLIDES_NEW_COMMANDS: [&str; 2] = ["slides_themes", "slides_new"];
 
 #[test]
 fn the_windows_that_browse_folders_may_make_a_presentation_and_document_windows_may_not() {
-    for label in ["main", "editor-1"] {
+    // A document window lists the themes for its master view, and makes no new file.
+    let allowed = |label: &str, cmd: &str| {
+        matches!(label, "main" | "editor-1") || (label == "doc-1" && cmd == "slides_themes")
+    };
+    for label in ["main", "editor-1", "doc-1", "settings"] {
         let e = env(label);
         for cmd in SLIDES_NEW_COMMANDS {
-            if let Err(err) = invoke(&e, &kernkraft(cmd), json!({})) {
-                assert!(
-                    !err.as_str().is_some_and(|s| s.contains("not allowed")),
-                    "{label} {cmd}: {err}"
-                );
-            }
-        }
-    }
-    for label in ["doc-1", "settings"] {
-        let e = env(label);
-        for cmd in SLIDES_NEW_COMMANDS {
-            let err = invoke(&e, &kernkraft(cmd), json!({})).unwrap_err();
-            assert!(
-                err.as_str().unwrap().contains("not allowed"),
-                "{label} {cmd}: {err}"
-            );
+            let refused = invoke(&e, &kernkraft(cmd), json!({}))
+                .err()
+                .and_then(|err| err.as_str().map(|s| s.contains("not allowed")))
+                .unwrap_or(false);
+            assert_eq!(!refused, allowed(label, cmd), "{label} {cmd}");
         }
     }
 }

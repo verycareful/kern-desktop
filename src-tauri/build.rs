@@ -77,6 +77,7 @@ const COMMANDS: &[&str] = &[
     "pick_captions",
     "pick_model",
     "pick_media",
+    "pick_theme",
     "paste_picture_stage",
     "paste_picture_discard",
     "picture_size",

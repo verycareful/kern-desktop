@@ -329,6 +329,8 @@ export const slidesAddCaption = (
 /** Asks for a file of captions. Null when the chooser is closed. */
 export const pickCaptions = (title: string) => invoke<WirePath | null>("pick_captions", { title });
 
+export const pickTheme = (title: string) => invoke<string | null>("pick_theme", { title });
+
 export const pickMedia = (title: string) => invoke<WirePath | null>("pick_media", { title });
 
 /** Puts a video or sound file on a slide, in the box given. */

@@ -169,6 +169,7 @@ export type DesignOp =
   | { type: "setColours"; master: number; colours: Record<string, string> }
   | { type: "setFonts"; master: number; heading: string; body: string }
   | { type: "applyTheme"; master: number; name: string }
+  | { type: "applyThemeFile"; master: number; path: string }
   | { type: "addLayout"; master: number; name: string }
   | { type: "addMaster"; like: number }
   | { type: "delete"; page: number }
