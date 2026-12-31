@@ -99,6 +99,7 @@ fn env(label: &str) -> Env {
             kern_lib::slide_picture::picture_size,
             kern_lib::pick::pick_folder,
             kern_lib::pick::pick_save_pdf,
+            kern_lib::pick::pick_save_file,
             kern_lib::print::slides_print,
             kern_lib::compact::compact_stage,
             kern_lib::compact::compact_save,
@@ -1316,10 +1317,11 @@ const PDF_VIEW_COMMANDS: [&str; 16] = [
 const PDF_FILE_COMMANDS: [&str; 3] = ["pdf_merge", "pdf_extract", "pdf_split"];
 
 /// Kern's own file chooser commands (pick.rs), which the page operations use to name files.
-const PICK_COMMANDS: [&str; 8] = [
+const PICK_COMMANDS: [&str; 9] = [
     "pick_pdfs",
     "pick_folder",
     "pick_save_pdf",
+    "pick_save_file",
     "pick_picture",
     "pick_captions",
     "pick_model",

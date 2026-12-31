@@ -12,6 +12,7 @@ import {
 } from "../../ipc";
 import { errorText } from "../../ops/error-text";
 import { useOps } from "../../ops/useOps";
+import { EmbeddedSection } from "./EmbeddedSection";
 import { heldIds } from "../object-model";
 import { isOwnLayer, shapeOf } from "../text-model";
 import type { TextSession, TextView } from "../text-session";
@@ -148,6 +149,9 @@ export function ObjectPanel(props: {
           <SizeSection layer={one} onChange={change} />
           {one.kind === "picture" && <PictureSection layer={one} onChange={change} />}
           <NameSection layer={one} onChange={change} />
+          {one.kind === "object" && (
+            <EmbeddedSection handle={session.handle} slide={slide} shape={shapeOf(one.id)} />
+          )}
         </div>
       )}
       {now?.textBox && (

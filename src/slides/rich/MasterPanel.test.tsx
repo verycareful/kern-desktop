@@ -14,6 +14,7 @@ vi.mock("../../ipc", async (orig) => ({ ...(await orig<typeof import("../../ipc"
 import { MasterPanel } from "./MasterPanel";
 
 const send = vi.fn();
+const applyTheme = vi.fn();
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -30,7 +31,7 @@ const open = async () => {
     render(
       <MasterPanel
         {...({ handle: 7, slide: 1, edits: 0, readOnly: false } as RichProps)}
-        session={{ send } as unknown as RichProps["session"]}
+        session={{ send, applyTheme } as unknown as RichProps["session"]}
         onClose={() => undefined}
       />
     );
@@ -40,18 +41,15 @@ const choose = () =>
   act(async () => fireEvent.click(screen.getByRole("button", { name: "Theme from a file…" })));
 
 test("a chosen file gives the master its theme", async () => {
-  ipc.pickTheme.mockResolvedValue("/home/a/brand.thmx");
+  ipc.pickTheme.mockResolvedValue({ k: "Utf8", v: "/home/a/brand.thmx" });
   await open();
   await choose();
-  expect(send).toHaveBeenCalledWith({
-    type: "design",
-    op: { type: "applyThemeFile", master: 1, path: "/home/a/brand.thmx" },
-  });
+  expect(applyTheme).toHaveBeenCalledWith(1, { k: "Utf8", v: "/home/a/brand.thmx" });
 });
 
 test("a closed chooser changes nothing", async () => {
   ipc.pickTheme.mockResolvedValue(null);
   await open();
   await choose();
-  expect(send).not.toHaveBeenCalled();
+  expect(applyTheme).not.toHaveBeenCalled();
 });

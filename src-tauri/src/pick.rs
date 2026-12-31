@@ -197,31 +197,33 @@ pub async fn pick_media<R: Runtime>(
 }
 
 /// Asks for a theme file, or a presentation or template to take the theme of. `None` when the
-/// chooser is closed. The answer is text, since the engine's theme edit takes a path as text.
+/// chooser is closed.
 #[tauri::command]
 pub async fn pick_theme<R: Runtime>(
     window: WebviewWindow<R>,
     title: String,
-) -> Result<Option<String>, WireError> {
+) -> Result<Option<WirePath>, WireError> {
     let builder =
         start_in(&window, &title, &None)?.add_filter("Themes and presentations", THEME_EXTENSIONS);
-    let Some(picked) = builder.blocking_pick_file() else {
-        return Ok(None);
-    };
-    path_of(picked)?
-        .into_os_string()
-        .into_string()
-        .map(Some)
-        .map_err(|name| {
-            wire_error(
-                "BadPath",
-                format!(
-                    "a theme is not read from a file whose name is not UTF-8: {}",
-                    name.to_string_lossy()
-                ),
-                None,
-            )
-        })
+    match builder.blocking_pick_file() {
+        Some(p) => Ok(Some(WirePath::from(path_of(p)?.as_path()))),
+        None => Ok(None),
+    }
+}
+
+/// Asks where to write a file of any kind, offering the name `file_name`. `None` when the
+/// chooser is closed.
+#[tauri::command]
+pub async fn pick_save_file<R: Runtime>(
+    window: WebviewWindow<R>,
+    title: String,
+    file_name: String,
+) -> Result<Option<WirePath>, WireError> {
+    let builder = start_in(&window, &title, &None)?.set_file_name(file_name);
+    match builder.blocking_save_file() {
+        Some(p) => Ok(Some(WirePath::from(path_of(p)?.as_path()))),
+        None => Ok(None),
+    }
 }
 
 /// Asks for one or more PDF files. `None` when the chooser is closed.

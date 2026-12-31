@@ -678,6 +678,10 @@ export const pickSavePdf = (title: string, folder?: WirePath, fileName?: string)
     fileName: fileName ?? null,
   });
 
+/** Asks where to write a file of any kind, offering the name `fileName`. */
+export const pickSaveFile = (title: string, fileName: string) =>
+  invoke<WirePath | null>("pick_save_file", { title, fileName });
+
 /** A compacted copy of an open PDF that waits to be saved; the sizes are in bytes. */
 export interface CompactedCopy {
   id: number;

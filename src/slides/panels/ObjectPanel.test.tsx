@@ -11,6 +11,9 @@ import { PictureSection } from "./ObjectSections";
 const ipc = vi.hoisted(() => ({
   slidesObjects: vi.fn(),
   slidesObjectDetails: vi.fn(),
+  slidesEmbeddedFile: vi.fn(),
+  slidesSaveEmbedded: vi.fn(),
+  pickSaveFile: vi.fn(),
 }));
 
 vi.mock("../../ipc", async (orig) => ({
@@ -78,13 +81,13 @@ const session = {
   pickLayer: vi.fn(),
 };
 
-const panel = () =>
+const panel = (picked: SlideLayer = layer) =>
   render(
     <ObjectPanel
       session={session as unknown as TextSession}
       view={{ selection: holding([BOX]) } as unknown as TextView}
       slide={256}
-      layers={[layer]}
+      layers={[picked]}
       onClose={() => undefined}
     />
   );
@@ -264,4 +267,28 @@ test("the_cells_in_hand_take_text_settings_and_sizes", async () => {
     table({ type: "resizeColumn", column: 2, width: 90 }),
   ]);
   expect(screen.queryByRole("form", { name: "Alt text" })).toBeNull();
+});
+
+test("the_file_an_object_embeds_is_named_and_a_copy_saved", async () => {
+  const target = { k: "Utf8", v: "/home/a/Book1.xlsx" };
+  ipc.slidesEmbeddedFile.mockResolvedValue({
+    name: "Book1.xlsx",
+    program: "Excel.Sheet.12",
+    size: 2048,
+  });
+  ipc.pickSaveFile.mockResolvedValue(target);
+  ipc.slidesSaveEmbedded.mockResolvedValue({});
+  panel({ ...layer, kind: "object" });
+  fireEvent.click(await screen.findByRole("button", { name: "Save a copy…" }));
+  await waitFor(() =>
+    expect(ipc.slidesSaveEmbedded).toHaveBeenCalledWith({
+      handle: 7,
+      slide: 256,
+      shape: 2,
+      path: target,
+      replace: false,
+    })
+  );
+  expect(ipc.pickSaveFile).toHaveBeenCalledWith(expect.any(String), "Book1.xlsx");
+  expect(screen.getByText(/Excel\.Sheet\.12/)).toBeTruthy();
 });

@@ -83,7 +83,7 @@ function Editing(props: RichProps & { master: SlideMaster }) {
     setProblem(null);
     try {
       const path = await pickTheme("Choose a theme or presentation");
-      if (path) change({ type: "applyThemeFile", master: master.page, path });
+      if (path) await session.applyTheme(master.page, path);
     } catch (e) {
       setProblem(errorText(toWireError(e)));
     }

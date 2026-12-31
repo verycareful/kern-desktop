@@ -84,6 +84,7 @@ const COMMANDS: &[&str] = &[
     "system_date_format",
     "pick_folder",
     "pick_save_pdf",
+    "pick_save_file",
     "slides_print",
     "compact_stage",
     "compact_save",

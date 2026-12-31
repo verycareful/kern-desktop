@@ -22,6 +22,7 @@ import {
   pickMedia,
   pickModel,
   slidesInsertMedia,
+  slidesApplyThemeFile,
   slidesPictureBullet,
   slidesPictureFill,
   displayPath,
@@ -921,6 +922,21 @@ export class TextSession {
       for (const slide of slides) {
         await this.put(() => slidesPictureFill(this.host.handle, slide, shapes, picked.path, tile));
       }
+    });
+  }
+
+  /** Gives a master the theme of a file. */
+  applyTheme(master: number, path: WirePath): Promise<void> {
+    return new Promise((resolve) => {
+      if (this.closed) return resolve();
+      this.run(async () => {
+        try {
+          if (this.refused()) return;
+          await this.put(() => slidesApplyThemeFile({ handle: this.host.handle, master, path }));
+        } finally {
+          resolve();
+        }
+      });
     });
   }
 

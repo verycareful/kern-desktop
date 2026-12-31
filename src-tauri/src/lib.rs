@@ -229,6 +229,7 @@ pub fn run() {
             date_format::system_date_format,
             pick::pick_folder,
             pick::pick_save_pdf,
+            pick::pick_save_file,
             print::slides_print,
             compact::compact_stage,
             compact::compact_save,

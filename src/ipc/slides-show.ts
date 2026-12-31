@@ -359,7 +359,34 @@ export const slidesPictureFill = (
   tile: boolean
 ) => invoke<SlidesChanged>(cmd("slides_picture_fill"), { handle, slide, shapes, path, tile });
 
-export const pickTheme = (title: string) => invoke<string | null>("pick_theme", { title });
+export const pickTheme = (title: string) => invoke<WirePath | null>("pick_theme", { title });
+
+/** Gives a master the theme of a theme file, a presentation or a template. */
+export const slidesApplyThemeFile = (request: {
+  handle: SlidesHandle;
+  master: number;
+  path: WirePath;
+}) => invoke<SlidesChanged>(cmd("slides_apply_theme_file"), { request });
+
+/** The file an object of a slide embeds. */
+export interface EmbeddedFile {
+  name: string;
+  /** The program that made it, as the file names it; empty where it names none. */
+  program: string;
+  /** In bytes. */
+  size: number;
+}
+
+export const slidesEmbeddedFile = (handle: SlidesHandle, slide: number, shape: number) =>
+  invoke<EmbeddedFile>(cmd("slides_embedded_file"), { handle, slide, shape });
+
+export const slidesSaveEmbedded = (request: {
+  handle: SlidesHandle;
+  slide: number;
+  shape: number;
+  path: WirePath;
+  replace: boolean;
+}) => invoke<unknown>(cmd("slides_save_embedded"), { request });
 
 export const pickMedia = (title: string) => invoke<WirePath | null>("pick_media", { title });
 
