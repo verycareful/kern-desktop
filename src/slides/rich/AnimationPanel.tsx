@@ -50,6 +50,16 @@ const EFFECTS: [cls: EffectClass, effect: string, label: string][] = [
         ["wheel", "Wheel"],
         ["randomBars", "Random bars"],
         ["zoom", "Zoom"],
+        ["blinds", "Blinds"],
+        ["box", "Box"],
+        ["checkerboard", "Checkerboard"],
+        ["diamond", "Diamond"],
+        ["dissolve", "Dissolve"],
+        ["plus", "Plus"],
+        ["strips", "Strips"],
+        ["wedge", "Wedge"],
+        ["floatUp", "Float up"],
+        ["floatDown", "Float down"],
       ] as const
     ).map(([effect, name]): [EffectClass, string, string] => [
       cls,
@@ -70,6 +80,16 @@ const SIDES = [
   ["top", "From the top"],
 ] as const;
 
+const BARS = [
+  ["horizontal", "Horizontal"],
+  ["vertical", "Vertical"],
+] as const;
+
+const INWARD_OUTWARD = [
+  ["in", "Inwards"],
+  ["out", "Outwards"],
+] as const;
+
 /** The choices of the effects that have more than one, by effect, with their names. */
 const OPTIONS: Record<string, readonly (readonly [option: string, label: string])[]> = {
   flyIn: SIDES,
@@ -80,9 +100,20 @@ const OPTIONS: Record<string, readonly (readonly [option: string, label: string]
     ["verticalOut", "Vertical, outwards"],
     ["horizontalOut", "Horizontal, outwards"],
   ],
-  circle: [
-    ["in", "Inwards"],
-    ["out", "Outwards"],
+  circle: INWARD_OUTWARD,
+  box: INWARD_OUTWARD,
+  diamond: INWARD_OUTWARD,
+  plus: INWARD_OUTWARD,
+  blinds: BARS,
+  checkerboard: [
+    ["across", "Across"],
+    ["down", "Down"],
+  ],
+  strips: [
+    ["leftDown", "Left and down"],
+    ["leftUp", "Left and up"],
+    ["rightDown", "Right and down"],
+    ["rightUp", "Right and up"],
   ],
   wheel: [
     ["1", "1 spoke"],
@@ -91,10 +122,7 @@ const OPTIONS: Record<string, readonly (readonly [option: string, label: string]
     ["4", "4 spokes"],
     ["8", "8 spokes"],
   ],
-  randomBars: [
-    ["horizontal", "Horizontal"],
-    ["vertical", "Vertical"],
-  ],
+  randomBars: BARS,
   growShrink: [
     ["larger", "Larger"],
     ["smaller", "Smaller"],
@@ -126,7 +154,8 @@ const millis = (typed: string): number | null => {
 // it takes. A change is one step of undo, as every other edit is.
 export function AnimationPanel(props: RichProps) {
   const { session, handle, slide, edits, readOnly } = props;
-  const [adding, setAdding] = useState(0);
+  const [adding, setAdding] = useState(`${EFFECTS[0]![0]}/${EFFECTS[0]![1]}`);
+  const [byParagraph, setByParagraph] = useState(false);
   const transition = useRead(`${handle}/${slide}`, edits, () => slidesTransitionOf(handle, slide));
   const animations = useRead(`${handle}/${slide}`, edits, () => slidesAnimations(handle, slide));
   const change = (op: TimingOp) => void session.send({ type: "timing", slide, op });
@@ -136,6 +165,7 @@ export function AnimationPanel(props: RichProps) {
     props.layers.find((l) => isOwnLayer(l.id) && shapeOf(l.id) === id)?.name || `Object ${id}`;
   const now = transition.value;
   const effects = animations.value?.effects ?? [];
+  const shapes = props.layers.filter((l) => isOwnLayer(l.id)).map((l) => shapeOf(l.id));
   const error = transition.error ?? animations.error;
 
   /** A box of seconds, applied when it is left or Enter is pressed. */
@@ -245,6 +275,22 @@ export function AnimationPanel(props: RichProps) {
                 </option>
               ))}
             </select>
+            <select
+              aria-label={`Started by for animation ${i + 1}`}
+              value={effect.trigger ?? ""}
+              disabled={readOnly}
+              onChange={(e) => {
+                const trigger = e.target.value === "" ? null : Number(e.target.value);
+                change({ type: "setTrigger", effect: i, trigger });
+              }}
+            >
+              <option value="">The slide&apos;s steps</option>
+              {shapes.map((id) => (
+                <option key={id} value={id}>
+                  A click on {nameOf(id)}
+                </option>
+              ))}
+            </select>
             {effect.effect !== null && OPTIONS[effect.effect] && (
               <select
                 aria-label={`Direction of animation ${i + 1}`}
@@ -312,22 +358,37 @@ export function AnimationPanel(props: RichProps) {
         <select
           aria-label="New animation"
           value={adding}
-          onChange={(e) => setAdding(Number(e.target.value))}
+          onChange={(e) => setAdding(e.target.value)}
         >
-          {EFFECTS.map(([cls, effect, label], i) => (
-            <option key={`${cls}/${effect}`} value={i}>
+          {EFFECTS.map(([cls, effect, label]) => (
+            <option key={`${cls}/${effect}`} value={`${cls}/${effect}`}>
               {label}
             </option>
           ))}
         </select>
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={byParagraph}
+          onChange={(e) => setByParagraph(e.target.checked)}
+        />{" "}
+        One paragraph at a time
       </label>
       <button
         type="button"
         className="kern-button"
         disabled={readOnly || shape === undefined}
         onClick={() => {
-          const [cls, effect] = EFFECTS[adding]!;
-          change({ type: "addEffect", shape: shape!, class: cls, effect, start: "onClick" });
+          const [cls, effect] = EFFECTS.find(([c, e]) => `${c}/${e}` === adding)!;
+          change({
+            type: "addEffect",
+            shape: shape!,
+            class: cls,
+            effect,
+            start: "onClick",
+            ...(byParagraph && { byParagraph }),
+          });
         }}
       >
         Add to the picked object

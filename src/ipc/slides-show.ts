@@ -401,7 +401,17 @@ export interface Effect {
 }
 
 export type TimingOp =
-  | { type: "addEffect"; shape: number; class: EffectClass; effect: string; start: EffectStart }
+  | {
+      type: "addEffect";
+      shape: number;
+      class: EffectClass;
+      effect: string;
+      start: EffectStart;
+      /** One effect for each paragraph, each after the first on a click of its own. */
+      byParagraph?: boolean;
+    }
+  /** Starts the effect on a click of the shape `trigger`, or with the slide's steps. */
+  | { type: "setTrigger"; effect: number; trigger: number | null }
   | { type: "removeEffect"; effect: number }
   | { type: "reorderEffect"; effect: number; to: number }
   | { type: "setStart"; effect: number; start: EffectStart }
