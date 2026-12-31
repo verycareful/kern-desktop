@@ -414,6 +414,12 @@ export type ObjectOp =
   | { type: "setGeometry"; shape: number; geometry: { preset: string } }
   /** Puts a point of `ObjectDetails.points` at `to`, in the same points. */
   | { type: "movePoint"; shape: number; path: number; command: number; point: number; to: Point }
+  /** Turns a preset shape's outline into points of its own; connection sites stay. */
+  | { type: "makeFreeform"; shape: number }
+  /** Halves the segment that command `command` draws; the outline stays as it was. */
+  | { type: "addPoint"; shape: number; path: number; command: number }
+  /** Takes out command `command` and the point it ends at. */
+  | { type: "removePoint"; shape: number; path: number; command: number }
   | { type: "table"; shape: number; op: TableOp }
   | { type: "insertShape"; geometry: { preset: string }; at: SlideBox }
   | { type: "insertTextBox"; at: SlideBox }

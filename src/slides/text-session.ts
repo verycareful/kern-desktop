@@ -301,6 +301,8 @@ export class TextSession {
   private closed = false;
   /** The layer whose points are being edited; null when none is. */
   private pointsOf: number | null = null;
+  /** The point last pressed while editing points, which point actions work on. */
+  private pressed: { layer: number; path: number; command: number } | null = null;
   private grab: Grab | null = null;
   private copied = false;
   /** The sizes last asked for by key, until a layer's revision moves on. */
@@ -1203,6 +1205,9 @@ export class TextSession {
                 ? "spin"
                 : null))
           : null;
+    const point = adjust >= 0 ? this.view.adjusters[adjust]?.point : null;
+    this.pressed =
+      held && point ? { layer: held.id, path: point.path, command: point.command } : null;
     if (held && handle) {
       // The press put the keyboard on the slide; saying the selection again takes it back.
       this.patch({ selection: { ...this.view.selection } });
@@ -1892,19 +1897,45 @@ export class TextSession {
   }
 
   /** Reads where the caret and the selection are drawn, and the look of what is selected. */
-  /** Shows the points of the picked freeform to drag, or its adjustment handles again. */
+  /** A point of the shape in hand was pressed while its points are edited. */
+  holdsPoint(): boolean {
+    return this.pressed !== null && this.pressed.layer === this.pointsOf;
+  }
+
+  /** Halves the segment that ends at the pressed point, or takes that point out. */
+  changePoint(type: "addPoint" | "removePoint"): void {
+    this.run(async () => {
+      const layer = this.picked();
+      const at = this.pressed;
+      if (!layer || !at || at.layer !== layer.id || this.refused()) return;
+      // The commands are numbered anew by the change.
+      this.pressed = null;
+      const { path, command } = at;
+      await this.objects({ type, shape: shapeOf(layer.id), path, command });
+    });
+  }
+
+  /**
+   * Shows the points of the picked shape to drag, or its adjustment handles again. A preset
+   * shape is made a freeform first, which leaves its outline as it was.
+   */
   editPoints(): void {
     this.run(async () => {
       if (this.refused()) return;
       const layer = this.picked();
       if (!layer) return;
+      this.pressed = null;
       this.pointsOf = this.pointsOf === layer.id ? null : layer.id;
       await this.readAdjusters(this.view.selection);
-      if (this.pointsOf !== null && this.view.adjusters.length === 0) {
-        this.pointsOf = null;
-        this.host.say("Only the points of a freeform shape can be moved.");
+      if (this.pointsOf === null || this.view.adjusters.length > 0) return;
+      if (layer.kind === "shape") {
+        await this.objects({ type: "makeFreeform", shape: shapeOf(layer.id) });
         await this.readAdjusters(this.view.selection);
+        return;
       }
+      this.pointsOf = null;
+      this.host.say("This object has no points to move.");
+      await this.readAdjusters(this.view.selection);
     });
   }
 

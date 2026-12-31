@@ -1505,16 +1505,56 @@ test("a_dragged_point_of_a_freeform_sends_where_it_was_let_go", async () => {
   unmount();
 });
 
-test("a_shape_without_points_of_its_own_offers_none", async () => {
+test("editing_the_points_of_a_preset_shape_makes_it_a_freeform_first", async () => {
   withHandle();
   const { input, unmount } = await intoText();
   fireEvent.keyDown(input, { key: "Escape" });
   await screen.findByTestId("slide-adjust-handle");
+  ipc.slidesEdit.mockImplementation(async () => {
+    freeform();
+    return answer({ undo: "makeFreeform" });
+  });
+  act(() => void runAction(getAction("slides.object.editPoints")!, currentContext()));
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalled());
+  await settled();
+  expect(ops()).toEqual([{ type: "makeFreeform", shape: 2 }]);
+  expect(isEnabled(getAction("slides.object.removePoint")!, currentContext())).toBe(false);
+  unmount();
+});
+
+test("a_connector_has_no_points_to_edit", async () => {
+  withHandle();
+  ipc.slidesSlide.mockResolvedValue(
+    content([layer({ rect: [20, 10, 200, 100], kind: "connector" })])
+  );
+  const { input, unmount } = await intoText();
+  fireEvent.keyDown(input, { key: "Escape" });
+  await settled();
   act(() => void runAction(getAction("slides.object.editPoints")!, currentContext()));
   await settled();
-  // The adjustment handle is still there to drag.
-  expect(screen.getByTestId("slide-adjust-handle")).toBeTruthy();
-  expect(JSON.stringify(useOps.getState().notice)).toContain("Only the points of a freeform");
+  expect(ipc.slidesEdit).not.toHaveBeenCalled();
+  expect(JSON.stringify(useOps.getState().notice)).toContain("has no points to move");
+  unmount();
+});
+
+test.each([
+  ["slides.object.addPoint", "addPoint"],
+  ["slides.object.removePoint", "removePoint"],
+])("%s_acts_on_the_point_last_pressed", async (action, type) => {
+  freeform();
+  const { input, unmount } = await intoText();
+  fireEvent.keyDown(input, { key: "Escape" });
+  await settled();
+  act(() => void runAction(getAction("slides.object.editPoints")!, currentContext()));
+  await screen.findByTestId("slide-adjust-handle");
+  expect(isEnabled(getAction(action)!, currentContext())).toBe(false);
+  dragFrom(70.5, 10, [70.5, 10]);
+  fireEvent.mouseUp(window);
+  await settled();
+  act(() => void runAction(getAction(action)!, currentContext()));
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
+  await settled();
+  expect(ops()).toEqual([{ type, shape: 2, path: 0, command: 1 }]);
   unmount();
 });
 

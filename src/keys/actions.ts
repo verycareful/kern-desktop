@@ -2619,6 +2619,18 @@ const slideTextActions: Action[] = [
     (s) => s.editPoints(),
     (s) => s.chosenCount() === 1
   ),
+  slideObject(
+    "addPoint",
+    "Add a point before the pressed one",
+    (s) => s.changePoint("addPoint"),
+    (s) => s.holdsPoint()
+  ),
+  slideObject(
+    "removePoint",
+    "Remove the pressed point",
+    (s) => s.changePoint("removePoint"),
+    (s) => s.holdsPoint()
+  ),
   ...(
     [
       ["left", "Align objects left"],
