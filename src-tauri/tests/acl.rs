@@ -2049,7 +2049,15 @@ fn the_show_window_may_read_a_slides_words() {
 }
 
 /// What a deck's clips add: putting a video or sound on a slide and giving it a still picture.
-const SLIDES_CLIP_COMMANDS: [&str; 2] = ["slides_insert_media", "slides_set_poster"];
+const SLIDES_CLIP_COMMANDS: [&str; 7] = [
+    "slides_insert_media",
+    "slides_set_poster",
+    "slides_picture_bullet",
+    "slides_picture_fill",
+    "slides_embedded_file",
+    "slides_save_embedded",
+    "slides_apply_theme_file",
+];
 
 #[test]
 fn only_the_windows_that_edit_decks_may_add_clips() {

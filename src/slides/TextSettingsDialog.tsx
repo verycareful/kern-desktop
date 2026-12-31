@@ -3,7 +3,8 @@
 import { useState } from "react";
 import type { ListKind, ParagraphChange, RunStyle } from "../ipc";
 import { Modal } from "../ops/Modal";
-import { NumberField, SelectField } from "./panels/fields";
+import { ColourField, NumberField, SelectField } from "./panels/fields";
+import { rgb } from "./panels/values";
 
 // The paragraph and character settings the toolbar has no button for. A field left as it is changes
 // nothing, since the selection may hold several settings at once.
@@ -45,6 +46,57 @@ const SCHEMES = [
 
 const LISTS = [[UNCHANGED, "As it is"], ["none", "No list"], ...BULLETS, ...SCHEMES] as const;
 
+/** `ST_TextUnderlineType` (ECMA-376 Part 1, 20.1.10.82), the common kinds. */
+const UNDERLINES = [
+  [UNCHANGED, "As it is"],
+  ["none", "None"],
+  ["sng", "Single"],
+  ["dbl", "Double"],
+  ["heavy", "Heavy"],
+  ["dotted", "Dotted"],
+  ["dash", "Dashed"],
+  ["wavy", "Wavy"],
+] as const;
+
+const STRIKES = [
+  [UNCHANGED, "As it is"],
+  ["none", "None"],
+  ["single", "Single"],
+  ["double", "Double"],
+] as const;
+
+const OUTLINES = [
+  [UNCHANGED, "As it is"],
+  ["none", "None"],
+  ["colour", "A colour"],
+] as const;
+
+const SHADOWS = [
+  [UNCHANGED, "As it is"],
+  ["none", "None"],
+  ["shadow", "Shadow"],
+] as const;
+
+/** The shadow PowerPoint first gives letters: black, soft, down and to the right. */
+const LETTER_SHADOW = {
+  colour: { rgb: "000000" },
+  transparency: 0.6,
+  blur: 3,
+  distance: 3,
+  direction: 45,
+};
+
+const TAB_ALIGNS = ["left", "center", "right", "decimal"] as const;
+
+/** The tab stops typed one to a line as `72 left`; lines that name no place are left out. */
+const tabStops = (text: string): NonNullable<ParagraphChange["tabs"]> =>
+  text.split("\n").flatMap((line) => {
+    const [at = "", how = ""] = line.trim().split(/\s+/);
+    const position = number(at);
+    const align = TAB_ALIGNS.find((a) => a === how.toLowerCase()) ?? "left";
+    return position === undefined || position < 0 ? [] : [{ position, align }];
+  });
+
 /** What a percentage of a line's height is taken of. */
 const PERCENT = 100;
 
@@ -62,6 +114,8 @@ const number = (text: string): number | undefined => {
 
 export function TextSettingsDialog(props: {
   onApply(settings: TextSettings): void;
+  /** Asks for a picture to be the bullet of the selected paragraphs. */
+  onPictureBullet(): void;
   onClose(): void;
 }) {
   const [line, setLine] = useState("");
@@ -74,6 +128,13 @@ export function TextSettingsDialog(props: {
   const [capitals, setCapitals] = useState<string>(UNCHANGED);
   const [list, setList] = useState<string>(UNCHANGED);
   const [start, setStart] = useState("1");
+  const [underline, setUnderline] = useState<string>(UNCHANGED);
+  const [strike, setStrike] = useState<string>(UNCHANGED);
+  const [outline, setOutline] = useState<string>(UNCHANGED);
+  const [outlineColour, setOutlineColour] = useState("#000000");
+  const [outlineWidth, setOutlineWidth] = useState("1");
+  const [shadow, setShadow] = useState<string>(UNCHANGED);
+  const [tabs, setTabs] = useState("");
 
   const settings = (): TextSettings => {
     const paragraph: ParagraphChange = {};
@@ -90,6 +151,22 @@ export function TextSettingsDialog(props: {
     const apart = number(spacing);
     if (apart !== undefined) run.spacing = apart;
     if (capitals !== UNCHANGED) run.caps = capitals as NonNullable<RunStyle["caps"]>;
+    if (underline !== UNCHANGED) run.underlineStyle = underline;
+    if (strike !== UNCHANGED) run.strikeStyle = strike as NonNullable<RunStyle["strikeStyle"]>;
+    if (outline === "none") run.outline = null;
+    if (outline === "colour") {
+      run.outline = { colour: rgb(outlineColour), width: Math.max(0, number(outlineWidth) ?? 1) };
+    }
+    if (shadow !== UNCHANGED) {
+      run.effects = {
+        shadow: shadow === "shadow" ? LETTER_SHADOW : null,
+        glow: null,
+        softEdge: null,
+        reflection: false,
+      };
+    }
+    const stops = tabStops(tabs);
+    if (stops.length > 0) paragraph.tabs = stops;
     const scheme = SCHEMES.find(([value]) => value === list)?.[0];
     const chosen: ListKind | null =
       list === UNCHANGED
@@ -138,10 +215,51 @@ export function TextSettingsDialog(props: {
           />
           <SelectField label="List" value={list} onChange={setList} options={LISTS} />
           <NumberField label="Start numbering at" value={start} onChange={setStart} min={1} />
+          <SelectField
+            label="Underline"
+            value={underline}
+            onChange={setUnderline}
+            options={UNDERLINES}
+          />
+          <SelectField
+            label="Strike through"
+            value={strike}
+            onChange={setStrike}
+            options={STRIKES}
+          />
+          <SelectField label="Outline" value={outline} onChange={setOutline} options={OUTLINES} />
+          <ColourField label="Outline colour" value={outlineColour} onChange={setOutlineColour} />
+          <NumberField
+            label="Outline width (pt)"
+            value={outlineWidth}
+            onChange={setOutlineWidth}
+            min={0}
+          />
+          <SelectField label="Shadow" value={shadow} onChange={setShadow} options={SHADOWS} />
+          <label>
+            Tab stops
+            <textarea
+              className="kern-modal-input"
+              rows={3}
+              placeholder="72 left"
+              value={tabs}
+              onChange={(e) => setTabs(e.target.value)}
+            />
+          </label>
         </div>
         <div className="kern-modal-actions">
           <button type="submit" className="kern-button">
             Apply
+          </button>
+          <button
+            type="button"
+            className="kern-button"
+            onClick={() => {
+              props.onPictureBullet();
+              props.onClose();
+            }}
+          >
+            Picture bullet…
           </button>
           <button type="button" className="kern-button" onClick={props.onClose}>
             Cancel

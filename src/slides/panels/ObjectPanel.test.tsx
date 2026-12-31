@@ -63,6 +63,7 @@ const details: ObjectDetails = {
     columns: 1,
     columnSpacing: 0,
     fit: "none",
+    warp: null,
   },
   adjustments: [{ name: "adj", value: 16667 }],
 };
@@ -158,6 +159,19 @@ test("a_text_box_writes_only_what_was_changed", async () => {
       shapes: [2],
       change: { insets: [10, 3.6, 7.2, 3.6], anchor: "bottom" },
     },
+  ]);
+});
+
+test("a_text_box_is_given_a_wordart_shape", async () => {
+  panel();
+  await screen.findByDisplayValue("A box");
+  const box = section("Text box");
+  fireEvent.change(box.getByLabelText("Text shape (WordArt)"), {
+    target: { value: "textArchUp" },
+  });
+  fireEvent.click(box.getByRole("button", { name: "Apply" }));
+  expect(session.changeObjects).toHaveBeenCalledWith([
+    { type: "setTextBox", shapes: [2], change: { warp: "textArchUp" } },
   ]);
 });
 

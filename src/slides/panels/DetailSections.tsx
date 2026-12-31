@@ -28,6 +28,31 @@ const FITS = [
 const MOST_COLUMNS = 16;
 const SIDES = ["Left", "Top", "Right", "Bottom"] as const;
 
+/** `ST_TextShapeType` (ECMA-376 Part 1, 20.1.10.76), the shapes PowerPoint offers most. */
+const WARPS = [
+  ["textNoShape", "None"],
+  ["textArchUp", "Arch up"],
+  ["textArchDown", "Arch down"],
+  ["textCircle", "Circle"],
+  ["textButton", "Button"],
+  ["textChevron", "Chevron up"],
+  ["textChevronInverted", "Chevron down"],
+  ["textTriangle", "Triangle up"],
+  ["textTriangleInverted", "Triangle down"],
+  ["textWave1", "Wave"],
+  ["textDoubleWave1", "Double wave"],
+  ["textInflate", "Inflate"],
+  ["textDeflate", "Deflate"],
+  ["textSlantUp", "Slant up"],
+  ["textSlantDown", "Slant down"],
+  ["textFadeRight", "Fade right"],
+  ["textFadeLeft", "Fade left"],
+  ["textCurveUp", "Curve up"],
+  ["textCurveDown", "Curve down"],
+  ["textCanUp", "Can up"],
+  ["textCanDown", "Can down"],
+] as const;
+
 export function TextBoxSection(props: {
   box: NonNullable<ObjectDetails["textBox"]>;
   shapes: number[];
@@ -41,6 +66,7 @@ export function TextBoxSection(props: {
   const [columns, setColumns] = useState(String(box.columns));
   const [spacing, setSpacing] = useState(String(box.columnSpacing));
   const [fit, setFit] = useState<string>(box.fit);
+  const [warp, setWarp] = useState(box.warp ?? "textNoShape");
   return (
     <Section
       title="Text box"
@@ -57,6 +83,7 @@ export function TextBoxSection(props: {
           ...(count !== box.columns && { columns: count }),
           ...(between !== box.columnSpacing && { columnSpacing: between }),
           ...(fit !== box.fit && { fit: fit as TextFit }),
+          ...(warp !== (box.warp ?? "textNoShape") && { warp }),
         };
         if (Object.keys(change).length > 0) {
           props.onChange([{ type: "setTextBox", shapes: props.shapes, change }]);
@@ -92,6 +119,13 @@ export function TextBoxSection(props: {
       />
       <NumberField label="Column gap (pt)" value={spacing} onChange={setSpacing} min={0} />
       <SelectField label="Autofit" value={fit} onChange={setFit} options={FITS} />
+      <SelectField
+        label="Text shape (WordArt)"
+        value={warp}
+        onChange={setWarp}
+        // A shape the file has and this list does not is still shown as what it is.
+        options={WARPS.some(([w]) => w === warp) ? WARPS : [...WARPS, [warp, warp] as const]}
+      />
     </Section>
   );
 }

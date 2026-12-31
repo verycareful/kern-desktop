@@ -22,6 +22,7 @@ const ipc = vi.hoisted(() => ({
   pickModel: vi.fn(),
   pickMedia: vi.fn(),
   slidesInsertMedia: vi.fn(),
+  slidesPictureBullet: vi.fn(),
   slidesInsertModel: vi.fn(),
   slidesModelInfo: vi.fn(),
   slidesModelPicture: vi.fn(),
@@ -1568,5 +1569,56 @@ test("two_picked_objects_are_joined_at_their_nearest_sites", async () => {
     from: { site: { shape: 2, site: 1 } },
     to: { site: { shape: 3, site: 0 } },
   });
+  unmount();
+});
+
+test("underline_strike_outline_shadow_and_tab_stops_are_set_from_the_dialog", async () => {
+  const { set, apply, unmount } = await textSettings();
+  set("Underline", "wavy");
+  set("Strike through", "double");
+  set("Outline", "colour");
+  set("Outline colour", "#ff0000");
+  set("Outline width (pt)", "2");
+  set("Shadow", "shadow");
+  set("Tab stops", "72 left\n\n144 decimal\n200");
+  apply();
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(2));
+  expect(ipc.slidesEdit.mock.calls.flatMap((c) => c[1])).toMatchObject([
+    {
+      type: "setParagraphStyle",
+      change: {
+        tabs: [
+          { position: 72, align: "left" },
+          { position: 144, align: "decimal" },
+          { position: 200, align: "left" },
+        ],
+      },
+    },
+    {
+      type: "setRunStyle",
+      style: {
+        underlineStyle: "wavy",
+        strikeStyle: "double",
+        outline: { colour: { rgb: "FF0000" }, width: 2 },
+        effects: { shadow: { colour: { rgb: "000000" } }, glow: null, reflection: false },
+      },
+    },
+  ]);
+  unmount();
+});
+
+test("a_chosen_picture_becomes_the_bullet_of_the_selected_paragraphs", async () => {
+  const file = p("/home/a/dot.png");
+  ipc.pickPicture.mockResolvedValue({ path: file, width: 8, height: 8 });
+  ipc.slidesPictureBullet.mockResolvedValue(answer({ undo: "setList" }));
+  const { unmount } = await textSettings();
+  fireEvent.click(screen.getByRole("button", { name: "Picture bullet…" }));
+  await waitFor(() => expect(ipc.slidesPictureBullet).toHaveBeenCalledTimes(1));
+  expect(ipc.slidesPictureBullet).toHaveBeenCalledWith(
+    7,
+    expect.objectContaining({ target: TARGET }),
+    file
+  );
+  expect(screen.queryByTestId("slide-text-settings")).toBeNull();
   unmount();
 });

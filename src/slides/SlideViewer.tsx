@@ -1001,6 +1001,7 @@ function DeckBody({
             if (Object.keys(run).length > 0) session?.format(run);
             if (list !== null) session?.setList(list);
           }}
+          onPictureBullet={() => session?.pictureBullet()}
           onClose={() => setStyling(false)}
         />
       )}

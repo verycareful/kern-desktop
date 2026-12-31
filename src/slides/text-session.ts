@@ -22,6 +22,7 @@ import {
   pickMedia,
   pickModel,
   slidesInsertMedia,
+  slidesPictureBullet,
   displayPath,
   type Turns,
   pickPicture,
@@ -892,6 +893,17 @@ export class TextSession {
 
   indent(direction: 1 | -1): void {
     this.run(() => this.onIndent(direction));
+  }
+
+  /** Asks for a picture and makes it the bullet of the selected paragraphs. */
+  pictureBullet(): void {
+    this.run(async () => {
+      const range = await this.formatRange();
+      if (!range) return;
+      const picked = await pickPicture("Picture for the bullet");
+      if (!picked) return;
+      await this.put(() => slidesPictureBullet(this.host.handle, range, picked.path));
+    });
   }
 
   /** Gives the selected paragraphs this list, or none. */

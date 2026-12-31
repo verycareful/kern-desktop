@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { emitTo, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { invoke, invokeBytes } from "./invoke";
-import type { SlidesChanged, SlideBox } from "./slides";
+import type { SlidesChanged, SlideBox, TextRange } from "./slides";
 import type { StrokePoint } from "./slides-rich";
 import { currentWindowLabel } from "./window-label";
 import type { WirePath } from "./wire-path";
@@ -345,6 +345,10 @@ export const slidesAddCaption = (
 
 /** Asks for a file of captions. Null when the chooser is closed. */
 export const pickCaptions = (title: string) => invoke<WirePath | null>("pick_captions", { title });
+
+/** Gives the paragraphs of `range` the picture in a file as their bullet. */
+export const slidesPictureBullet = (handle: SlidesHandle, range: TextRange, path: WirePath) =>
+  invoke<SlidesChanged>(cmd("slides_picture_bullet"), { handle, range, path });
 
 export const pickTheme = (title: string) => invoke<string | null>("pick_theme", { title });
 

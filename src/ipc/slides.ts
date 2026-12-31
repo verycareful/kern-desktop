@@ -233,6 +233,14 @@ export interface RunStyle {
   highlight?: SlideColour;
   typeface?: string;
   caps?: "none" | "small" | "all";
+  /** A kind of underline, such as `wavy`, in place of `underline`. */
+  underlineStyle?: string;
+  /** In place of `strike`. */
+  strikeStyle?: "none" | "single" | "double";
+  /** The letters' own outline; null takes it away. */
+  outline?: { colour: ColourChoice; width: number } | null;
+  /** The letters' own shadow, glow and reflection. */
+  effects?: ShapeEffects;
   /** Points added between characters. */
   spacing?: number;
 }
@@ -250,6 +258,8 @@ export interface ParagraphChange {
   marginLeft?: number;
   /** Points the first line starts to the right of the others; negative for a hanging list. */
   indent?: number;
+  /** The paragraph's tab stops, in place of those it has; points from its left edge. */
+  tabs?: { position: number; align: "left" | "center" | "right" | "decimal" }[];
 }
 
 /** A percentage of the line's height, or points. */
@@ -656,6 +666,8 @@ export interface TextBox {
   columns: number;
   columnSpacing: number;
   fit: TextFit;
+  /** The preset shape the text is warped to (WordArt); `textNoShape` removes it. */
+  warp: string | null;
 }
 
 /** Changes to a text box; what is left out stays. */
