@@ -42,8 +42,11 @@ export function FillSection(props: {
   /** Cells of a table take a plain fill only. */
   onCells?: (fill: CellFill) => void;
   onFill?: (fill: ShapeFill) => void;
+  /** Asks for a picture to fill the objects with. */
+  onPicture?: (tile: boolean) => void;
   now?: ObjectDetails["fill"];
 }) {
+  const [tile, setTile] = useState(false);
   const first = shownColours(props.now?.paint);
   const [colour, setColour] = useState(first.colour ?? "#4472c4");
   const [to, setTo] = useState(first.to ?? "#ffffff");
@@ -51,7 +54,7 @@ export function FillSection(props: {
   const [transparency, setTransparency] = useState(first.transparency ?? "0");
   const solid = { solid: { colour: rgb(colour), transparency: share(transparency) } };
   const send = (fill: CellFill) => (props.onFill ?? props.onCells)?.(fill);
-  const { onFill } = props;
+  const { onFill, onPicture } = props;
   return (
     <Section
       title="Fill"
@@ -83,6 +86,11 @@ export function FillSection(props: {
               Gradient
             </button>
           )}
+          {onPicture && (
+            <button type="button" className="kern-button" onClick={() => onPicture(tile)}>
+              Picture…
+            </button>
+          )}
         </>
       }
     >
@@ -99,6 +107,12 @@ export function FillSection(props: {
           <ColourField label="Gradient to" value={to} onChange={setTo} />
           <NumberField label="Gradient angle" value={angle} onChange={setAngle} />
         </>
+      )}
+      {onPicture && (
+        <label>
+          Tile the picture
+          <input type="checkbox" checked={tile} onChange={(e) => setTile(e.target.checked)} />
+        </label>
       )}
     </Section>
   );
@@ -155,6 +169,7 @@ export function EffectsSection(props: {
   const [glow, setGlow] = useState(String(now?.glow?.radius ?? 0));
   const [glowColour, setGlowColour] = useState(now?.glow ? hex(now.glow.colour.rgb) : "#ffc000");
   const [soft, setSoft] = useState(String(now?.softEdge ?? 0));
+  const [blur, setBlur] = useState(String(now?.blur ?? 0));
   const check = (label: string, on: boolean, set: (on: boolean) => void) => (
     <label>
       {label}
@@ -166,11 +181,13 @@ export function EffectsSection(props: {
       title="Effects"
       onApply={() => {
         const [radius, softness] = [numberIn(glow, 0), numberIn(soft, 0)];
+        const blurred = numberIn(blur, 0);
         props.onEffects({
           shadow: shadow ? { ...SHADOW, direction: SHADOW_DIRECTION_DEG } : null,
           glow: radius > 0 ? [rgb(glowColour), radius] : null,
           softEdge: softness > 0 ? softness : null,
           reflection,
+          blur: blurred > 0 ? blurred : null,
         });
       }}
     >
@@ -179,6 +196,7 @@ export function EffectsSection(props: {
       <NumberField label="Glow (pt)" value={glow} onChange={setGlow} min={0} />
       <ColourField label="Glow colour" value={glowColour} onChange={setGlowColour} />
       <NumberField label="Soft edges (pt)" value={soft} onChange={setSoft} min={0} />
+      <NumberField label="Blur (pt)" value={blur} onChange={setBlur} min={0} />
     </Section>
   );
 }

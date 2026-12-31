@@ -66,12 +66,15 @@ const details: ObjectDetails = {
     warp: null,
   },
   adjustments: [{ name: "adj", value: 16667 }],
+  table: null,
 };
 
 const session = {
   handle: 7,
   cellsInHand: () => null,
   changeObjects: vi.fn(),
+  pictureFill: vi.fn(),
+  changeTable: vi.fn(),
   pickLayer: vi.fn(),
 };
 
@@ -202,4 +205,63 @@ test("a_picture_is_compressed_at_the_resolution_chosen", () => {
   fireEvent.change(box.getByLabelText("Keep at most"), { target: { value: "150" } });
   fireEvent.click(box.getByRole("button", { name: "Apply" }));
   expect(onChange).toHaveBeenCalledWith([{ type: "compressPictures", shapes: [2], dpi: 150 }]);
+});
+
+test("an_object_takes_a_blur_and_a_picture_fill", async () => {
+  panel();
+  await screen.findByDisplayValue("A box");
+  const effects = section("Effects");
+  fireEvent.change(effects.getByLabelText("Blur (pt)"), { target: { value: "4" } });
+  fireEvent.click(effects.getByRole("button", { name: "Apply" }));
+  expect(session.changeObjects).toHaveBeenCalledWith([
+    expect.objectContaining({
+      type: "setEffects",
+      effects: expect.objectContaining({ blur: 4 }),
+    }),
+  ]);
+  const fill = section("Fill");
+  fireEvent.click(fill.getByLabelText("Tile the picture"));
+  fireEvent.click(fill.getByRole("button", { name: "Picture…" }));
+  expect(session.pictureFill).toHaveBeenCalledWith([2], true);
+});
+
+test("the_cells_in_hand_take_text_settings_and_sizes", async () => {
+  const cells = { row: 0, column: 1, rows: 1, columns: 2 };
+  ipc.slidesObjectDetails.mockResolvedValue({
+    ...details,
+    textBox: null,
+    fill: null,
+    table: {
+      rows: 2,
+      columns: 3,
+      merged: [],
+      columnWidths: [50, 60, 70],
+      rowHeights: [20, 20],
+    },
+  });
+  render(
+    <ObjectPanel
+      session={{ ...session, cellsInHand: () => cells } as unknown as TextSession}
+      view={
+        {
+          selection: { kind: "text", target: { slide: 256, shape: 2, cell: [0, 1] } },
+        } as unknown as TextView
+      }
+      slide={256}
+      layers={[layer]}
+      onClose={() => undefined}
+    />
+  );
+  expect(await screen.findByDisplayValue("60")).toBeTruthy();
+  const cell = section("Cells");
+  fireEvent.change(cell.getByLabelText("Text sits"), { target: { value: "bottom" } });
+  fireEvent.change(cell.getByLabelText("Column width (pt)"), { target: { value: "90" } });
+  fireEvent.click(cell.getByRole("button", { name: "Apply" }));
+  const table = (op: object) => ({ type: "table", shape: 2, op });
+  expect(session.changeObjects).toHaveBeenCalledWith([
+    table({ type: "setCellText", cells, anchor: "bottom" }),
+    table({ type: "resizeColumn", column: 1, width: 90 }),
+    table({ type: "resizeColumn", column: 2, width: 90 }),
+  ]);
+  expect(screen.queryByRole("form", { name: "Alt text" })).toBeNull();
 });

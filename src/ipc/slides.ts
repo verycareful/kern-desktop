@@ -321,6 +321,8 @@ export interface ShapeEffects {
   glow: [ColourChoice, number] | null;
   softEdge: number | null;
   reflection: boolean;
+  /** The radius of a blur, in points. */
+  blur?: number | null;
 }
 
 /** Shares of one: light from -1 to 1, the rest from 0. */
@@ -348,6 +350,17 @@ export type TableOp =
       line: LineChange;
     }
   | { type: "setCellFill"; cells: CellBlock; fill: CellFill }
+  /** How the cells' text stands in them; what is left out stays. Margins in points. */
+  | {
+      type: "setCellText";
+      cells: CellBlock;
+      margins?: [number, number, number, number];
+      anchor?: TextAnchor;
+      direction?: TextDirection;
+    }
+  /** Sizes in points. */
+  | { type: "resizeRow"; row: number; height: number }
+  | { type: "resizeColumn"; column: number; width: number }
   /** Text as a spreadsheet puts it on the clipboard, from the given cell on. */
   | { type: "paste"; row: number; column: number; text: string };
 
@@ -716,6 +729,7 @@ export interface ObjectDetails {
     glow: { colour: ShownColour; radius: number } | null;
     softEdge: number | null;
     reflection: boolean;
+    blur?: number | null;
   } | null;
   threeD: ThreeDShown | null;
   textBox: TextBox | null;
@@ -729,6 +743,14 @@ export interface ObjectDetails {
   points: { path: number; command: number; point: number; at: Point }[];
   /** Where a connector can join, from the box's corner; an end names one by its place here. */
   connections: Point[];
+  /** Null for what is not a table. Sizes in points. */
+  table: {
+    rows: number;
+    columns: number;
+    columnWidths: number[];
+    /** Each the least its row stands: text can make it taller. */
+    rowHeights: number[];
+  } | null;
 }
 
 export const slidesObjects = (handle: SlidesHandle, slide: number) =>

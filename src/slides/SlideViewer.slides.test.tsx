@@ -16,6 +16,8 @@ import {
 const ipc = vi.hoisted(() => ({
   systemDateFormat: vi.fn(),
   slidesOpen: vi.fn(),
+  slidesPictureFill: vi.fn(),
+  pickPicture: vi.fn(),
   slidesClose: vi.fn(),
   slidesSections: vi.fn(),
   slidesSlide: vi.fn(),
@@ -336,6 +338,25 @@ test("the_layouts_background_can_be_given_back_to_every_slide", async () => {
   change("Fill", "layout");
   await press("Apply to all slides");
   expect(sent()).toEqual([op({ type: "setBackground", slides: [256, 257, 258], fill: null })]);
+});
+
+test("a_picture_fills_the_background_of_the_chosen_slides", async () => {
+  ipc.pickPicture.mockResolvedValue({ path: p("/home/a/sky.png"), width: 4, height: 4 });
+  ipc.slidesPictureFill.mockResolvedValue({ changed: [256], undo: "setBackground" });
+  await ready();
+  await act(async () => slidesController("t1")!.slide("background"));
+  change("Fill", "picture");
+  await act(async () => void fireEvent.click(screen.getByLabelText("Tile the picture")));
+  await press("Apply");
+  await waitFor(() =>
+    expect(ipc.slidesPictureFill).toHaveBeenCalledWith(
+      expect.anything(),
+      256,
+      [],
+      p("/home/a/sky.png"),
+      true
+    )
+  );
 });
 
 test("a_read_only_deck_offers_no_size_or_background", async () => {

@@ -15,7 +15,7 @@ import { useOps } from "../../ops/useOps";
 import { heldIds } from "../object-model";
 import { isOwnLayer, shapeOf } from "../text-model";
 import type { TextSession, TextView } from "../text-session";
-import { AdjustSection, AltTextSection, TextBoxSection } from "./DetailSections";
+import { AdjustSection, AltTextSection, CellsSection, TextBoxSection } from "./DetailSections";
 import { NameSection, PictureSection, SizeSection } from "./ObjectSections";
 import { ThreeDSection } from "./ThreeDSection";
 import { EffectsSection, FillSection, LineSection } from "./StyleSections";
@@ -43,14 +43,17 @@ export function ObjectPanel(props: {
     [session, slide, layers],
     "The objects could not be listed"
   );
-  const asked = one ? shapeOf(one.id) : undefined;
+  // A table whose cell holds the caret is asked about like a picked object.
+  const inCell = cells && view.selection.kind === "text" ? view.selection.target.shape : undefined;
+  const asked = one ? shapeOf(one.id) : inCell;
   const details = useAsked<ObjectDetails>(
     asked === undefined ? null : () => slidesObjectDetails(session.handle, slide, asked),
-    [session, slide, asked, one?.revision],
+    [session, slide, asked, one?.revision, own.find((l) => shapeOf(l.id) === inCell)?.revision],
     "The object's settings could not be read"
   );
   // An answer about the object picked before is not this one's.
-  const now = details?.shape === asked ? details : undefined;
+  const now = one && details?.shape === asked ? details : undefined;
+  const table = details?.shape === inCell ? details?.table : undefined;
   const layerOfShape = (shape: number) => own.find((l) => shapeOf(l.id) === shape);
   // A section starts over when what it was filled from is another thing, and only then.
   const from = (part: string, value: unknown) =>
@@ -106,12 +109,22 @@ export function ObjectPanel(props: {
           onCells={(fill) => session.changeTable({ type: "setCellFill", cells, fill })}
         />
       )}
+      {cells && table && inCell !== undefined && (
+        <CellsSection
+          key={`${inCell}/${JSON.stringify([cells, table])}`}
+          cells={cells}
+          table={table}
+          shape={inCell}
+          onChange={change}
+        />
+      )}
       {chosen.length > 0 && (
         <>
           <FillSection
             key={from("fill", now?.fill)}
             now={now?.fill}
             onFill={(fill) => change([{ type: "setFill", shapes, fill }])}
+            onPicture={(tile) => session.pictureFill(shapes, tile)}
           />
           <LineSection
             key={from("line", now?.line)}

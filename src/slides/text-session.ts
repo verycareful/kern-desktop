@@ -23,6 +23,7 @@ import {
   pickModel,
   slidesInsertMedia,
   slidesPictureBullet,
+  slidesPictureFill,
   displayPath,
   type Turns,
   pickPicture,
@@ -903,6 +904,21 @@ export class TextSession {
       const picked = await pickPicture("Picture for the bullet");
       if (!picked) return;
       await this.put(() => slidesPictureBullet(this.host.handle, range, picked.path));
+    });
+  }
+
+  /**
+   * Asks for a picture and fills the shapes with it, or the background of each of `slides`
+   * where no shape is named.
+   */
+  pictureFill(shapes: readonly number[], tile: boolean, slides = [this.host.slide()]): void {
+    this.run(async () => {
+      if (this.refused()) return;
+      const picked = await pickPicture("Picture to fill with");
+      if (!picked) return;
+      for (const slide of slides) {
+        await this.put(() => slidesPictureFill(this.host.handle, slide, shapes, picked.path, tile));
+      }
     });
   }
 

@@ -982,6 +982,7 @@ function DeckBody({
       )}
       {active && dialog === "background" && (
         <BackgroundDialog
+          onPicture={(tile, all) => session.pictureFill([], tile, all ? ids() : [...chosen])}
           onFill={(fill, all) =>
             session.deck(
               {

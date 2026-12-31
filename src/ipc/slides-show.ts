@@ -350,6 +350,15 @@ export const pickCaptions = (title: string) => invoke<WirePath | null>("pick_cap
 export const slidesPictureBullet = (handle: SlidesHandle, range: TextRange, path: WirePath) =>
   invoke<SlidesChanged>(cmd("slides_picture_bullet"), { handle, range, path });
 
+/** Fills the shapes with the picture in a file, or the slide's background where none is named. */
+export const slidesPictureFill = (
+  handle: SlidesHandle,
+  slide: number,
+  shapes: readonly number[],
+  path: WirePath,
+  tile: boolean
+) => invoke<SlidesChanged>(cmd("slides_picture_fill"), { handle, slide, shapes, path, tile });
+
 export const pickTheme = (title: string) => invoke<string | null>("pick_theme", { title });
 
 export const pickMedia = (title: string) => invoke<WirePath | null>("pick_media", { title });

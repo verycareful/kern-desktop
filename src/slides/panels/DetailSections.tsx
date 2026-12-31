@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { useState } from "react";
-import type { ObjectDetails, ObjectOp, TextAnchor, TextDirection, TextFit } from "../../ipc";
+import type {
+  ObjectDetails,
+  ObjectOp,
+  TextAnchor,
+  TextDirection,
+  TextFit,
+  CellBlock,
+  TableOp,
+} from "../../ipc";
 import { NumberField, Section, SelectField } from "./fields";
 import { numberIn } from "./values";
 
@@ -126,6 +134,83 @@ export function TextBoxSection(props: {
         // A shape the file has and this list does not is still shown as what it is.
         options={WARPS.some(([w]) => w === warp) ? WARPS : [...WARPS, [warp, warp] as const]}
       />
+    </Section>
+  );
+}
+
+/** The margins PowerPoint gives a cell's text, in points: left, top, right and bottom. */
+const CELL_MARGINS = ["7.2", "3.6", "7.2", "3.6"];
+const AS_IT_IS = ["", "As it is"] as const;
+
+/** How the text of the cells in hand stands, and the size of their rows and columns. */
+export function CellsSection(props: {
+  cells: CellBlock;
+  table: NonNullable<ObjectDetails["table"]>;
+  shape: number;
+  onChange(ops: ObjectOp[]): void;
+}) {
+  const { cells, table, shape } = props;
+  const widthNow = String(table.columnWidths[cells.column] ?? "");
+  const heightNow = String(table.rowHeights[cells.row] ?? "");
+  const [margins, setMargins] = useState(CELL_MARGINS);
+  const [anchor, setAnchor] = useState("");
+  const [direction, setDirection] = useState("");
+  const [width, setWidth] = useState(widthNow);
+  const [height, setHeight] = useState(heightNow);
+  const apply = () => {
+    const change = {
+      ...(margins.some((v, i) => v !== CELL_MARGINS[i]) && {
+        margins: margins.map((v, i) => numberIn(v, Number(CELL_MARGINS[i]))) as [
+          number,
+          number,
+          number,
+          number,
+        ],
+      }),
+      ...(anchor && { anchor: anchor as TextAnchor }),
+      ...(direction && { direction: direction as TextDirection }),
+    };
+    const ops: TableOp[] = [];
+    if (Object.keys(change).length > 0) ops.push({ type: "setCellText", cells, ...change });
+    const wide = numberIn(width, 0);
+    if (width !== widthNow && wide > 0) {
+      for (let at = cells.column; at < cells.column + cells.columns; at += 1) {
+        ops.push({ type: "resizeColumn", column: at, width: wide });
+      }
+    }
+    const tall = numberIn(height, 0);
+    if (height !== heightNow && tall > 0) {
+      for (let at = cells.row; at < cells.row + cells.rows; at += 1) {
+        ops.push({ type: "resizeRow", row: at, height: tall });
+      }
+    }
+    if (ops.length > 0) props.onChange(ops.map((op) => ({ type: "table", shape, op })));
+  };
+  return (
+    <Section title="Cells" onApply={apply}>
+      {SIDES.map((side, i) => (
+        <NumberField
+          key={side}
+          label={`${side} margin (pt)`}
+          value={margins[i]!}
+          min={0}
+          onChange={(v) => setMargins(margins.map((was, at) => (at === i ? v : was)))}
+        />
+      ))}
+      <SelectField
+        label="Text sits"
+        value={anchor}
+        onChange={setAnchor}
+        options={[AS_IT_IS, ...ANCHORS]}
+      />
+      <SelectField
+        label="Direction"
+        value={direction}
+        onChange={setDirection}
+        options={[AS_IT_IS, ...DIRECTIONS]}
+      />
+      <NumberField label="Column width (pt)" value={width} onChange={setWidth} min={0} />
+      <NumberField label="Row height (pt)" value={height} onChange={setHeight} min={0} />
     </Section>
   );
 }
