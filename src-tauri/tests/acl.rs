@@ -2240,6 +2240,25 @@ fn the_engine_takes_what_the_decks_settings_send() {
         } }),
     );
 
+    let connector = added(json!({
+        "type": "insertConnector", "preset": "straightConnector1",
+        "from": { "at": [20.0, 300.0] }, "to": { "at": [200.0, 320.0] },
+    }));
+    object(json!({
+        "type": "setConnectorEnds", "shape": &connector,
+        "to": { "site": { "shape": &shape, "site": 0 } },
+    }));
+    object(json!({
+        "type": "setConnectorEnds", "shape": &connector, "from": { "at": [30.0, 330.0] },
+    }));
+    let joined = run(
+        "slides_object_details",
+        json!({ "request": { "handle": handle, "slide": slide, "shape": &connector } }),
+    );
+    assert_eq!(joined["connector"]["to"]["shape"], shape);
+    assert_eq!(joined["connector"]["from"], Value::Null);
+    assert_eq!(joined["connector"]["ends"][0][0].as_f64(), Some(30.0));
+
     // A plain shape embeds nothing: the engine reads both requests and says so.
     for (command, args) in [
         (

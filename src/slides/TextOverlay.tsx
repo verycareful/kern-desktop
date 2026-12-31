@@ -87,6 +87,7 @@ export function TextOverlay(props: {
         {selection.kind === "object" &&
           single &&
           !view.ghost &&
+          !view.ends &&
           HANDLES.map((handle) => {
             const [hx, hy] = handlePoint(layer.rect, handle);
             return (
@@ -168,6 +169,51 @@ export function TextOverlay(props: {
           />
         )}
       </g>
+      {/* A connector's ends are places on the slide, not in the frame of its box. */}
+      {selection.kind === "object" && single && !view.ghost && view.ends && (
+        <ConnectorEnds ends={view.ends} ending={view.ending} />
+      )}
     </svg>
+  );
+}
+
+/** A connector's two ends and, while one is dragged, where it would go and what takes it. */
+function ConnectorEnds(props: { ends: NonNullable<TextView["ends"]>; ending: TextView["ending"] }) {
+  const { ends, ending } = props;
+  const shown = ends.map((at, end) => (ending?.end === end ? ending.at : at));
+  return (
+    <g>
+      {ending && (
+        <line
+          className="kern-slide-ghost"
+          data-testid="slide-connector-ghost"
+          x1={shown[0]![0]}
+          y1={shown[0]![1]}
+          x2={shown[1]![0]}
+          y2={shown[1]![1]}
+        />
+      )}
+      {ending?.sites.map((site) => (
+        <circle
+          key={site.site}
+          className="kern-slide-site"
+          data-testid="slide-connection-site"
+          data-joined={ending.joined?.site === site.site}
+          cx={site.at[0]}
+          cy={site.at[1]}
+          r={HANDLE_PT / 2}
+        />
+      ))}
+      {shown.map(([x, y], end) => (
+        <circle
+          key={end}
+          className="kern-slide-handle"
+          data-testid="slide-connector-end"
+          cx={x}
+          cy={y}
+          r={HANDLE_PT / 2}
+        />
+      ))}
+    </g>
   );
 }

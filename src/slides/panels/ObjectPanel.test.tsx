@@ -69,6 +69,7 @@ const details: ObjectDetails = {
     warp: null,
   },
   adjustments: [{ name: "adj", value: 16667 }],
+  connector: null,
   table: null,
 };
 

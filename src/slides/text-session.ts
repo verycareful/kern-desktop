@@ -76,6 +76,15 @@ import {
   wordAt,
 } from "./text-model";
 import {
+  endAt,
+  endChange,
+  joinable,
+  nearestSite,
+  sitesOf,
+  type Ending,
+  type Site,
+} from "./connector-model";
+import {
   HANDLE_PT,
   ARROWS,
   type Arrow,
@@ -194,6 +203,10 @@ export interface TextView {
   adjusting: { handle: number; at: Point } | null;
   /** The model being turned by the pointer; null when none is. */
   spin: Spin | null;
+  /** Where the picked connector starts and finishes on the slide; null for anything else. */
+  ends: readonly [Point, Point] | null;
+  /** The connector's end being dragged; null when none is. */
+  ending: Ending | null;
 }
 
 export const NO_TEXT_VIEW: TextView = {
@@ -209,6 +222,8 @@ export const NO_TEXT_VIEW: TextView = {
   adjusters: [],
   adjusting: null,
   spin: null,
+  ends: null,
+  ending: null,
 };
 
 export interface TextHost {
@@ -272,7 +287,9 @@ const NO_KEYS: DragKeys = { shift: false, ctrl: false };
 interface Grab {
   layer: number;
   from: Point;
-  handle: Handle | "turn" | "spin" | { adjust: number } | null;
+  handle: Handle | "turn" | "spin" | { adjust: number } | { end: 0 | 1 } | null;
+  /** The sites of each object an end has been dragged over, by layer. */
+  sites?: Map<number, readonly Site[]>;
   /** The turns a model stood at when its drag started, asked for on the first move. */
   turns?: Turns;
   /** Pressed among several objects: a press that was no drag leaves only this one picked. */
@@ -283,6 +300,9 @@ interface Grab {
 
 const isAdjust = (handle: Grab["handle"]): handle is { adjust: number } =>
   handle !== null && typeof handle === "object" && "adjust" in handle;
+
+const isEnd = (handle: Grab["handle"]): handle is { end: 0 | 1 } =>
+  handle !== null && typeof handle === "object" && "end" in handle;
 
 const shapesOf = (layers: readonly SlideLayer[]) => layers.map((l) => shapeOf(l.id));
 
@@ -723,12 +743,11 @@ export class TextSession {
       const sites = async (layer: SlideLayer) => {
         const shape = shapeOf(layer.id);
         const { connections } = await slidesObjectDetails(this.host.handle, slide, shape);
-        const [left, top] = layer.rect;
-        return connections.map(([x, y], site) => ({ shape, site, x: left + x, y: top + y }));
+        return sitesOf(layer, connections);
       };
       const [from, to] = [await sites(first), await sites(second)];
       const pairs = from.flatMap((a) =>
-        to.map((b) => ({ a, b, length: Math.hypot(a.x - b.x, a.y - b.y) }))
+        to.map((b) => ({ a, b, length: Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]) }))
       );
       const nearest = pairs.sort((one, other) => one.length - other.length)[0];
       if (!nearest) {
@@ -1143,6 +1162,7 @@ export class TextSession {
       quads: [],
       style: within ? this.view.style : null,
       adjusters: within ? this.view.adjusters : [],
+      ends: within ? this.view.ends : null,
     });
   }
 
@@ -1210,17 +1230,21 @@ export class TextSession {
     const local = held && toLayer(held, at);
     // The adjustment handles stand over the sizing ones.
     const adjust = held && local ? this.adjusterAt(held, local) : -1;
+    // A connector's ends stand in place of the handles that size a box, over everything else.
+    const end = held && this.view.ends ? endAt(this.view.ends, at) : null;
     const handle =
-      adjust >= 0
-        ? { adjust }
-        : held && local
-          ? byRotateHandle(held.rect, local)
-            ? "turn"
-            : (handleAt(held.rect, local) ??
-              (held.kind === "model" && !this.host.readOnly() && bySpinHandle(held.rect, local)
-                ? "spin"
-                : null))
-          : null;
+      end !== null
+        ? { end }
+        : adjust >= 0
+          ? { adjust }
+          : held && local
+            ? byRotateHandle(held.rect, local)
+              ? "turn"
+              : ((this.view.ends ? null : handleAt(held.rect, local)) ??
+                (held.kind === "model" && !this.host.readOnly() && bySpinHandle(held.rect, local)
+                  ? "spin"
+                  : null))
+            : null;
     const point = adjust >= 0 ? this.view.adjusters[adjust]?.point : null;
     this.pressed =
       held && point ? { layer: held.id, path: point.path, command: point.command } : null;
@@ -1319,6 +1343,7 @@ export class TextSession {
       this.view.ghost ||
       this.view.turn !== null ||
       this.view.adjusting !== null ||
+      this.view.ending !== null ||
       this.view.spin?.done === false;
     if (!moving && Math.hypot(...by) <= DRAG_SLOP_PT) return;
     if (grab.handle === "turn") {
@@ -1326,6 +1351,13 @@ export class TextSession {
       return;
     }
     const [x, y, width, height] = layer.rect;
+    if (isEnd(grab.handle)) {
+      const sites = await this.sitesUnder(grab, at);
+      const joined = nearestSite(sites, at);
+      const { end } = grab.handle;
+      this.patch({ ending: { end, at: joined?.at ?? at, sites, joined } });
+      return;
+    }
     if (grab.handle === "spin") {
       const shape = shapeOf(layer.id);
       grab.turns ??= (await slidesModelInfo(this.host.handle, this.host.slide(), shape)).turns;
@@ -1361,6 +1393,21 @@ export class TextSession {
     this.patch({ ghost: box, lines });
   }
 
+  /** The sites of the object the dragged end is over, asked for once a drag. */
+  private async sitesUnder(grab: Grab, at: Point): Promise<readonly Site[]> {
+    const over = joinable(this.host.layers(), at, grab.layer);
+    if (!over) return [];
+    grab.sites ??= new Map();
+    let sites = grab.sites.get(over.id);
+    if (!sites) {
+      const slide = this.host.slide();
+      const { connections } = await slidesObjectDetails(this.host.handle, slide, shapeOf(over.id));
+      sites = sitesOf(over, connections);
+      grab.sites.set(over.id, sites);
+    }
+    return sites;
+  }
+
   /** Lets go of a dragged object: one change, and back where it was if that is refused. */
   private async drop(): Promise<void> {
     const grab = this.grab;
@@ -1391,6 +1438,18 @@ export class TextSession {
       } finally {
         // A turn that was not made leaves the slide as it was.
         if (!made) this.spun(done);
+      }
+      return;
+    }
+    if (grab && isEnd(grab.handle)) {
+      const { ending } = this.view;
+      try {
+        if (layer && ending) {
+          const shape = shapeOf(layer.id);
+          await this.objects({ type: "setConnectorEnds", shape, ...endChange(ending) });
+        }
+      } finally {
+        this.patch({ ending: null });
       }
       return;
     }
@@ -1957,7 +2016,7 @@ export class TextSession {
 
   /**
    * The handles of the one shape picked, which change what its outline holds; or its points,
-   * while they are being edited.
+   * while they are being edited. A connector's two ends too.
    */
   private async readAdjusters(s: Selection): Promise<void> {
     const layer = this.picked();
@@ -1970,6 +2029,7 @@ export class TextSession {
     );
     if (this.view.selection !== s) return;
     this.patch({
+      ends: details.connector?.ends ?? null,
       adjusters:
         this.pointsOf === null
           ? details.handles.map((h) => ({ at: h.at, point: null }))

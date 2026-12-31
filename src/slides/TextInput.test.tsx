@@ -1558,6 +1558,87 @@ test.each([
   unmount();
 });
 
+/** A connector from [20, 10] to [220, 110], and a box beside it with four sites. */
+const connector = async () => {
+  const beside = layer({ id: own(3), rect: [300, 100, 100, 60], bounds: [300, 100, 100, 60] });
+  ipc.slidesSlide.mockResolvedValue(
+    content([layer({ rect: [20, 10, 200, 100], kind: "connector" }), beside])
+  );
+  ipc.slidesObjectDetails.mockImplementation(async (_handle, _slide, shape: number) => ({
+    shape,
+    adjustments: [],
+    handles: [],
+    points: [],
+    connections:
+      shape === 3
+        ? [
+            [50, 0],
+            [0, 30],
+            [50, 60],
+            [100, 30],
+          ]
+        : [],
+    connector:
+      shape === 3
+        ? null
+        : {
+            ends: [
+              [20, 10],
+              [220, 110],
+            ],
+            from: null,
+            to: null,
+          },
+  }));
+  const found = await intoText();
+  fireEvent.keyDown(found.input, { key: "Escape" });
+  await waitFor(() => expect(screen.getAllByTestId("slide-connector-end")).toHaveLength(2));
+  return found;
+};
+
+test("a_connectors_end_dragged_onto_a_site_joins_that_shape", async () => {
+  const { unmount } = await connector();
+  // Its ends take the place of the handles that size a box.
+  expect(screen.queryByTestId("slide-handle")).toBeNull();
+  dragFrom(222, 111, [303, 131]);
+  await waitFor(() => expect(screen.getAllByTestId("slide-connection-site")).toHaveLength(4));
+  expect(ipc.slidesEdit).not.toHaveBeenCalled();
+  fireEvent.mouseUp(window);
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
+  await settled();
+  expect(ops()).toEqual([
+    { type: "setConnectorEnds", shape: 2, to: { site: { shape: 3, site: 1 } } },
+  ]);
+  expect(screen.queryByTestId("slide-connection-site")).toBeNull();
+  unmount();
+});
+
+test("a_connectors_end_let_go_away_from_any_shape_stays_there", async () => {
+  const { unmount } = await connector();
+  dragFrom(21, 11, [30, 150], [252, 202]);
+  await screen.findByTestId("slide-connector-ghost");
+  fireEvent.mouseUp(window);
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
+  await settled();
+  expect(ops()).toEqual([
+    {
+      type: "setConnectorEnds",
+      shape: 2,
+      from: { at: [expect.closeTo(250, -1), expect.closeTo(200, -1)] },
+    },
+  ]);
+  unmount();
+});
+
+test("a_press_on_a_connectors_end_without_a_drag_changes_nothing", async () => {
+  const { unmount } = await connector();
+  dragFrom(222, 111);
+  fireEvent.mouseUp(window);
+  await settled();
+  expect(ipc.slidesEdit).not.toHaveBeenCalled();
+  unmount();
+});
+
 test("a_picture_is_cropped_to_the_shape_chosen", async () => {
   picture();
   const { unmount } = await intoText();
@@ -1608,6 +1689,46 @@ test("two_picked_objects_are_joined_at_their_nearest_sites", async () => {
     preset: "straightConnector1",
     from: { site: { shape: 2, site: 1 } },
     to: { site: { shape: 3, site: 0 } },
+  });
+  unmount();
+});
+
+test("a_turned_object_is_joined_at_the_site_that_is_seen_nearest", async () => {
+  ipc.slidesSlide.mockResolvedValue(
+    content([
+      layer({ rect: [0, 0, 100, 50] }),
+      layer({ id: BOX + 1, rect: [300, 0, 100, 50], rotation: 180, name: "Other" }),
+    ])
+  );
+  ipc.slidesObjectDetails.mockResolvedValue({
+    shape: 2,
+    adjustments: [],
+    handles: [],
+    points: [],
+    connections: [
+      [0, 25],
+      [100, 25],
+    ],
+  });
+  const { unmount } = await intoText();
+  dragFrom(50, 40);
+  fireEvent.mouseUp(window);
+  fireEvent.mouseDown(screen.getByTestId("slide-scroll"), {
+    clientX: 355,
+    clientY: 30,
+    shiftKey: true,
+    detail: 1,
+  });
+  fireEvent.mouseUp(window);
+  await settled();
+  act(() => void runAction(getAction("slides.object.connect")!, currentContext()));
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalled());
+  await settled();
+  expect(ops()[ops().length - 1]).toEqual({
+    type: "insertConnector",
+    preset: "straightConnector1",
+    from: { site: { shape: 2, site: 1 } },
+    to: { site: { shape: 3, site: 1 } },
   });
   unmount();
 });

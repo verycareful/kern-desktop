@@ -437,6 +437,8 @@ export type ObjectOp =
   | { type: "insertTextBox"; at: SlideBox }
   | { type: "insertTable"; rows: number; columns: number; at: SlideBox }
   | { type: "insertConnector"; preset: string; from: ConnectorEnd; to: ConnectorEnd }
+  /** Moves a connector's ends; one left out stays as it is. */
+  | { type: "setConnectorEnds"; shape: number; from?: ConnectorEnd; to?: ConnectorEnd }
   | { type: "move"; shapes: number[]; by: Point }
   | { type: "resize"; shape: number; to: SlideBox }
   | { type: "delete"; shapes: number[] }
@@ -761,6 +763,12 @@ export interface ObjectDetails {
   points: { path: number; command: number; point: number; at: Point }[];
   /** Where a connector can join, from the box's corner; an end names one by its place here. */
   connections: Point[];
+  /** Null for what is not a connector: where it starts and finishes, and what it is joined to. */
+  connector: {
+    ends: [Point, Point];
+    from: { shape: number; site: number } | null;
+    to: { shape: number; site: number } | null;
+  } | null;
   /** Null for what is not a table. Sizes in points. */
   table: {
     rows: number;
