@@ -2080,3 +2080,173 @@ fn only_the_windows_that_edit_decks_may_add_clips() {
         }
     }
 }
+
+/// What the deck's settings send reaches the engine in the form it reads.
+#[test]
+fn the_engine_takes_what_the_decks_settings_send() {
+    let e = env("editor-1");
+    let dir = tempfile::tempdir().unwrap();
+    let wire = |name: &str| json!({ "k": "Utf8", "v": dir.path().join(name).to_str().unwrap() });
+    let themes = invoke(&e, &kernkraft("slides_themes"), json!({})).unwrap();
+    invoke(
+        &e,
+        &kernkraft("slides_new"),
+        json!({
+            "path": wire("talk.pptx"),
+            "theme": themes["themes"][0]["name"],
+            "width": 960.0,
+            "height": 540.0,
+        }),
+    )
+    .unwrap();
+    let deck = invoke(
+        &e,
+        &kernkraft("slides_open"),
+        json!({ "path": wire("talk.pptx") }),
+    )
+    .unwrap();
+    let (handle, slide) = (&deck["handle"], &deck["slides"][0]["id"]);
+    let run = |command: &str, args: Value| {
+        invoke(&e, &kernkraft(command), args).unwrap_or_else(|err| panic!("{command}: {err}"))
+    };
+    let edit = |edit: Value| {
+        run(
+            "slides_edit",
+            json!({ "request": { "handle": handle, "edits": [edit] } }),
+        )
+    };
+    let object = |op: Value| edit(json!({ "type": "object", "slide": slide, "op": op }));
+    let added = |op: Value| {
+        object(op);
+        let objects = run(
+            "slides_objects",
+            json!({ "request": { "handle": handle, "slide": slide } }),
+        );
+        objects["objects"].as_array().unwrap().last().unwrap()["shape"].clone()
+    };
+
+    let text = added(json!({ "type": "insertTextBox", "at": [10, 10, 300, 100] }));
+    object(json!({
+        "type": "setTextBox", "shapes": [&text], "change": { "warp": "textArchUp" },
+    }));
+    let start = json!({ "paragraph": 0, "offset": 0 });
+    let range = json!({
+        "target": { "slide": slide, "shape": &text, "cell": null },
+        "from": start,
+        "to": start,
+    });
+    edit(json!({ "type": "insertText", "range": range, "text": "Words" }));
+    let range = json!({
+        "target": range["target"],
+        "from": start,
+        "to": { "paragraph": 0, "offset": 5 },
+    });
+    edit(json!({
+        "type": "setParagraphStyle",
+        "range": range,
+        "change": { "tabs": [{ "position": 72.0, "align": "decimal" }] },
+    }));
+    edit(json!({
+        "type": "setRunStyle",
+        "range": range,
+        "style": {
+            "underlineStyle": "wavy",
+            "strikeStyle": "double",
+            "outline": { "colour": { "rgb": "FF0000" }, "width": 1.0 },
+            "effects": {
+                "shadow": {
+                    "colour": { "rgb": "000000" }, "transparency": 0.6,
+                    "blur": 3.0, "distance": 3.0, "direction": 45.0,
+                },
+                "glow": null, "softEdge": null, "reflection": false,
+            },
+        },
+    }));
+
+    let shape = added(json!({
+        "type": "insertShape", "geometry": { "preset": "rect" }, "at": [10, 150, 100, 80],
+    }));
+    object(json!({
+        "type": "setEffects",
+        "shapes": [&shape],
+        "effects": {
+            "shadow": null, "glow": null, "softEdge": null, "reflection": false, "blur": 4.0,
+        },
+    }));
+    object(json!({ "type": "makeFreeform", "shape": &shape }));
+    object(json!({ "type": "addPoint", "shape": &shape, "path": 0, "command": 1 }));
+    object(json!({ "type": "removePoint", "shape": &shape, "path": 0, "command": 1 }));
+
+    let table = added(json!({
+        "type": "insertTable", "rows": 2, "columns": 2, "at": [200, 150, 300, 80],
+    }));
+    let cells = json!({ "row": 0, "column": 0, "rows": 1, "columns": 1 });
+    let on_table = |op: Value| object(json!({ "type": "table", "shape": &table, "op": op }));
+    on_table(json!({
+        "type": "setCellText", "cells": cells, "margins": [2.0, 2.0, 2.0, 2.0],
+        "anchor": "bottom", "direction": "horizontal",
+    }));
+    on_table(json!({ "type": "resizeColumn", "column": 0, "width": 90.0 }));
+    on_table(json!({ "type": "resizeRow", "row": 0, "height": 40.0 }));
+
+    edit(json!({
+        "type": "timing",
+        "slide": slide,
+        "op": {
+            "type": "addEffect", "shape": &text, "class": "entrance", "effect": "floatUp",
+            "start": "onClick", "byParagraph": true,
+        },
+    }));
+    edit(json!({
+        "type": "timing",
+        "slide": slide,
+        "op": { "type": "setTrigger", "effect": 0, "trigger": &shape },
+    }));
+
+    run(
+        "slides_export_picture",
+        json!({ "request": {
+            "handle": handle, "slide": slide, "width": 32, "path": wire("dot.png"),
+        } }),
+    );
+    run(
+        "slides_picture_bullet",
+        json!({ "handle": handle, "range": range, "path": wire("dot.png") }),
+    );
+    for shapes in [json!([&shape]), json!([])] {
+        run(
+            "slides_picture_fill",
+            json!({
+                "handle": handle, "slide": slide, "shapes": shapes,
+                "path": wire("dot.png"), "tile": true,
+            }),
+        );
+    }
+    let design = run("slides_design", json!({ "request": { "handle": handle } }));
+    fs::copy(dir.path().join("talk.pptx"), dir.path().join("theme.pptx")).unwrap();
+    run(
+        "slides_apply_theme_file",
+        json!({ "request": {
+            "handle": handle, "master": design["masters"][0]["page"],
+            "path": wire("theme.pptx"),
+        } }),
+    );
+
+    // A plain shape embeds nothing: the engine reads both requests and says so.
+    for (command, args) in [
+        (
+            "slides_embedded_file",
+            json!({ "handle": handle, "slide": slide, "shape": &shape }),
+        ),
+        (
+            "slides_save_embedded",
+            json!({ "request": {
+                "handle": handle, "slide": slide, "shape": &shape,
+                "path": wire("copy.bin"), "replace": false,
+            } }),
+        ),
+    ] {
+        let err = invoke(&e, &kernkraft(command), args).unwrap_err();
+        assert!(err["kind"].is_string(), "{command}: {err}");
+    }
+}
