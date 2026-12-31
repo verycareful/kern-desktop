@@ -89,7 +89,10 @@ export interface Standing {
 }
 
 export type PiecePart =
-  { type: "background" } | { type: "paragraphs" | "characters"; from: number; to: number };
+  | { type: "background" }
+  | { type: "paragraphs" | "characters"; from: number; to: number }
+  /** A shape inside a group, cut out so that it can move on its own. */
+  | { type: "member"; shape: number };
 
 export type Matrix = [a: number, b: number, c: number, d: number, e: number, f: number];
 
