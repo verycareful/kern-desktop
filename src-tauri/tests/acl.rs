@@ -2188,6 +2188,14 @@ fn the_engine_takes_what_the_decks_settings_send() {
     }));
     on_table(json!({ "type": "resizeColumn", "column": 0, "width": 90.0 }));
     on_table(json!({ "type": "resizeRow", "row": 0, "height": 40.0 }));
+    on_table(json!({
+        "type": "setStyle",
+        "id": "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}",
+        "options": {
+            "firstRow": true, "lastRow": true, "firstColumn": false, "lastColumn": false,
+            "bandedRows": true, "bandedColumns": false,
+        },
+    }));
 
     edit(json!({
         "type": "timing",

@@ -16,7 +16,13 @@ import { EmbeddedSection } from "./EmbeddedSection";
 import { heldIds } from "../object-model";
 import { isOwnLayer, shapeOf } from "../text-model";
 import type { TextSession, TextView } from "../text-session";
-import { AdjustSection, AltTextSection, CellsSection, TextBoxSection } from "./DetailSections";
+import {
+  AdjustSection,
+  AltTextSection,
+  CellsSection,
+  TableStyleSection,
+  TextBoxSection,
+} from "./DetailSections";
 import { NameSection, PictureSection, SizeSection } from "./ObjectSections";
 import { ThreeDSection } from "./ThreeDSection";
 import { EffectsSection, FillSection, LineSection } from "./StyleSections";
@@ -118,6 +124,9 @@ export function ObjectPanel(props: {
           shape={inCell}
           onChange={change}
         />
+      )}
+      {cells && inCell !== undefined && (
+        <TableStyleSection key={inCell} shape={inCell} onChange={change} />
       )}
       {chosen.length > 0 && (
         <>

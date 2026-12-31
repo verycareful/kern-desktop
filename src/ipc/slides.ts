@@ -335,6 +335,16 @@ export type PictureChange =
 /** A colour as given: `RRGGBB` or one of the theme's. */
 export type ColourChoice = { rgb: string } | { theme: string };
 
+/** Which parts of a table its style picks out. */
+export interface TableStyleOptions {
+  firstRow: boolean;
+  lastRow: boolean;
+  firstColumn: boolean;
+  lastColumn: boolean;
+  bandedRows: boolean;
+  bandedColumns: boolean;
+}
+
 export type TableOp =
   /** Before the row or column numbered `at`, or after the last. */
   | { type: "insertRows"; at: number; count: number }
@@ -358,6 +368,8 @@ export type TableOp =
       anchor?: TextAnchor;
       direction?: TextDirection;
     }
+  /** `id` names a style of the deck's style list, or is null for none. */
+  | { type: "setStyle"; id: string | null; options: TableStyleOptions }
   /** Sizes in points. */
   | { type: "resizeRow"; row: number; height: number }
   | { type: "resizeColumn"; column: number; width: number }

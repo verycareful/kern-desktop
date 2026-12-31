@@ -9,6 +9,7 @@ import type {
   TextFit,
   CellBlock,
   TableOp,
+  TableStyleOptions,
 } from "../../ipc";
 import { NumberField, Section, SelectField } from "./fields";
 import { numberIn } from "./values";
@@ -211,6 +212,57 @@ export function CellsSection(props: {
       />
       <NumberField label="Column width (pt)" value={width} onChange={setWidth} min={0} />
       <NumberField label="Row height (pt)" value={height} onChange={setHeight} min={0} />
+    </Section>
+  );
+}
+
+/** The one built-in style the engine writes into a deck, so that it is drawn here too. */
+const MEDIUM_STYLE_2 = "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}";
+const TABLE_STYLES = [
+  [MEDIUM_STYLE_2, "Medium style 2, accent 1"],
+  ["none", "No style"],
+] as const;
+
+const STYLE_PARTS: [part: keyof TableStyleOptions, label: string][] = [
+  ["firstRow", "Header row"],
+  ["lastRow", "Total row"],
+  ["firstColumn", "First column"],
+  ["lastColumn", "Last column"],
+  ["bandedRows", "Banded rows"],
+  ["bandedColumns", "Banded columns"],
+];
+
+/** The table's style and the parts it picks out, starting as a new table has them. */
+export function TableStyleSection(props: { shape: number; onChange(ops: ObjectOp[]): void }) {
+  const [style, setStyle] = useState<string>(MEDIUM_STYLE_2);
+  const [options, setOptions] = useState<TableStyleOptions>({
+    firstRow: true,
+    lastRow: false,
+    firstColumn: false,
+    lastColumn: false,
+    bandedRows: true,
+    bandedColumns: false,
+  });
+  return (
+    <Section
+      title="Table style"
+      onApply={() => {
+        const id = style === "none" ? null : style;
+        const op: TableOp = { type: "setStyle", id, options };
+        props.onChange([{ type: "table", shape: props.shape, op }]);
+      }}
+    >
+      <SelectField label="Style" value={style} onChange={setStyle} options={TABLE_STYLES} />
+      {STYLE_PARTS.map(([part, label]) => (
+        <label key={part}>
+          {label}
+          <input
+            type="checkbox"
+            checked={options[part]}
+            onChange={(e) => setOptions({ ...options, [part]: e.target.checked })}
+          />
+        </label>
+      ))}
     </Section>
   );
 }

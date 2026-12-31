@@ -267,6 +267,24 @@ test("the_cells_in_hand_take_text_settings_and_sizes", async () => {
     table({ type: "resizeColumn", column: 2, width: 90 }),
   ]);
   expect(screen.queryByRole("form", { name: "Alt text" })).toBeNull();
+  const style = section("Table style");
+  fireEvent.change(style.getByLabelText("Style"), { target: { value: "none" } });
+  fireEvent.click(style.getByLabelText("Total row"));
+  fireEvent.click(style.getByRole("button", { name: "Apply" }));
+  expect(session.changeObjects).toHaveBeenLastCalledWith([
+    table({
+      type: "setStyle",
+      id: null,
+      options: {
+        firstRow: true,
+        lastRow: true,
+        firstColumn: false,
+        lastColumn: false,
+        bandedRows: true,
+        bandedColumns: false,
+      },
+    }),
+  ]);
 });
 
 test("the_file_an_object_embeds_is_named_and_a_copy_saved", async () => {
