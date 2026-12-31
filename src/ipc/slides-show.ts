@@ -93,7 +93,22 @@ export type PiecePart =
 
 export type Matrix = [a: number, b: number, c: number, d: number, e: number, f: number];
 
-export interface FramePiece {
+/** A colour change under way, passed back to the renderer as the frame gave it. */
+export interface Tint {
+  attribute: string;
+  from: number[] | null;
+  to: number[] | null;
+  shift: [number, number, number];
+  progress: number;
+}
+
+/** The colours and letter styles an emphasis effect gives a shape, for a render to draw. */
+export interface Emphasis {
+  tints: Tint[];
+  styles: Record<string, string>;
+}
+
+export interface FramePiece extends Emphasis {
   part: PiecePart | null;
   visible: boolean;
   opacity: number;
@@ -172,7 +187,8 @@ export const slidesRenderPart = async (
   layer: number,
   revision: number,
   scale: number,
-  part: PiecePart | null
+  part: PiecePart | null,
+  emphasis?: Emphasis
 ): Promise<SlidePicture> =>
   readSlideFrame(
     await invokeBytes(cmd("slides_render"), {
@@ -183,6 +199,7 @@ export const slidesRenderPart = async (
       scale,
       area: null,
       part,
+      emphasis,
     })
   );
 

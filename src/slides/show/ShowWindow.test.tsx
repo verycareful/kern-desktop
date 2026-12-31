@@ -444,6 +444,59 @@ test("a screen reader is told the slide of the show and hears its text", async (
   expect(screen.getByTestId("show-announced")).toHaveTextContent("Slide 1 of 3");
 });
 
+test("a piece with an emphasis is drawn again with its colours and letter styles", async () => {
+  ipc.slidesSlide.mockResolvedValue({
+    background: null,
+    layers: [
+      {
+        id: 3 * 2 ** 32 + 4,
+        revision: 1,
+        rect: [0, 0, 10, 10],
+        bounds: [0, 0, 10, 10],
+        rotation: 0,
+        flip: [false, false],
+        kind: "shape",
+        name: "Box",
+        alt: "",
+      },
+    ],
+    notes: "",
+  });
+  const tint = { attribute: "fillcolor", from: null, to: [255, 0, 0, 255], shift: [0, 0, 0] };
+  ipc.slidesFrame.mockResolvedValue({
+    duration: 0,
+    layers: [
+      {
+        layer: 3 * 2 ** 32 + 4,
+        shape: 4,
+        pieces: [
+          {
+            part: null,
+            visible: true,
+            opacity: 1,
+            transform: [1, 0, 0, 1, 0, 0],
+            clip: null,
+            tints: [{ ...tint, progress: 0.52 }],
+            styles: { "style.fontWeight": "bold" },
+          },
+        ],
+      },
+    ],
+  });
+  ipc.slidesParagraphs.mockResolvedValue({ paragraphs: [""], equations: [] });
+  ipc.slidesRenderPart.mockReturnValue(new Promise(() => undefined));
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(960);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(540);
+  await start();
+  await waitFor(() =>
+    expect(ipc.slidesRenderPart.mock.calls.map((call) => call[6])).toContainEqual({
+      // The progress is taken in twentieths, so a running change asks for a bounded few pictures.
+      tints: [{ ...tint, progress: 0.5 }],
+      styles: { "style.fontWeight": "bold" },
+    })
+  );
+});
+
 const rehearsal = (extra: object) =>
   ipc.showInfo.mockResolvedValue({
     handle: 7,

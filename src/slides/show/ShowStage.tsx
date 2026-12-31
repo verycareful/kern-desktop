@@ -20,7 +20,7 @@ import { SlideText } from "../SlideText";
 import { useSlideText } from "../useSlideText";
 import { cssClip, cssMatrix, restingMatrix } from "./show-geometry";
 import { ShowModel } from "./ShowModel";
-import type { Pictures } from "./show-pictures";
+import { emphasisOf, type Pictures } from "./show-pictures";
 
 // One slide as the show has it at a moment: each layer's picture, drawn once, and the pieces an
 // animation moves, placed by the engine's transforms.
@@ -104,21 +104,23 @@ function Piece(props: {
   const [picture, setPicture] = useState<SlidePicture | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const partKey = part ? JSON.stringify(part) : "";
+  const emphasis = emphasisOf(piece);
+  const emphasisKey = emphasis ? JSON.stringify(emphasis) : "";
   const onError = useRef(props.onError);
   useLayoutEffect(() => {
     onError.current = props.onError;
   });
   useEffect(() => {
     let live = true;
-    pictures.get(slide, layer, part).then(
+    pictures.get(slide, layer, part, emphasis).then(
       (found) => live && setPicture(found),
       (e: unknown) => live && onError.current(errorText(toWireError(e)))
     );
     return () => {
       live = false;
     };
-    // The part is named by `partKey`; each frame gives a new object for the same part.
-  }, [pictures, slide, layer, partKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    // `partKey` and `emphasisKey` name the two; each frame gives new objects for the same ones.
+  }, [pictures, slide, layer, partKey, emphasisKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     // A layer with nothing to paint gives a picture of no size, which a canvas cannot take.
     if (!picture || !canvas.current || picture.width === 0 || picture.height === 0) return;
