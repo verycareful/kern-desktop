@@ -1,7 +1,7 @@
 {
   "name": "kern-desktop",
   "private": true,
-  "version": "0.3.1+0.111",
+  "version": "0.3.1+0.112",
   "type": "module",
   "scripts": {
     "dev": "vite",

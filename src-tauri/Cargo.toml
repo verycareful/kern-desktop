@@ -3,7 +3,7 @@
 
 [package]
 name = "kern"
-version = "0.3.1+0.111"
+version = "0.3.1+0.112"
 description = "Kern for Linux: a file manager and document viewer"
 license = "AGPL-3.0-or-later"
 publish = false
@@ -21,11 +21,11 @@ tauri = { version = "2", features = ["protocol-asset"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
-kernkraft-tauri = { git = "https://github.com/verycareful/kernkraft", rev = "793d732f9f549ed8fe0f2d3c5a7a803664fc422a" }
-kernkraft-fs = { git = "https://github.com/verycareful/kernkraft", rev = "793d732f9f549ed8fe0f2d3c5a7a803664fc422a" }
-kernkraft-theme = { git = "https://github.com/verycareful/kernkraft", rev = "793d732f9f549ed8fe0f2d3c5a7a803664fc422a" }
-kernkraft-bus = { git = "https://github.com/verycareful/kernkraft", rev = "793d732f9f549ed8fe0f2d3c5a7a803664fc422a" }
-kernkraft-xdg-apps = { git = "https://github.com/verycareful/kernkraft", rev = "793d732f9f549ed8fe0f2d3c5a7a803664fc422a" }
+kernkraft-tauri = { git = "https://github.com/verycareful/kernkraft", rev = "29b26bad129e90b053ed76a7071fcb84e93db8b9" }
+kernkraft-fs = { git = "https://github.com/verycareful/kernkraft", rev = "29b26bad129e90b053ed76a7071fcb84e93db8b9" }
+kernkraft-theme = { git = "https://github.com/verycareful/kernkraft", rev = "29b26bad129e90b053ed76a7071fcb84e93db8b9" }
+kernkraft-bus = { git = "https://github.com/verycareful/kernkraft", rev = "29b26bad129e90b053ed76a7071fcb84e93db8b9" }
+kernkraft-xdg-apps = { git = "https://github.com/verycareful/kernkraft", rev = "29b26bad129e90b053ed76a7071fcb84e93db8b9" }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-window-state = "2"
