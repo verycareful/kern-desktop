@@ -241,18 +241,18 @@ opened.
 - A font that is not installed is replaced by a stand-in and Kern says which.
   Lines can break the same and still look different.
 - Newer chart types (waterfall, treemap, sunburst, funnel and the like) are
-  drawn but their data and style cannot be changed. A map chart shows the
-  picture PowerPoint stored.
-- Not offered yet: inserting audio or video or changing their trim, volume or
-  poster picture; custom shows and rehearsed timings; editing the points of a
-  shape; merging shapes into one; cropping a picture to a shape; compressing
-  pictures; editing an object inside a group on its own; following a link while
-  editing (the show follows links).
+  drawn from what the file holds. A map chart shows the picture PowerPoint
+  stored.
+- Not offered: pattern fills; table styles other than Medium Style 2; editing an
+  object inside a group on its own; following a link while editing (the show
+  follows links).
 - An embedded object, such as a spreadsheet inside a slide, shows its stored
-  picture and is kept, but cannot be opened or saved out.
-- ActiveX controls (buttons, labels and text boxes that macros use) show their
-  picture and do not work. Macro code cannot be edited, and macro events are
-  not run.
+  picture and is kept. You can save a copy of its file, but not open or edit it
+  in place.
+- Of the ActiveX controls, labels, command buttons and text boxes work: a text
+  box takes typing, and a button or label in the show runs its click code after
+  asking. Other controls show their picture. Macro code cannot be edited, and no
+  other macro event is run.
 - Presentations under rights management cannot be opened offline.
 
 Slides are drawn on the graphics card (OpenGL ES, then Vulkan) and on the
