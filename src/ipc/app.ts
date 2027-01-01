@@ -409,11 +409,13 @@ export interface MovedPair {
  * Tells the backend that files were renamed or moved inside Kern. Every open document at a `from`,
  * or under it for a folder, is registered under its new path and its window is told
  * (`EVENT_DOC_MOVED`). `kept` lists the documents not moved because their new path is open
- * already; their windows are told that instead (`EVENT_DOC_MOVED_ONTO_OPEN`). `places` is set when
- * the kept places could not be moved; the tabs were told all the same.
+ * already; their windows are told that instead (`EVENT_DOC_MOVED_ONTO_OPEN`). `places` says why
+ * the kept places did not move, and `untold` why a window was not told; null when all went well.
  */
 export const docMoved = (pairs: MovedPair[]) =>
-  invoke<{ kept: WirePath[]; places: WireError | null }>("doc_moved", { pairs });
+  invoke<{ kept: WirePath[]; places: WireError | null; untold: WireError | null }>("doc_moved", {
+    pairs,
+  });
 
 /**
  * Whether `path`, by any name, is open in a place other than `own`; Save As asks before it writes.

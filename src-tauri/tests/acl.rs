@@ -713,7 +713,11 @@ fn every_window_that_holds_documents_may_report_a_rename_and_a_stranger_may_not(
     for label in ["main", "editor-1", "doc-1"] {
         let e = env(label);
         let out = invoke(&e, "doc_moved", pairs.clone()).unwrap();
-        assert_eq!(out, json!({"kept": []}), "{label}");
+        assert_eq!(
+            out,
+            json!({"kept": [], "places": null, "untold": null}),
+            "{label}"
+        );
     }
     let e = env("stranger");
     let err = invoke(&e, "doc_moved", pairs).unwrap_err();

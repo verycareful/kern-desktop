@@ -250,20 +250,21 @@ export const useOps = create<OpsState>()((set, get) => ({
 
   async documentsMoved(pairs) {
     if (pairs.length === 0) return;
+    const notFollowed = (e: WireError) =>
+      get().notify(`Tabs open on the renamed files may not follow them: ${errorText(e)}`);
     try {
       // The places noted so far are written under the old paths first, so the backend moves them
       // with their files; a later write under the old path would bring back an entry for it.
       await flushPlaces();
       // A document that could not follow (its new path is open in another place) is told so by
       // the backend in its own window, and its tab says what became of it.
-      const { places } = await docMoved(pairs);
+      const { places, untold } = await docMoved(pairs);
       if (places) {
         get().notify(`The saved places of the renamed files were not moved: ${errorText(places)}`);
       }
+      if (untold) notFollowed(untold);
     } catch (e) {
-      get().notify(
-        `Tabs open on the renamed files may not follow them: ${errorText(toWireError(e))}`
-      );
+      notFollowed(toWireError(e));
     }
   },
 

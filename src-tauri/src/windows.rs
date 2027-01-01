@@ -43,7 +43,7 @@ use crate::open::{
     Target, DECK_MIMES, EPUB_MIME, PDF_MIME,
 };
 use crate::store::SessionTab;
-use crate::store_cmds::{announce_corrupt, blocking, StoreState};
+use crate::store_cmds::{announce_corrupt, StoreState};
 
 pub const EVENT_OPEN: &str = "kern://open";
 /// A document was let go of by the place that held it (a tab closed, a window went): every
@@ -1770,12 +1770,15 @@ pub struct MovedPair {
     to: WirePath,
 }
 
-/// What `doc_moved` did not do: the documents whose new path is open already. `places` is the
-/// error, if any, from moving the kept places; the tabs were still told.
+/// What `doc_moved` did not do. Each part stands on its own: one failing does not stop the others.
 #[derive(Serialize)]
 pub struct DocsMoved {
+    /// The documents whose new path is open already.
     kept: Vec<WirePath>,
+    /// Why the kept places did not move, if they did not.
     places: Option<WireError>,
+    /// Why a window was not told of its documents' new paths; the first such error.
+    untold: Option<WireError>,
 }
 
 /// Files were renamed or moved inside Kern. Every open document at a `from`, or under it when it
@@ -1784,32 +1787,22 @@ pub struct DocsMoved {
 /// already stays registered where it was, its window is told (`EVENT_DOC_MOVED_ONTO_OPEN`), and
 /// it is returned in `kept`. The places kept for the moved files, closed or open, move with them
 /// in one update before any window is told, so a tab that follows writes its place under the new
-/// path. A failure to move the places is returned in `places`; the tabs are still told.
+/// path. The folder watch of an open document may report the same move again: the document is
+/// registered at its new path by then, and keeps the place that moved with it.
 #[tauri::command]
 pub async fn doc_moved<R: Runtime>(
     app: AppHandle<R>,
     pairs: Vec<MovedPair>,
 ) -> Result<DocsMoved, WireError> {
-    let mut paths = Vec::with_capacity(pairs.len());
-    for pair in &pairs {
-        paths.push((pair.from.to_path_buf()?, pair.to.to_path_buf()?));
-    }
-    let mut places = None;
-    if let Some(stores) = app.try_state::<StoreState>() {
-        let moved = match stores.store() {
-            Ok(store) => blocking(move || store.place_move_all(paths)).await,
-            Err(e) => Err(e),
-        };
-        match moved {
-            Ok(loaded) => announce_corrupt(&app, &loaded.corrupt),
-            Err(e) => places = Some(e),
-        }
-    }
     let st = state(&app)?;
+    let moves = pairs
+        .iter()
+        .map(|pair| Ok((pair.from.to_path_buf()?, pair.to.to_path_buf()?)))
+        .collect::<Result<Vec<_>, WireError>>()?;
+    let places = move_places(&app, moves.clone()).await.err();
     let mut kept = Vec::new();
-    let mut unsent = None;
-    for pair in pairs {
-        let (from, to) = (pair.from.to_path_buf()?, pair.to.to_path_buf()?);
+    let mut untold = None;
+    for (from, to) in moves {
         let done = st.open.retarget(&from, &to);
         let told = done
             .moved
@@ -1824,15 +1817,32 @@ pub async fn doc_moved<R: Runtime>(
                 json!({ "from": WirePath::from(m.from.as_path()), "to": WirePath::from(m.to.as_path()) }),
             );
             if let Err(e) = sent {
-                unsent.get_or_insert(e);
+                untold.get_or_insert(e);
             }
         }
         kept.extend(done.kept.iter().map(|m| WirePath::from(m.from.as_path())));
     }
-    match unsent {
-        Some(e) => Err(e),
-        None => Ok(DocsMoved { kept, places }),
-    }
+    Ok(DocsMoved {
+        kept,
+        places,
+        untold,
+    })
+}
+
+/// Moves the kept places of `moves` in one update, off the main thread.
+async fn move_places<R: Runtime>(
+    app: &AppHandle<R>,
+    moves: Vec<(PathBuf, PathBuf)>,
+) -> Result<(), WireError> {
+    let store = app.state::<StoreState>().store()?;
+    let asked = app.clone();
+    let loaded = blocking(move || {
+        let st = state(&asked)?;
+        store.place_move_all(&moves, |path| st.open.is_open(path))
+    })
+    .await?;
+    announce_corrupt(app, &loaded.corrupt);
+    Ok(())
 }
 
 fn registry_busy() -> WireError {

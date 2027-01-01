@@ -461,6 +461,11 @@ impl OpenRegistry {
         out
     }
 
+    /// Whether `path` is registered, by its name, not counting a Save As target held for a place.
+    pub fn is_open(&self, path: &Path) -> bool {
+        self.lock().map.get(path).is_some_and(|e| !e.reserved)
+    }
+
     /// The path open in window `label`, not counting a Save As target held
     /// for it.
     pub fn path_of_window(&self, label: &str) -> Option<PathBuf> {
