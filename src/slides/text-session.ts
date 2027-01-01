@@ -43,6 +43,7 @@ import {
   type RunStyle,
   type SelectionStyle,
   type SlideEdit,
+  type SlideControl,
   type SlideLayer,
   type SlideLink,
   type SlidesChanged,
@@ -207,6 +208,8 @@ export interface TextView {
   ends: readonly [Point, Point] | null;
   /** The connector's end being dragged; null when none is. */
   ending: Ending | null;
+  /** The text box control being typed in, by its shape; null when none is. */
+  typing: number | null;
 }
 
 export const NO_TEXT_VIEW: TextView = {
@@ -224,6 +227,7 @@ export const NO_TEXT_VIEW: TextView = {
   spin: null,
   ends: null,
   ending: null,
+  typing: null,
 };
 
 export interface TextHost {
@@ -236,6 +240,8 @@ export interface TextHost {
   grid(): boolean;
   /** Its layers, the back most first. */
   layers(): readonly SlideLayer[];
+  /** The controls among them. */
+  controls(): readonly SlideControl[];
   /** The deck changed: draw again, and say whether there is something to save. */
   changed(answer: SlidesChanged): void;
   say(text: string): void;
@@ -944,6 +950,22 @@ export class TextSession {
     });
   }
 
+  /** Puts a field over a text box control to type in; other controls take no typing. */
+  private typeIn(shape: number): void {
+    const box = this.host.controls().some((c) => c.shape === shape && c.kind === "textBox");
+    if (box && !this.refused()) this.patch({ typing: shape });
+  }
+
+  /** The control's field was left. */
+  endTyping(): void {
+    this.patch({ typing: null });
+  }
+
+  /** Writes what was typed into a text box control. */
+  setControlText(shape: number, text: string): void {
+    this.changeObjects([{ type: "setControl", shape, change: { text } }]);
+  }
+
   /** Gives a master the theme of a file. */
   applyTheme(master: number, path: WirePath): Promise<void> {
     return new Promise((resolve) => {
@@ -1163,6 +1185,7 @@ export class TextSession {
       style: within ? this.view.style : null,
       adjusters: within ? this.view.adjusters : [],
       ends: within ? this.view.ends : null,
+      typing: null,
     });
   }
 
@@ -1206,6 +1229,7 @@ export class TextSession {
   /** Puts the caret at the end of an object's text, where it can hold text. */
   private async enterText(id: number): Promise<void> {
     const layer = this.layer(id);
+    if (layer?.kind === "control") return this.typeIn(shapeOf(id));
     if (!layer || layer.kind !== "shape") return;
     const target: TextTarget = { slide: this.host.slide(), shape: shapeOf(id), cell: null };
     try {

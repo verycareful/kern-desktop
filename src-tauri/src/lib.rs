@@ -241,6 +241,7 @@ pub fn run() {
             show::show_info,
             show::show_end,
             show::show_swap,
+            show::show_type,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Kern")

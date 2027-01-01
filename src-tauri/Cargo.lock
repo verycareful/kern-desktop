@@ -2395,7 +2395,7 @@ dependencies = [
 
 [[package]]
 name = "kern"
-version = "0.3.1+0.122"
+version = "0.3.1+0.123"
 dependencies = [
  "gtk",
  "kernkraft-bus",
@@ -2418,8 +2418,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-bus"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "thiserror 2.0.21",
  "zbus",
@@ -2427,8 +2427,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-chart"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "jiff 1.1.1",
  "kernkraft-drawing",
@@ -2443,8 +2443,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-code"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "fancy-regex",
  "syntect",
@@ -2473,8 +2473,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-diagram"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "kernkraft-drawing",
  "kernkraft-opc",
@@ -2486,8 +2486,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-drawing"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "kernkraft-font",
  "kernkraft-math",
@@ -2500,8 +2500,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-epub"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "entities",
  "getrandom 0.4.3",
@@ -2514,8 +2514,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-epub-engine"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "kernkraft-epub",
  "kernkraft-pdf-engine",
@@ -2525,8 +2525,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-font"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "kernkraft-fs",
  "read-fonts 0.47.0",
@@ -2538,8 +2538,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-fs"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "jiff 1.1.1",
  "percent-encoding",
@@ -2550,8 +2550,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-markdown"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "entities",
  "rustix",
@@ -2563,8 +2563,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-math"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "kernkraft-font",
  "kernkraft-opc",
@@ -2576,8 +2576,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-metafile"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "flate2",
  "image",
@@ -2590,8 +2590,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-model3d"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "base64 0.23.1",
  "image",
@@ -2602,8 +2602,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-opc"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "aes",
  "base64 0.23.1",
@@ -2624,8 +2624,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-pdf"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "aes",
  "cbc",
@@ -2654,8 +2654,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-pdf-engine"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "getrandom 0.4.3",
  "kernkraft-font",
@@ -2667,8 +2667,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-ppt"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "flate2",
  "kernkraft-fs",
@@ -2679,8 +2679,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-pptx"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "image",
  "jiff 1.1.1",
@@ -2702,8 +2702,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-scene"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "ash",
  "kernkraft-font",
@@ -2719,8 +2719,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-slides-engine"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "jiff 1.1.1",
  "kernkraft-drawing",
@@ -2739,8 +2739,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-spell"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "kernkraft-fs",
  "kernkraft-markdown",
@@ -2752,8 +2752,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-syntax"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "roxmltree 0.20.0",
  "saphyr-parser",
@@ -2764,8 +2764,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-tauri"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "base64 0.23.1",
  "inotify",
@@ -2794,8 +2794,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-text"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "kernkraft-fs",
  "rustix",
@@ -2804,8 +2804,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-theme"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "inotify",
  "kernkraft-bus",
@@ -2818,8 +2818,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-thumb"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "image",
  "kernkraft-fs",
@@ -2834,8 +2834,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-typeset"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "harfrust",
  "kernkraft-font",
@@ -2850,8 +2850,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-vba"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "encoding_rs",
  "kernkraft-opc",
@@ -2861,8 +2861,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-volumes"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "kernkraft-bus",
  "rustix",
@@ -2873,8 +2873,8 @@ dependencies = [
 
 [[package]]
 name = "kernkraft-xdg-apps"
-version = "0.3.1+0.237"
-source = "git+https://github.com/verycareful/kernkraft?rev=d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b#d0bd68796e4ca0e0262d97d6f7dd7c37caa3aa8b"
+version = "0.3.1+0.240"
+source = "git+https://github.com/verycareful/kernkraft?rev=139dddc8998e6634db7ffa44150806495584607d#139dddc8998e6634db7ffa44150806495584607d"
 dependencies = [
  "kernkraft-fs",
  "percent-encoding",

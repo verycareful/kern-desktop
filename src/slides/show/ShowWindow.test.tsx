@@ -25,6 +25,7 @@ const ipc = vi.hoisted(() => ({
   slidesMacros: vi.fn(),
   slidesRunMacro: vi.fn(),
   slidesStopMacro: vi.fn(),
+  showType: vi.fn(),
 }));
 vi.mock("../../ipc", async (orig) => ({ ...(await orig<typeof import("../../ipc")>()), ...ipc }));
 
@@ -559,4 +560,67 @@ test("a rehearsal does not move on by the timings the slides have", async () => 
   });
   expect(ipc.slidesShow).toHaveBeenCalledTimes(1);
   vi.useRealTimers();
+});
+
+test("a text box control takes typing in the show, and its keys do not move the show", async () => {
+  ipc.showInfo.mockResolvedValue({
+    handle: 7,
+    owner: "editor-1",
+    from: null,
+    presenter: false,
+    readOnly: false,
+    width: 960,
+    height: 540,
+    slides: SLIDES,
+  });
+  ipc.slidesSlide.mockResolvedValue({
+    background: null,
+    layers: [],
+    notes: "",
+    controls: [
+      {
+        shape: 2,
+        name: "TextBox1",
+        kind: "textBox",
+        caption: "",
+        text: "old",
+        foreColour: 0,
+        backColour: 0xffffff,
+        opaque: true,
+        wraps: true,
+        multiLine: false,
+        bounds: {
+          x: 10,
+          y: 20,
+          width: 200,
+          height: 40,
+          rotation: 0,
+          flipHorizontal: false,
+          flipVertical: false,
+        },
+        align: "left",
+        font: { name: "Arial", size: 12, bold: false, italic: false, underline: false },
+      },
+    ],
+  });
+  const changed = { redrawn: [], layers: [], slides: null, modified: true };
+  ipc.showType.mockResolvedValue(changed);
+  await start();
+  const field = await screen.findByRole("textbox", { name: "TextBox1" });
+  const moves = ipc.slidesShow.mock.calls.length;
+  fireEvent.keyDown(field, { key: " " });
+  fireEvent.pointerDown(field, { button: 0 });
+  fireEvent.pointerUp(field, { button: 0 });
+  fireEvent.change(field, { target: { value: "typed" } });
+  await act(async () => {
+    fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.blur(field);
+  });
+  expect(ipc.showType).toHaveBeenCalledTimes(1);
+  expect(ipc.showType).toHaveBeenCalledWith(256, 2, "typed");
+  expect(ipc.slidesShow).toHaveBeenCalledTimes(moves);
+  expect(ipc.tellShow).toHaveBeenCalledWith("editor-1", "kern://show-changed", {
+    handle: 7,
+    changed,
+  });
 });

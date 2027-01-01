@@ -128,7 +128,8 @@ export function ObjectPanel(props: {
       {cells && inCell !== undefined && (
         <TableStyleSection key={inCell} shape={inCell} onChange={change} />
       )}
-      {chosen.length > 0 && (
+      {/* A control is drawn from its own settings, which the fill and line of a shape are not. */}
+      {chosen.length > 0 && chosen.every((l) => l.kind !== "control") && (
         <>
           <FillSection
             key={from("fill", now?.fill)}

@@ -362,6 +362,12 @@ export const slidesPictureFill = (
   tile: boolean
 ) => invoke<SlidesChanged>(cmd("slides_picture_fill"), { handle, slide, shapes, path, tile });
 
+/**
+ * Writes what was typed into a text box of the show's slide: the one edit the show makes itself.
+ */
+export const showType = (slide: number, shape: number, text: string) =>
+  invoke<SlidesChanged>("show_type", { slide, shape, text });
+
 export const pickTheme = (title: string) => invoke<WirePath | null>("pick_theme", { title });
 
 /** Gives a master the theme of a theme file, a presentation or a template. */

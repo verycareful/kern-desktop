@@ -76,6 +76,8 @@ export type LayerKind =
   | "chart"
   | "diagram"
   | "object"
+  /** An ActiveX control: a label, a button or a text box. */
+  | "control"
   | "model"
   | "other";
 
@@ -94,9 +96,38 @@ export interface SlideLayer {
   alt: string;
 }
 
+/** An ActiveX control of a slide. */
+export interface SlideControl {
+  shape: number;
+  name: string;
+  kind: "label" | "commandButton" | "textBox";
+  caption: string;
+  text: string;
+  /** `OLE_COLOR`: `0x00BBGGRR`, or from `0x80000000` a colour of the system. */
+  foreColour: number;
+  backColour: number;
+  opaque: boolean;
+  wraps: boolean;
+  multiLine: boolean;
+  /** On the slide, in points; `rotation` in degrees about its middle. */
+  bounds: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    rotation: number;
+    flipHorizontal: boolean;
+    flipVertical: boolean;
+  };
+  align: "left" | "right" | "centre";
+  font: { name: string; size: number; bold: boolean; italic: boolean; underline: boolean };
+}
+
 export interface SlideContent {
   background: SlideLayer | null;
   layers: SlideLayer[];
+  /** The controls among the layers. */
+  controls?: SlideControl[];
   notes: string;
   replacedFonts: ReplacedFont[];
   problems: SlideProblem[];
@@ -433,6 +464,8 @@ export type ObjectOp =
   /** Takes out command `command` and the point it ends at. */
   | { type: "removePoint"; shape: number; path: number; command: number }
   | { type: "table"; shape: number; op: TableOp }
+  /** Writes what was typed into a text box control. */
+  | { type: "setControl"; shape: number; change: { text: string } }
   | { type: "insertShape"; geometry: { preset: string }; at: SlideBox }
   | { type: "insertTextBox"; at: SlideBox }
   | { type: "insertTable"; rows: number; columns: number; at: SlideBox }

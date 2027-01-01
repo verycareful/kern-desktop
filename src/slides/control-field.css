@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (c) 2026 Sricharan Suresh (github.com/verycareful) */
+
+/* The field over a text box control, over the slide where the control is drawn. */
+.kern-slide-control {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 1px 2px;
+  border: 1px solid var(--kern-accent);
+  resize: none;
+  pointer-events: auto;
+}

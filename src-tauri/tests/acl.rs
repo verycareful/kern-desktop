@@ -110,6 +110,7 @@ fn env(label: &str) -> Env {
             kern_lib::show::show_start,
             kern_lib::show::show_info,
             kern_lib::show::show_end,
+            kern_lib::show::show_type,
         ])
         .build(tauri::generate_context!())
         .unwrap();
@@ -1970,6 +1971,22 @@ fn a_show_is_started_by_a_deck_window_and_reads_only() {
         .map(|body| body.deserialize::<Value>().unwrap())
     };
     assert_eq!(ask("show_info", json!({})).unwrap()["handle"], 7);
+    // A text box of the show is typed in through Kern's own command, which makes that one change.
+    let typed = ask(
+        "show_type",
+        json!({ "slide": 256, "shape": 2, "text": "typed" }),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(!typed.contains("not allowed"), "{typed}");
+    let elsewhere = invoke(
+        &env,
+        "show_type",
+        json!({ "slide": 256, "shape": 2, "text": "typed" }),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(elsewhere.contains("not allowed"), "{elsewhere}");
     for denied in ["slides_edit", "slides_save", "slides_open", "show_start"] {
         let cmd = if denied.starts_with("slides_") {
             format!("plugin:kernkraft-tauri|{denied}")

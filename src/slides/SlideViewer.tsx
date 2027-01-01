@@ -399,6 +399,7 @@ function DeckBody({
       size: () => now.current.deck,
       grid: () => now.current.grid,
       layers: () => now.current.content?.layers ?? [],
+      controls: () => now.current.content?.controls ?? [],
       readOnly: () => now.current.deck.readOnly,
       say: (text) => useOps.getState().notify(text),
       // A slide just made is not in the list yet: its id is enough.

@@ -311,3 +311,11 @@ test("the_file_an_object_embeds_is_named_and_a_copy_saved", async () => {
   expect(ipc.pickSaveFile).toHaveBeenCalledWith(expect.any(String), "Book1.xlsx");
   expect(screen.getByText(/Excel\.Sheet\.12/)).toBeTruthy();
 });
+
+test("a_control_is_offered_no_fill_line_or_effects", async () => {
+  panel({ ...layer, kind: "control" });
+  await screen.findByDisplayValue("A box");
+  for (const title of ["Fill", "Line", "Effects"]) {
+    expect(screen.queryByRole("form", { name: title })).toBeNull();
+  }
+});

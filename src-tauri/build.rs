@@ -96,6 +96,7 @@ const COMMANDS: &[&str] = &[
     "show_info",
     "show_end",
     "show_swap",
+    "show_type",
 ];
 
 fn main() {

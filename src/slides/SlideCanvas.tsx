@@ -33,6 +33,8 @@ import { TextInput } from "./TextInput";
 import { SlideSpellMarks } from "./SlideSpellMarks";
 import { ModelFrame } from "./ModelFrame";
 import { useModelPicture } from "./useModelPicture";
+import { ControlField } from "./ControlField";
+import { captionSaid } from "./control-speech";
 import { TextOverlay } from "./TextOverlay";
 import { SlideText } from "./SlideText";
 import { layerSpeech, type Spoken } from "./slide-text";
@@ -351,7 +353,7 @@ export function SlideCanvas(props: {
                   layer={layer}
                   shift={movedBy(layer, props.view, layers)}
                   pictures={pictures.get(layer.id)}
-                  spoken={spokenOf(layer.id)}
+                  spoken={captionSaid(content.controls, layer.id) ?? spokenOf(layer.id)}
                   scale={scale}
                   cssPerPt={cssPerPt}
                   highlighted={props.highlight === layer.id}
@@ -376,6 +378,18 @@ export function SlideCanvas(props: {
               width={width}
               height={height}
             />
+            {content.controls
+              ?.filter((box) => box.shape === props.view.typing)
+              .map((box) => (
+                <ControlField
+                  key={`${slide}/${box.shape}`}
+                  control={box}
+                  cssPerPt={cssPerPt}
+                  focused
+                  onType={(text) => session.setControlText(box.shape, text)}
+                  onDone={() => session.endTyping()}
+                />
+              ))}
             <TextInput
               session={session}
               view={props.view}

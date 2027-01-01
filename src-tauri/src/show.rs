@@ -9,13 +9,13 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use gtk::prelude::{GtkWindowExt, WidgetExt};
-use kernkraft_tauri::WireError;
+use kernkraft_tauri::{KernkraftExt, WireError};
 use serde::{Deserialize, Serialize};
 use tauri::{
     AppHandle, Emitter, Manager, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
 
-use crate::windows::{window_error, window_kind, wire_error, WindowKind};
+use crate::windows::{blocking, window_error, window_kind, wire_error, WindowKind};
 
 /// The label of the window the audience sees.
 pub const SHOW: &str = "show";
@@ -212,6 +212,52 @@ pub fn show_info<R: Runtime>(
         .as_ref()
         .map(|a| a.config.clone())
         .ok_or_else(|| wire_error("NotFound", "no slide show is running", None))
+}
+
+/// Writes what was typed into the text box `shape` of `slide`. It is the one
+/// edit a show's window makes itself, which is why it is not granted the
+/// engine's editing command: that one makes every edit.
+#[tauri::command]
+pub async fn show_type<R: Runtime>(
+    app: AppHandle<R>,
+    window: WebviewWindow<R>,
+    slide: u32,
+    shape: u32,
+    text: String,
+) -> Result<serde_json::Value, WireError> {
+    if !is_show_window(window.label()) {
+        return Err(wire_error(
+            "Denied",
+            "only the show types in its slide",
+            None,
+        ));
+    }
+    let handle = match app.state::<Shows>().lock().as_ref() {
+        Some(active) if !active.config.read_only => active.config.handle,
+        Some(_) => {
+            return Err(wire_error(
+                "Denied",
+                "the presentation is read-only, so it is not changed",
+                None,
+            ))
+        }
+        None => return Err(wire_error("NotFound", "no slide show is running", None)),
+    };
+    let request = serde_json::json!({
+        "handle": handle,
+        "edits": [{
+            "type": "object",
+            "slide": slide,
+            "op": { "type": "setControl", "shape": shape, "change": { "text": text } },
+        }],
+    });
+    blocking(move || {
+        let request = serde_json::from_value(request)
+            .map_err(|e| wire_error("BadValue", e.to_string(), None))?;
+        let changed = app.kernkraft().slides_edit(request)?;
+        Ok(serde_json::Value::Object(changed))
+    })
+    .await
 }
 
 /// Ends the show of deck `handle`, asked by the show or by the window holding

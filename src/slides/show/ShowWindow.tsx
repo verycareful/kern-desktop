@@ -6,6 +6,7 @@ import {
   openUrl,
   tellShow,
   showEnd,
+  showType,
   showInfo,
   slidesFrame,
   slidesRunMacro,
@@ -29,6 +30,8 @@ import { ShowInk } from "./ShowInk";
 import { ShowMedia, type MediaPress } from "./ShowMedia";
 import { ShowStage } from "./ShowStage";
 import { allowMacros } from "../macros/consent";
+import { ControlField } from "../ControlField";
+import { isOwnLayer, shapeOf } from "../text-model";
 import { MacroRun } from "../macros/MacroRun";
 import { plays, type Change } from "./show-geometry";
 import { Rehearsal } from "./rehearsal";
@@ -182,6 +185,14 @@ export function ShowWindow() {
         .catch(say);
     },
     [say]
+  );
+
+  /** Writes what was typed into a text box of the slide, and draws what that changed. */
+  const type = useCallback(
+    (slide: number, shape: number, text: string) => {
+      showType(slide, shape, text).then(redraw, say);
+    },
+    [redraw, say]
   );
 
   const runMacro = useCallback(
@@ -488,6 +499,18 @@ export function ShowWindow() {
             cssPerPt={cssPerPt}
             onError={setSaid}
           />
+          {!change &&
+            shown.content.controls
+              ?.filter((box) => box.kind === "textBox" && inView(frame, box.shape))
+              .map((box) => (
+                <ControlField
+                  key={`${shown.slide}/${box.shape}/${box.text}`}
+                  control={box}
+                  cssPerPt={cssPerPt}
+                  readOnly={config!.readOnly}
+                  onType={(text) => type(shown.slide, box.shape, text)}
+                />
+              ))}
           <ShowMedia
             handle={config!.handle}
             slide={shown.slide}
@@ -597,4 +620,10 @@ function announced(
   if (index < 0) return "";
   const { name } = slides[index]!;
   return `Slide ${index + 1} of ${slides.length}${name ? `: ${name}` : ""}`;
+}
+
+/** Whether the frame of an animation has the slide's own shape `shape` on screen. */
+function inView(frame: SlideFrame | null, shape: number): boolean {
+  const moved = frame?.layers.find((l) => isOwnLayer(l.layer) && shapeOf(l.layer) === shape);
+  return !moved || moved.pieces.some((p) => p.visible);
 }

@@ -2,7 +2,14 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { SlideContent, SlideLayer, SlidesChanged, TextRange, WirePath } from "../ipc";
+import type {
+  SlideContent,
+  SlideControl,
+  SlideLayer,
+  SlidesChanged,
+  TextRange,
+  WirePath,
+} from "../ipc";
 
 const ipc = vi.hoisted(() => ({
   systemDateFormat: vi.fn(),
@@ -1636,6 +1643,76 @@ test("a_press_on_a_connectors_end_without_a_drag_changes_nothing", async () => {
   fireEvent.mouseUp(window);
   await settled();
   expect(ipc.slidesEdit).not.toHaveBeenCalled();
+  unmount();
+});
+
+/** A text box control over the box of layer 2. */
+const control = (over: Partial<SlideControl> = {}): SlideControl => ({
+  shape: 2,
+  name: "TextBox1",
+  kind: "textBox",
+  caption: "",
+  text: "old",
+  foreColour: 0,
+  backColour: 0xffffff,
+  opaque: true,
+  wraps: true,
+  multiLine: false,
+  bounds: {
+    x: 0,
+    y: 0,
+    width: 200,
+    height: 100,
+    rotation: 0,
+    flipHorizontal: false,
+    flipVertical: false,
+  },
+  align: "left",
+  font: { name: "Arial", size: 12, bold: false, italic: false, underline: false },
+  ...over,
+});
+
+/** A slide with one control, picked by a double click on it. */
+const controlSlide = async (held: SlideControl) => {
+  ipc.slidesSlide.mockResolvedValue({
+    ...content([layer({ kind: "control" })]),
+    controls: [held],
+  });
+  ipc.slidesHitLayer.mockRejectedValue({ kind: "NoText", message: "no text" });
+  const found = await intoText({ detail: 2 });
+  await settled();
+  return found;
+};
+
+test("a_text_box_control_takes_typing_after_a_double_click", async () => {
+  const { unmount } = await controlSlide(control());
+  const field = await screen.findByRole("textbox", { name: "TextBox1" });
+  expect(field).toHaveValue("old");
+  expect(field).toHaveFocus();
+  fireEvent.change(field, { target: { value: "new" } });
+  fireEvent.blur(field);
+  await waitFor(() => expect(ipc.slidesEdit).toHaveBeenCalledTimes(1));
+  await settled();
+  expect(ops()).toEqual([{ type: "setControl", shape: 2, change: { text: "new" } }]);
+  expect(screen.queryByRole("textbox", { name: "TextBox1" })).toBeNull();
+  unmount();
+});
+
+test("escape_leaves_a_controls_text_as_it_was", async () => {
+  const { unmount } = await controlSlide(control({ multiLine: true, text: "one\r\ntwo" }));
+  const field = await screen.findByRole("textbox", { name: "TextBox1" });
+  fireEvent.change(field, { target: { value: "other" } });
+  fireEvent.keyDown(field, { key: "Escape" });
+  await settled();
+  expect(ipc.slidesEdit).not.toHaveBeenCalled();
+  expect(screen.queryByRole("textbox", { name: "TextBox1" })).toBeNull();
+  unmount();
+});
+
+test("a_button_control_takes_no_typing", async () => {
+  const button = control({ kind: "commandButton", name: "CommandButton1", caption: "Go" });
+  const { unmount } = await controlSlide(button);
+  expect(screen.queryByRole("textbox", { name: "CommandButton1" })).toBeNull();
   unmount();
 });
 

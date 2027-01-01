@@ -15,6 +15,7 @@ import {
 import { errorText } from "../../ops/error-text";
 import { paintSlidePixels } from "../pixels";
 import { isOwnLayer } from "../text-model";
+import { captionSaid } from "../control-speech";
 import { layerSpeech, type Spoken } from "../slide-text";
 import { SlideText } from "../SlideText";
 import { useSlideText } from "../useSlideText";
@@ -39,7 +40,8 @@ export function ShowStage(props: {
     () => [...(content.background ? [content.background] : []), ...content.layers],
     [content]
   );
-  const spokenOf = useSlideText(props.handle, props.slide, layers);
+  const textOf = useSlideText(props.handle, props.slide, layers);
+  const spokenOf = (id: number) => captionSaid(content.controls, id) ?? textOf(id);
   return (
     <>
       {layers.map((layer) => {
