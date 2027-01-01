@@ -61,6 +61,8 @@ const ipc = vi.hoisted(() => ({
   clipClearIf: vi.fn(),
   sameFilesystem: vi.fn(),
   search: vi.fn(),
+  serviceActions: vi.fn(),
+  runServiceAction: vi.fn(),
 }));
 vi.mock("../ipc", async (orig) => ({
   ...(await orig<typeof import("../ipc")>()),
@@ -1771,4 +1773,132 @@ test("a_cut_that_left_an_item_behind_stays_greyed", async () => {
   );
   await act(async () => {});
   expect(useCut.getState().keys.size).toBe(2);
+});
+
+// The actions of KDE service menus in the right-click menu (service-menu.ts).
+
+const SHRINK = {
+  id: "renver.desktop/size10",
+  name: "Fit into 10 MB",
+  icon: null,
+  submenu: "Compress with Renver",
+};
+const servicesOn = (extra: Partial<Settings> = {}) =>
+  ipc.settingsGet.mockResolvedValue({
+    ...SETTINGS,
+    service_menus: true,
+    terminal: "kitty",
+    ...extra,
+  });
+
+async function openActions(on: HTMLElement) {
+  fireEvent.contextMenu(on);
+  const menu = await screen.findByTestId("action-menu");
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "Actions" }));
+  return screen.getByRole("menu", { name: "Actions" });
+}
+
+test("with_service_menus_off_none_is_read_and_there_is_no_actions_row", async () => {
+  await mount([entry("a.mp4")]);
+  fireEvent.contextMenu(screen.getByTestId("file-row"));
+  const menu = await screen.findByTestId("action-menu");
+  expect(within(menu).queryByRole("menuitem", { name: "Actions" })).toBeNull();
+  expect(ipc.serviceActions).not.toHaveBeenCalled();
+});
+
+test("an_action_runs_on_the_selection_it_was_offered_for", async () => {
+  servicesOn();
+  ipc.serviceActions.mockResolvedValue({ actions: [SHRINK], problems: [] });
+  ipc.runServiceAction.mockResolvedValue(undefined);
+  await mount([entry("a.mp4"), entry("b.mp4")]);
+  const sub = await openActions(screen.getAllByTestId("file-row")[0]!);
+  expect(ipc.serviceActions).toHaveBeenCalledExactlyOnceWith([p("/d/a.mp4")]);
+  const group = await within(sub).findByRole("group", { name: "Compress with Renver" });
+  fireEvent.click(within(group).getByRole("menuitem", { name: "Fit into 10 MB" }));
+  await waitFor(() =>
+    expect(ipc.runServiceAction).toHaveBeenCalledExactlyOnceWith(SHRINK, [p("/d/a.mp4")], "kitty")
+  );
+  await waitFor(() =>
+    expect(useOps.getState().notice?.text).toBe("Started Fit into 10 MB for a.mp4")
+  );
+  expect(screen.queryByTestId("action-menu")).toBeNull();
+});
+
+test("with_nothing_selected_the_actions_are_for_the_folder_on_show", async () => {
+  servicesOn();
+  ipc.serviceActions.mockResolvedValue({ actions: [], problems: [] });
+  await mount([]);
+  const sub = await openActions(screen.getByTestId("folder-empty"));
+  expect(ipc.serviceActions).toHaveBeenCalledExactlyOnceWith([p("/d")]);
+  expect(
+    await within(sub).findByText("No installed program has an action for this.")
+  ).toBeVisible();
+});
+
+/** Closes the open submenu, then the menu. */
+function closeMenu() {
+  fireEvent.keyDown(window, { key: "Escape" });
+  fireEvent.keyDown(window, { key: "Escape" });
+}
+
+test("the_actions_of_an_earlier_menu_are_not_shown_while_the_next_one_waits", async () => {
+  servicesOn();
+  ipc.serviceActions
+    .mockResolvedValueOnce({ actions: [SHRINK], problems: [] })
+    .mockReturnValueOnce(new Promise(() => undefined));
+  await mount([entry("a.mp4"), entry("b.txt")]);
+  const first = await openActions(screen.getAllByTestId("file-row")[0]!);
+  await within(first).findByRole("menuitem", { name: "Fit into 10 MB" });
+  closeMenu();
+  const sub = await openActions(screen.getAllByTestId("file-row")[1]!);
+  expect(ipc.serviceActions).toHaveBeenLastCalledWith([p("/d/b.txt")]);
+  expect(within(sub).getByText("Looking for actions…")).toBeInTheDocument();
+  expect(within(sub).queryByRole("menuitem")).toBeNull();
+});
+
+test("a_late_answer_to_an_earlier_menu_does_not_replace_the_answer_to_the_open_one", async () => {
+  servicesOn();
+  let late: (v: unknown) => void = () => undefined;
+  ipc.serviceActions.mockReturnValueOnce(new Promise((r) => (late = r))).mockResolvedValueOnce({
+    actions: [{ ...SHRINK, id: "b.desktop/b", name: "For b" }],
+    problems: [],
+  });
+  await mount([entry("a.mp4"), entry("b.txt")]);
+  await openActions(screen.getAllByTestId("file-row")[0]!);
+  closeMenu();
+  const sub = await openActions(screen.getAllByTestId("file-row")[1]!);
+  await within(sub).findByRole("menuitem", { name: "For b" });
+  await act(async () => late({ actions: [SHRINK], problems: [] }));
+  expect(
+    within(sub)
+      .getAllByRole("menuitem")
+      .map((b) => b.textContent)
+  ).toEqual(["For b"]);
+});
+
+test("a_listing_that_fails_is_said_in_the_submenu", async () => {
+  servicesOn();
+  ipc.serviceActions.mockRejectedValue(err("Io", "no such drive"));
+  await mount([entry("a.mp4")]);
+  const sub = await openActions(screen.getByTestId("file-row"));
+  expect(
+    await within(sub).findByText("The actions could not be listed: Io: no such drive")
+  ).toBeInTheDocument();
+});
+
+test("an_action_that_cannot_be_started_is_a_note_with_its_name_and_the_reason", async () => {
+  servicesOn();
+  ipc.serviceActions.mockResolvedValue({
+    actions: [{ ...SHRINK, submenu: null }],
+    problems: [],
+  });
+  ipc.runServiceAction.mockRejectedValue(err("UntrustedServiceMenu", "not trusted"));
+  await mount([entry("a.mp4")]);
+  const sub = await openActions(screen.getByTestId("file-row"));
+  fireEvent.click(await within(sub).findByRole("menuitem", { name: "Fit into 10 MB" }));
+  expect(
+    await screen.findByText(
+      "Fit into 10 MB could not be started: UntrustedServiceMenu: not trusted"
+    )
+  ).toBeInTheDocument();
 });

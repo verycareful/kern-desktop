@@ -17,7 +17,13 @@ const inArea = (area: Area): Action[] =>
 const TOP: readonly (readonly string[])[] = [
   ["folder.open", "folder.openWith"],
   ["folder.cut", "folder.copy", "folder.paste", "folder.rename", "folder.trash"],
-  ["folder.new.folder", "folder.new.file"],
+  [
+    "folder.new.folder",
+    "folder.new.file",
+    "folder.new.presentation",
+    "folder.new.pdf",
+    "folder.new.book",
+  ],
   ["folder.properties"],
 ];
 const TOP_IDS = new Set(TOP.flat());
@@ -39,13 +45,21 @@ const FOLD_TITLES: Record<Area, string> = {
  * The sections of the folder view's context menu in the shape the user chose: `standard` puts the
  * most used actions on top and folds the rest of each group into a submenu, `collapsed` folds
  * every group, `expanded` lists every action at once under its group's title.
+ *
+ * `services` is the folded row of the service menu actions (service-menu.ts), when they are on. It
+ * follows the first folded group, the ways to open; `expanded` folds nothing else and has it last.
  */
-export function folderMenu(shape: FolderMenu): MenuSection[] {
+export function folderMenu(shape: FolderMenu, services: MenuSection | null = null): MenuSection[] {
+  const extra = services ? [services] : [];
   if (shape === "expanded") {
-    return AREAS.map((area) => ({ title: area, actions: inArea(area) }));
+    return [
+      ...AREAS.map((area) => ({ title: area, actions: inArea(area) })),
+      ...extra.map((s) => ({ ...s, rule: true })),
+    ];
   }
   if (shape === "collapsed") {
-    return AREAS.map((area) => ({ title: area, fold: true, actions: inArea(area) }));
+    const groups = AREAS.map((area) => ({ title: area, fold: true, actions: inArea(area) }));
+    return [...groups.slice(0, 1), ...extra, ...groups.slice(1)];
   }
   const top: MenuSection[] = TOP.map((ids, n) => ({
     actions: ids.map(getAction),
@@ -57,7 +71,7 @@ export function folderMenu(shape: FolderMenu): MenuSection[] {
     if (rest.length === 0) continue;
     folded.push({ title: FOLD_TITLES[area], fold: true, actions: rest, rule: folded.length === 0 });
   }
-  return [...top, ...folded];
+  return [...top, ...folded.slice(0, 1), ...extra, ...folded.slice(1)];
 }
 
 /** Every action any shape of the menu lists. */

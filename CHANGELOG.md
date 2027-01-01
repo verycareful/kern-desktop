@@ -4,6 +4,32 @@ All notable changes documented here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.3.1.0] - 2026-12-23 16:25 (IST)
+
+### Added
+
+- **Actions of other programs in the right-click menu** (#124). Programs that install a KDE service menu get their actions into the file manager's right-click menu, in a row named Actions, for the selected items or, with nothing selected, for the folder on show. Submenu titles from the service menu are headings inside it. It is off by default, because an action runs another program's command: Actions of installed programs, in Settings under Files, turns it on, and no service menu is read while it is off. The installer asks about it too.
+- **Service menus that cannot be used are listed in Settings**, under the switch, with the reason, for example a file that is neither executable nor owned by root.
+- **An action that cannot start, or closes at once, says so** in a banner with the action's name.
+
+### Changed
+
+- **kernkraft moves from 0.3.0.0 to 0.3.1.0**, which reads, matches and runs the service menus.
+
+### Security
+
+- **The Settings window may now list service menu actions**, to show which menus cannot be used. It cannot run one. Editor and document windows can do neither.
+
+### Tests
+
+- The setting, off by default, with nothing read while it is off, and the windows that may list or run an action.
+- The Actions row: headings, keyboard focus, a late or failed answer, the folder on show, an action that fails to start, and the other rows staying in place when the actions arrive.
+- In the real app, an untrusted service menu listed in Settings and not offered, and an action run on a file named `it's $HOME.txt`, which received the right path.
+
+### Results
+
+- 3516 tests across 296 suites, all passed (326s, CachyOS x86-64, rustc 1.99.1, Python 3.14.10, Chromium through Playwright, and the real-app driver suite).
+
 ## [0.3.0.0] - 2026-12-22 21:43 (IST)
 
 ### Added
@@ -1093,7 +1119,8 @@ The first release of Kern Desktop: a file manager and a plain text editor in one
 
 - 1629 tests across 139 suites, all passed (76.3s, CachyOS x86-64, rustc 1.99.1).
 
-[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.3.0.0...HEAD
+[Unreleased]: https://github.com/verycareful/kern-desktop/compare/0.3.1.0...HEAD
+[0.3.1.0]: https://github.com/verycareful/kern-desktop/compare/0.3.0.0...0.3.1.0
 [0.3.0.0]: https://github.com/verycareful/kern-desktop/compare/0.2.5.0...0.3.0.0
 [0.2.5.0]: https://github.com/verycareful/kern-desktop/compare/0.2.4.1...0.2.5.0
 [0.2.4.1]: https://github.com/verycareful/kern-desktop/compare/0.2.4.0...0.2.4.1

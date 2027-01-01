@@ -38,6 +38,9 @@ export interface FolderController {
   canCreate(): boolean;
   newFolder(): void;
   newFile(): void;
+  newPresentation(): void;
+  newPdf(): void;
+  newBook(): void;
   /** True when exactly one item is selected. */
   canRename(): boolean;
   rename(): void;

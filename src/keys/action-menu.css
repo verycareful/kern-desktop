@@ -71,6 +71,15 @@
   background: var(--kern-accent-soft);
 }
 
+/* The line that stands in a submenu with nothing (yet) to choose. */
+.kern-menu-note {
+  display: block;
+  max-width: 320px;
+  padding: 8px 10px;
+  color: var(--kern-text-dim);
+  overflow-wrap: anywhere;
+}
+
 /* A submenu is fixed to the window like the menu, so the menu's scrolling never clips it. */
 .kern-submenu {
   z-index: 51;

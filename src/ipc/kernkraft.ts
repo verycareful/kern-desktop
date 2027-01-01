@@ -576,6 +576,38 @@ export const openUrl = (url: string, terminal?: string) => {
   return invoke<void>(cmd("open_url"), { url, terminal: terminal ?? null });
 };
 
+/** An action of a KDE service menu; `submenu` is the title it is shown under, if any. */
+export interface WireServiceAction {
+  id: string;
+  name: string;
+  icon: string | null;
+  submenu: string | null;
+}
+
+export interface WireServiceActions {
+  actions: WireServiceAction[];
+  /** Every service menu or action that cannot be used, whatever files were asked about. */
+  problems: WireError[];
+}
+
+/** The service menu actions for `paths` taken together; none for no paths. Nothing is run. */
+export const serviceActions = (paths: WirePath[]) =>
+  invoke<WireServiceActions>(cmd("service_actions"), { paths });
+
+/** Runs a service menu action on `paths`; kernkraft reads its file and checks it again first. */
+export const runServiceAction = (
+  action: Pick<WireServiceAction, "id" | "name">,
+  paths: WirePath[],
+  terminal?: string
+) => {
+  noteLaunch({ id: action.id, name: action.name });
+  return invoke<void>(cmd("run_service_action"), {
+    id: action.id,
+    paths,
+    terminal: terminal ?? null,
+  });
+};
+
 export const setDefaultApp = (id: string, mime: string) =>
   invoke<void>(cmd("set_default_app"), { id, mime });
 

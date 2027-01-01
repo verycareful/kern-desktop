@@ -50,6 +50,8 @@ interface ViewSettingsState {
   timeFormat: TimeFormat;
   /** The shape of the folder view's right-click menu. */
   folderMenu: FolderMenu;
+  /** That menu offers the actions of KDE service menus. */
+  serviceMenus: boolean;
   /** The interface size in percent. */
   interfaceSize: number;
   /** What the Library walks: the Documents and Downloads folders when on, and these. */
@@ -61,6 +63,10 @@ interface ViewSettingsState {
   editorZoom: number;
   /** The editor marks syntax errors: underlines, the error list and the count. */
   showErrors: boolean;
+  /** Spelling is checked, in this language where the file names none; the user's own words. */
+  spelling: boolean;
+  spellingLanguage: string;
+  spellingWords: readonly string[];
   /** The folder a new tab opens; null is Home. */
   newTabFolder: WirePath | null;
   /** Which of the two new tabs Ctrl+T opens. */
@@ -89,6 +95,7 @@ export const useViewSettings = create<ViewSettingsState>()(() => ({
   viewMode: "list",
   timeFormat: "system",
   folderMenu: "standard",
+  serviceMenus: false,
   interfaceSize: DEFAULT_INTERFACE_SIZE,
   scanDocuments: true,
   scanDownloads: true,
@@ -96,6 +103,9 @@ export const useViewSettings = create<ViewSettingsState>()(() => ({
   wordWrap: false,
   editorZoom: 1,
   showErrors: true,
+  spelling: true,
+  spellingLanguage: "en-GB",
+  spellingWords: [],
   newTabFolder: null,
   newTabDefault: "folder",
   tabAfterClose: "recent",
@@ -118,6 +128,8 @@ function apply(s: Settings): void {
     viewMode: s.view_mode,
     timeFormat: s.time_format,
     folderMenu: s.folder_menu,
+    // Only an explicit on offers them: they run other programs' commands.
+    serviceMenus: s.service_menus === true,
     interfaceSize: s.interface_size,
     scanDocuments: s.scan_documents,
     scanDownloads: s.scan_downloads,
@@ -126,6 +138,9 @@ function apply(s: Settings): void {
     editorZoom: s.editor_zoom,
     // Only an explicit off hides the marks: the backend's default is on.
     showErrors: s.show_errors !== false,
+    spelling: s.spelling !== false,
+    spellingLanguage: s.spelling_language,
+    spellingWords: s.spelling_words,
     newTabFolder: s.new_tab_folder,
     newTabDefault: s.new_tab_default,
     tabAfterClose: s.tab_after_close,

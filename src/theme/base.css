@@ -17,7 +17,7 @@
   --kern-surface: #ffffffff;
   --kern-sunken: #f1f2f4ff;
   --kern-text: #17181cff;
-  --kern-text-dim: #9ca0a8ff;
+  --kern-text-dim: #6e727aff;
   --kern-border: #e3e5e9ff;
   --kern-link: #3f5b8bff;
   --kern-accent: #3f5b8bff;
@@ -63,7 +63,7 @@
     --kern-surface: #0e0e0fff;
     --kern-sunken: #161617ff;
     --kern-text: #ededf0ff;
-    --kern-text-dim: #67676eff;
+    --kern-text-dim: #86868eff;
     --kern-border: #2a2a2dff;
     --kern-accent-soft: #3f5b8b33;
     --kern-accent-secondary: #a1a1a8ff;
@@ -113,4 +113,16 @@ a {
   outline: 2px solid var(--kern-accent);
   outline-offset: 1px;
   border-radius: var(--kern-radius-small);
+}
+
+/* In the page for a screen reader, and not seen: the words of a slide, which is drawn as
+   pictures, and what is announced as the view moves. */
+.kern-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

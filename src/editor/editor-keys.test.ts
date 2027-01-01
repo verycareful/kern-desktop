@@ -19,7 +19,9 @@ test("ctrl_b_is_not_bound_by_the_editors_keymaps_on_linux", () => {
 
 test("the_panel_keys_are_bound_once_in_the_action_table", () => {
   const bound = (key: string) => actions.filter((a) => a.keys.includes(key)).map((a) => a.id);
-  expect(bound("Ctrl+B")).toEqual(["panel.left.toggle"]);
+  // Bold takes it only while typing in the text of a book or a slide (takesKey), never in the
+  // editor.
+  expect(bound("Ctrl+B")).toEqual(["panel.left.toggle", "epub.format.bold", "slides.text.bold"]);
   expect(bound("Ctrl+Alt+B")).toEqual(["panel.right.toggle"]);
   expect(findDuplicateBindings()).toEqual([]);
 });
@@ -27,8 +29,9 @@ test("the_panel_keys_are_bound_once_in_the_action_table", () => {
 test("every_shortcut_that_works_inside_the_text_is_free_of_the_editors_own_keys", () => {
   // The shortcuts that fire in an editable field must not shadow a key CodeMirror binds on Linux.
   const editors = new Set(LINUX_KEYS().map((k) => k.replace(/^Mod-/, "Ctrl-").toLowerCase()));
+  // A slide's or a book's keys act in no field but its own text (scope "slide" and "book").
   const clashes = actions
-    .filter((a) => a.inEditable)
+    .filter((a) => a.inEditable && a.scope !== "slide" && a.scope !== "book")
     .flatMap((a) => a.keys.map((k) => ({ id: a.id, key: k })))
     .filter(({ key }) => editors.has(key.replace(/\+/g, "-").toLowerCase()));
   // Ctrl+Shift+S, Ctrl+S, Ctrl+W and the rest are not CodeMirror's; Ctrl+Tab is not either.

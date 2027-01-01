@@ -2,11 +2,13 @@
 # Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 
 # The settings walk. Every key of settings.json has a question here but
-# default_layout (the main window offers one layout) and the three of the PDF
-# view (set where a PDF is on screen); a Rust test compares this list with the
-# settings Kern defines, and another with what `kern --print-settings` prints.
+# default_layout (the main window offers one layout), the three of the PDF view
+# (set where a PDF is on screen), spelling_words (editors add to it as words are
+# typed) and author_name (the comments panel asks for it); a Rust test compares
+# this list with the settings Kern defines, and another with what
+# `kern --print-settings` prints.
 # shellcheck disable=SC2034
-SETTING_KEYS="theme_mode interface_size follow accent panel_order editor_panel_order new_tab_folder new_tab_default tab_after_close view_mode show_hidden single_click_left single_click_right single_click_centre single_click_editor time_format folder_menu terminal scan_documents scan_downloads scan_roots word_wrap show_errors editor_zoom error_log"
+SETTING_KEYS="theme_mode interface_size follow accent panel_order editor_panel_order new_tab_folder new_tab_default tab_after_close view_mode show_hidden single_click_left single_click_right single_click_centre single_click_editor time_format folder_menu service_menus terminal scan_documents scan_downloads scan_roots word_wrap show_errors editor_zoom spelling spelling_language error_log"
 
 # The questions follow the Settings window: its sections, its order and its
 # labels. The answers become one JSON object, which `kern --apply-settings`
@@ -319,6 +321,7 @@ settings_walk() {
     ask_choice time_format '"system"' "Time of day in dates" '"system"' "System default" '"12"' "12-hour" '"24"' "24-hour"
     ask_choice folder_menu '"standard"' "Right-click menu of the file manager" \
         '"standard"' Standard '"collapsed"' Collapsed '"expanded"' Expanded
+    ask_bool service_menus false "Offer actions of installed programs (KDE service menus)?"
     ask_terminal
 
     ui_say ""
@@ -335,6 +338,9 @@ settings_walk() {
         zooms+=("$(zoom_factor "$p")" "$p %")
     done
     ask_choice editor_zoom "$(zoom_factor "$SETTINGS_ZOOM_DEFAULT")" "Text size" "${zooms[@]}"
+    ask_bool spelling true "Check spelling?"
+    ask_choice spelling_language null "Spelling language" \
+        null "The system's" '"en-GB"' "British English" '"en-US"' "American English"
 
     ui_say ""
     ui_say "About"

@@ -66,6 +66,7 @@ export async function installTauriMocks(page: Page, handlers: MockResponses = {}
       panel_order: ["places", "folder", "pinned"],
       editor_panel_order: ["places", "pinned"],
       folder_menu: "standard",
+      service_menus: false,
       ...settings,
     };
   }

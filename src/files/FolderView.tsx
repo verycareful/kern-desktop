@@ -49,6 +49,7 @@ import { Breadcrumb } from "./Breadcrumb";
 import { OpenWithDialog } from "./OpenWithDialog";
 import { SearchView } from "./SearchView";
 import { useFolderTools } from "./use-folder-tools";
+import { useServiceMenu } from "./use-service-menu";
 import { ConfirmBanner } from "./ConfirmBanner";
 import { FileGrid } from "./FileGrid";
 import { FileOpsUi } from "./FileOpsUi";
@@ -126,7 +127,13 @@ export function FolderView(props: { tab: FolderTab }) {
 }
 
 function LoadedFolder({ tab }: { tab: FolderTab }) {
-  const { showHidden, viewMode, folderMenu: menuShape, error: settingsError } = useViewSettings();
+  const {
+    showHidden,
+    viewMode,
+    folderMenu: menuShape,
+    serviceMenus,
+    error: settingsError,
+  } = useViewSettings();
   const singleClick = useSingleClick("centre");
   const sort = useFolderUi((s) => s.sort[tab.id] ?? DEFAULT_SORT);
   const key = pathKey(tab.path);
@@ -364,6 +371,12 @@ function LoadedFolder({ tab }: { tab: FolderTab }) {
     folder: tab.path,
     listed: () => latest.current.phase === "ready",
     selected,
+  });
+  const services = useServiceMenu({
+    on: serviceMenus,
+    menu,
+    targets: tools.serviceTargets,
+    run: tools.runService,
   });
 
   // Something dropped on a folder (a pointer drag inside Kern, or a drop from another
@@ -868,7 +881,7 @@ function LoadedFolder({ tab }: { tab: FolderTab }) {
       <div ref={drag.ghost} className="kern-drag-ghost" aria-hidden hidden />
       {menu && (
         <ActionMenu
-          sections={folderMenu(menuShape)}
+          sections={folderMenu(menuShape, services)}
           x={menu.x}
           y={menu.y}
           targetId={tab.id}

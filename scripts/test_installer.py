@@ -181,11 +181,14 @@ scan_downloads=true
 scan_roots=[]
 word_wrap=false
 show_errors=true
+spelling=true
+spelling_language=null
 error_log=true
 editor_zoom=1
 panel_order=["places","folder","pinned"]
 editor_panel_order=["places","pinned"]
 folder_menu="standard"
+service_menus=false
 """
 
 # The walk's questions in order, with the defaults: no accent question, since the
@@ -196,8 +199,10 @@ WALK_PROMPTS = (
     b"Ctrl+T opens", b"After closing a tab", b"View of new folder views", b"Show hidden items",
     b"Left panel opens with", b"Right panel opens with",
     b"File manager list and grid open with", b"Editor window file tree opens with",
-    b"Time of day in dates", b"Right-click menu of the file manager", b"Terminal",
+    b"Time of day in dates", b"Right-click menu of the file manager",
+    b"Offer actions of installed programs", b"Terminal",
     b"Walk Documents", b"Walk Downloads", b"Add a folder", b"Wrap long lines", b"Show syntax errors", b"Text size",
+    b"Check spelling", b"Spelling language",
     b"Write an error log",
 )
 
@@ -656,11 +661,14 @@ DEFAULTS = {
     "scan_roots": [],
     "word_wrap": False,
     "show_errors": True,
+    "spelling": True,
+    "spelling_language": None,
     "error_log": True,
     "editor_zoom": 1,
     "panel_order": ["places", "folder", "pinned"],
     "editor_panel_order": ["places", "pinned"],
     "folder_menu": "standard",
+    "service_menus": False,
 }
 
 
@@ -714,6 +722,7 @@ class Walk(unittest.TestCase):
         self.answer(b"Editor window file tree opens with")
         self.answer(b"Time of day in dates", DOWN, DOWN)  # 24-hour
         self.answer(b"Right-click menu of the file manager", DOWN, DOWN)  # Expanded
+        self.answer(b"Offer actions of installed programs", UP)  # Yes
         self.answer(b"Terminal", b"foot")
         self.answer(b"Walk Documents", DOWN)
         self.answer(b"Walk Downloads")
@@ -721,6 +730,8 @@ class Walk(unittest.TestCase):
         self.answer(b"Wrap long lines", UP)
         self.answer(b"Show syntax errors", DOWN)  # No
         self.answer(b"Text size", DOWN, DOWN)  # 150 %
+        self.answer(b"Check spelling", DOWN)  # No
+        self.answer(b"Spelling language", DOWN, DOWN)  # American English
         self.answer(b"Write an error log", DOWN)  # No
         p = self.patch()
         self.assertEqual(p["theme_mode"], "dark")
@@ -739,11 +750,14 @@ class Walk(unittest.TestCase):
         self.assertEqual(p["panel_order"], ["folder", "places", "pinned"])
         self.assertEqual(p["editor_panel_order"], ["pinned", "places"])
         self.assertEqual(p["folder_menu"], "expanded")
+        self.assertTrue(p["service_menus"])
         self.assertEqual(p["terminal"], "foot")
         self.assertFalse(p["scan_documents"])
         self.assertTrue(p["word_wrap"])
         self.assertFalse(p["show_errors"])
         self.assertEqual(p["editor_zoom"], 1.5)
+        self.assertFalse(p["spelling"])
+        self.assertEqual(p["spelling_language"], "en-US")
         self.assertFalse(p["error_log"])
 
     def test_bad_folder_is_asked_again_and_odd_names_round_trip(self) -> None:
@@ -760,7 +774,8 @@ class Walk(unittest.TestCase):
         for p in (b"Ctrl+T opens", b"After closing a tab", b"View of new folder views", b"Show hidden items",
                   b"Left panel opens with", b"Right panel opens with",
                   b"File manager list and grid open with", b"Editor window file tree opens with", b"Time of day in dates",
-                  b"Right-click menu of the file manager", b"Terminal", b"Walk Documents",
+                  b"Right-click menu of the file manager", b"Offer actions of installed programs",
+                  b"Terminal", b"Walk Documents",
                   b"Walk Downloads"):
             self.answer(p)
         self.answer(b"Add a folder", str(odd).encode())
@@ -770,6 +785,8 @@ class Walk(unittest.TestCase):
         self.answer(b"Wrap long lines")
         self.answer(b"Show syntax errors")
         self.answer(b"Text size")
+        self.answer(b"Check spelling")
+        self.answer(b"Spelling language")
         self.answer(b"Write an error log")
         p = self.patch()
         self.assertEqual(p["new_tab_folder"], {"k": "Utf8", "v": str(self.w.home / "Projects")})

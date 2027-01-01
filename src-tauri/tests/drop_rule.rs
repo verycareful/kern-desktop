@@ -52,11 +52,11 @@ fn a_document_window_refuses_files() {
 }
 
 #[test]
-fn the_main_window_and_editor_windows_take_files_and_document_windows_do_not() {
-    for label in ["main", "editor-1", "editor-12"] {
+fn every_window_that_shows_files_or_slides_takes_drags_of_files() {
+    for label in ["main", "editor-1", "editor-12", "doc-1"] {
         assert!(takes_files(label), "{label}");
     }
-    for label in ["doc-1", "editor-", "editor-x", "other", ""] {
+    for label in ["editor-", "editor-x", "doc-", "other", ""] {
         assert!(!takes_files(label), "{label}");
     }
 }

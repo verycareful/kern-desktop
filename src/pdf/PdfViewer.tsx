@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
+import { SpellDocument } from "../spell/spelling";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Location, WirePath } from "../ipc";
 import { ReadOnlyBanner } from "../editor/ReadOnlyBanner";
@@ -112,68 +113,70 @@ export function PdfViewer(props: {
   }
 
   return (
-    <section
-      className="kern-doc-editor kern-pdf-viewer"
-      hidden={!active}
-      aria-label={`PDF viewer for ${name}`}
-      data-testid="pdf-viewer"
-      data-tab-id={tabId}
-    >
-      {doc.phase === "ready" && doc.readOnly && (
-        <ReadOnlyBanner
-          readOnly={doc.readOnly}
-          action={
-            needsCompactedCopy(doc.readOnly) && (
-              <button type="button" className="kern-button" onClick={doc.askCompactedCopy}>
-                Save a compacted copy…
-              </button>
-            )
-          }
-        />
-      )}
-      {doc.phase === "ready" && doc.externalChange !== "none" && (
-        <PdfChangedBanner
-          kind={doc.externalChange}
-          dirty={doc.modified}
-          onReload={() => void doc.reload()}
-          onSaveAs={doc.askSaveAs}
-        />
-      )}
-      {doc.phase === "ready" && doc.watchError && (
-        <div className="kern-doc-banner" role="alert" data-testid="pdf-watch-banner">
-          <p>
-            Kern cannot watch the folder of this file, so it will not notice if the file changes or
-            is deleted ({errorText(doc.watchError)}).
-          </p>
-        </div>
-      )}
-      {doc.phase === "ready" && doc.moving && (
-        <div className="kern-doc-banner" role="status" data-testid="pdf-moving">
-          <p>Moving {name} to another window…</p>
-        </div>
-      )}
-      {doc.problem && (
-        <div className="kern-doc-banner" role="alert" data-testid="pdf-problem">
-          <p>{doc.problem}</p>
-        </div>
-      )}
-      {doc.phase === "ready" && doc.pages > 0 && <FindBar tabId={tabId} />}
-      {body}
-      {active && linkUrl !== undefined && (
-        <LinkPrompt url={linkUrl} onClose={() => closeLink(tabId)} />
-      )}
-      {active && (doc.phase === "ready" || doc.phase === "failed") && (
-        <PdfPrompts path={path} doc={doc} />
-      )}
-      {active && <PageFileDialogs tabId={tabId} doc={doc} />}
-      {active && doc.phase === "needs-password" && (
-        <PasswordPrompt
-          path={path}
-          wrong={doc.error !== undefined}
-          onSubmit={(password) => void doc.open(password)}
-          onCancel={doc.cancelPassword}
-        />
-      )}
-    </section>
+    <SpellDocument.Provider value={tabId}>
+      <section
+        className="kern-doc-editor kern-pdf-viewer"
+        hidden={!active}
+        aria-label={`PDF viewer for ${name}`}
+        data-testid="pdf-viewer"
+        data-tab-id={tabId}
+      >
+        {doc.phase === "ready" && doc.readOnly && (
+          <ReadOnlyBanner
+            readOnly={doc.readOnly}
+            action={
+              needsCompactedCopy(doc.readOnly) && (
+                <button type="button" className="kern-button" onClick={doc.askCompactedCopy}>
+                  Save a compacted copy…
+                </button>
+              )
+            }
+          />
+        )}
+        {doc.phase === "ready" && doc.externalChange !== "none" && (
+          <PdfChangedBanner
+            kind={doc.externalChange}
+            dirty={doc.modified}
+            onReload={() => void doc.reload()}
+            onSaveAs={doc.askSaveAs}
+          />
+        )}
+        {doc.phase === "ready" && doc.watchError && (
+          <div className="kern-doc-banner" role="alert" data-testid="pdf-watch-banner">
+            <p>
+              Kern cannot watch the folder of this file, so it will not notice if the file changes
+              or is deleted ({errorText(doc.watchError)}).
+            </p>
+          </div>
+        )}
+        {doc.phase === "ready" && doc.moving && (
+          <div className="kern-doc-banner" role="status" data-testid="pdf-moving">
+            <p>Moving {name} to another window…</p>
+          </div>
+        )}
+        {doc.problem && (
+          <div className="kern-doc-banner" role="alert" data-testid="pdf-problem">
+            <p>{doc.problem}</p>
+          </div>
+        )}
+        {doc.phase === "ready" && doc.pages > 0 && <FindBar tabId={tabId} />}
+        {body}
+        {active && linkUrl !== undefined && (
+          <LinkPrompt url={linkUrl} onClose={() => closeLink(tabId)} />
+        )}
+        {active && (doc.phase === "ready" || doc.phase === "failed") && (
+          <PdfPrompts path={path} doc={doc} />
+        )}
+        {active && <PageFileDialogs tabId={tabId} doc={doc} />}
+        {active && doc.phase === "needs-password" && (
+          <PasswordPrompt
+            path={path}
+            wrong={doc.error !== undefined}
+            onSubmit={(password) => void doc.open(password)}
+            onCancel={doc.cancelPassword}
+          />
+        )}
+      </section>
+    </SpellDocument.Provider>
   );
 }

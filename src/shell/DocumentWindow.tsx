@@ -13,6 +13,7 @@ import { useShortcuts } from "../keys/useShortcuts";
 import type { Action } from "../keys/actions";
 import { tabTitle, useTabs } from "../store/tabs";
 import { ClosePrompt } from "./ClosePrompt";
+import { DropHover } from "../ops/DropHover";
 import { moveDocHome } from "./move-doc";
 import { StatusBar } from "./StatusBar";
 import "./shell.css";
@@ -102,6 +103,7 @@ export function DocumentWindow(props: { label: string; starting: boolean }) {
       </main>
       <StatusBar />
       <ClosePrompt />
+      <DropHover documentWindow />
     </div>
   );
 }

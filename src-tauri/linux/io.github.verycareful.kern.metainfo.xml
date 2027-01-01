@@ -10,7 +10,7 @@
   <summary>Browse, organise and edit your files</summary>
   <description>
     <p>
-      Kern is a file manager and text editor in one window. Folders and
+      Kern is a file manager and document editor in one window. Folders and
       documents open as tabs beside each other, and every file is read and
       written in place.
     </p>
@@ -20,6 +20,8 @@
       <li>A text editor for every text format the system knows, with colouring and syntax errors for its language</li>
       <li>Markdown with a preview beside the text: tables, maths, diagrams and coloured code, kept scrolled in step</li>
       <li>PDFs: find, select and copy text, annotate, rotate, reorder and remove pages, merge and split, and edit or add text</li>
+      <li>PowerPoint presentations: edit slides, play the show with a presenter view, export and print</li>
+      <li>EPUB books: read and edit them, and check spelling</li>
       <li>Follows the system theme: colours, accent and fonts</li>
       <li>Works entirely offline: Kern never uses the network</li>
     </ul>
@@ -43,6 +45,7 @@
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.3.1.0" type="development" date="2026-12-23"/>
     <release version="0.3.0.0" type="development" date="2026-12-22"/>
     <release version="0.2.5.0" type="development" date="2026-12-18"/>
     <release version="0.2.4.1" type="development" date="2026-12-17"/>

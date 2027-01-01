@@ -40,7 +40,7 @@ use crate::default_apps::Inside;
 use crate::instance::{exit_when_drained, Launches};
 use crate::open::{
     route, DocFormat, FileId, Gesture, Held, Kind, Location, OpenRegistry, Origin, Stat, Survey,
-    Target, PDF_MIME,
+    Target, DECK_MIMES, EPUB_MIME, PDF_MIME,
 };
 use crate::store::SessionTab;
 use crate::store_cmds::{announce_corrupt, blocking, StoreState};
@@ -818,8 +818,8 @@ where
 }
 
 /// Which document the editor opens `path` as, decided by kernkraft's MIME
-/// database: a PDF, text, or none (`Kind::Other`). A PDF is told apart
-/// before text, so a type that is both is a PDF.
+/// database: a PDF, a PowerPoint deck, a book, text, or none (`Kind::Other`). A PDF
+/// and a deck are told apart before text, so a type that is both is not text.
 pub(crate) async fn file_kind<R: Runtime>(
     app: &AppHandle<R>,
     path: &Path,
@@ -829,6 +829,10 @@ pub(crate) async fn file_kind<R: Runtime>(
     let mime = blocking(move || kk.mime_of(wp)).await?;
     let kind = if mime.mime == PDF_MIME {
         Kind::Pdf
+    } else if DECK_MIMES.contains(&mime.mime.as_str()) {
+        Kind::Slides
+    } else if mime.mime == EPUB_MIME {
+        Kind::Book
     } else if mime.is_text {
         Kind::Text
     } else {
@@ -934,7 +938,7 @@ struct Resolved {
     other: Elsewhere,
 }
 
-/// What the defaults say about a text file or PDF clicked inside Kern.
+/// What the defaults say about a document clicked inside Kern.
 #[derive(Default)]
 struct Elsewhere {
     /// The application that opens the file in Kern's place; its kind is then `Other`.
@@ -965,9 +969,9 @@ async fn resolve<R: Runtime>(
     }
 }
 
-/// The kind of `path`, and what the defaults say. Only a text file or PDF clicked inside Kern
-/// can be another application's, and never from an editor window `home`, which opens all it
-/// can itself; Open in Kern takes nothing but text and PDF.
+/// The kind of `path`, and what the defaults say. Only a document clicked inside Kern can be
+/// another application's, and never from an editor window `home`, which opens all it can
+/// itself; Open in Kern takes nothing but documents Kern opens.
 async fn look<R: Runtime>(
     app: &AppHandle<R>,
     home: &str,
@@ -987,12 +991,12 @@ async fn look<R: Runtime>(
         (Kind::Other, _, Gesture::Kern) => Err(wire_error(
             "NotKerns",
             format!(
-                "Kern opens text and PDF files, and {} is neither",
+                "Kern opens text, PDF and PowerPoint files, and {} is none of them",
                 path.display()
             ),
             Some(path),
         )),
-        (Kind::Text | Kind::Pdf, Origin::Inside, Gesture::Default)
+        (Kind::Text | Kind::Pdf | Kind::Slides | Kind::Book, Origin::Inside, Gesture::Default)
             if window_kind(home) != Some(WindowKind::Editor) =>
         {
             let choices = match inside {
@@ -1089,7 +1093,7 @@ pub async fn open_paths_in<R: Runtime>(
 /// What a path is to be given, decided under the gate.
 enum Placement {
     FolderTab(PathBuf),
-    /// A text file or PDF for a tab of window `window`, held for it in the registry.
+    /// A document for a tab of window `window`, held for it in the registry.
     DocTab {
         path: PathBuf,
         window: String,
@@ -2575,12 +2579,14 @@ pub fn page_reloading<R: Runtime>(app: &AppHandle<R>, label: &str) {
 /// that is gone is forgotten.
 pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
     match event {
-        WindowEvent::CloseRequested { api, .. } => {
+        // The show has nothing to lose, so it closes without a question.
+        WindowEvent::CloseRequested { api, .. } if !crate::show::is_show_window(window.label()) => {
             api.prevent_close();
             ask_to_close(window);
         }
         WindowEvent::Destroyed => {
             let app = window.app_handle();
+            crate::show::window_gone(app, window.label());
             crate::zoom::forget(app, window.label());
             crate::error_log::forget_webview(window.label());
             crate::session::window_gone(app, window.label());

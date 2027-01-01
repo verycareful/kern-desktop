@@ -50,9 +50,16 @@ ANCHORS = (
     "text/x-python",
     "text/rust",
     "application/pdf",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
+    "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
+    "application/vnd.ms-powerpoint.slideshow.macroEnabled.12",
+    "application/vnd.openxmlformats-officedocument.presentationml.template",
+    "application/vnd.ms-powerpoint.template.macroEnabled.12",
+    "application/vnd.ms-powerpoint",
 )
-# The legacy binary Office formats: Kern opens none of them, so the entry
-# claims none of them, under their canonical names or the aliases the
+# The legacy binary Office formats Kern opens none of (Word and Excel), so the
+# entry claims none of them, under their canonical names or the aliases the
 # database maps to them.
 LEGACY_OFFICE = (
     "application/vnd.ms-excel",
@@ -61,10 +68,6 @@ LEGACY_OFFICE = (
     "application/msword",
     "application/vnd.ms-word",
     "application/x-msword",
-    "application/vnd.ms-powerpoint",
-    "application/mspowerpoint",
-    "application/powerpoint",
-    "application/x-mspowerpoint",
 )
 # desktop-file-validate warns on every type under message/: it expects mail
 # programs to claim them. Kern opens them as text, so these warnings are the

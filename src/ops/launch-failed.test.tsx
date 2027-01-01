@@ -154,3 +154,13 @@ test("every_window_listens_for_failed_launches_through_its_ops_host", async () =
   unmount();
   expect(off).toHaveBeenCalled();
 });
+
+test("a_service_menu_action_that_closed_at_once_is_named_as_the_menu_named_it", async () => {
+  noteLaunch({ id: "renver.desktop/size10", name: "Fit into 10 MB" });
+  render(<LaunchFailedBanner />);
+  await act(() => launchFailed(failed({ id: "renver.desktop/size10", code: 2 })));
+  expect(screen.getByTestId("launch-failed")).toHaveTextContent(
+    "Fit into 10 MB closed at once (exit status 2)"
+  );
+  expect(ipc.allApps).not.toHaveBeenCalled();
+});

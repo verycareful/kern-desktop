@@ -7,9 +7,22 @@
 
 let lastLaunch = Number.NEGATIVE_INFINITY;
 
-/** This window is asking for a program to be started now. */
-export function noteLaunch(): void {
+// The names of what was started that no list of applications has, by the ID a failure is reported
+// with.
+const names = new Map<string, string>();
+
+/**
+ * This window is asking for a program to be started now. `named` says what the user knows it by,
+ * for an ID that is not an application's (a service menu action).
+ */
+export function noteLaunch(named?: { id: string; name: string }): void {
   lastLaunch = Date.now();
+  if (named) names.set(named.id, named.name);
+}
+
+/** The name given with the launch of `id`, if one was. */
+export function launchedName(id: string): string | undefined {
+  return names.get(id);
 }
 
 /** Whether this window asked for a program to be started within the last `ms` milliseconds. */
@@ -17,7 +30,8 @@ export function launchedWithin(ms: number): boolean {
   return Date.now() - lastLaunch <= ms;
 }
 
-/** Forgets the last launch (tests). */
+/** Forgets every launch (tests). */
 export function forgetLaunches(): void {
+  names.clear();
   lastLaunch = Number.NEGATIVE_INFINITY;
 }

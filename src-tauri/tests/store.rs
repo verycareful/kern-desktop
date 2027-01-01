@@ -10,12 +10,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use kern_lib::store::{
-    move_aside, volume_online, FolderMenu, LayoutKind, MarkdownView, NewTabDefault, Panel,
-    PanelPlacement, PanelSide, PdfLayout, PdfPanels, PdfPlace, Place, SessionTab, SessionWindow,
-    Settings, Store, TabAfterClose, TextPlace, TimeFormat, ViewMode, DEFAULT_INTERFACE_SIZE,
-    INTERFACE_SIZES, LEFT_WIDTH_DEFAULT, LEFT_WIDTH_MAX, LEFT_WIDTH_MIN, MAIN_LAYOUTS,
-    PDF_GRID_ACROSS_DEFAULT, PDF_GRID_ACROSS_MAX, PDF_GRID_ACROSS_MIN, PLACES_CAP, PRUNE_TRIES,
-    RECENTS_CAP, RIGHT_WIDTH_MAX, RIGHT_WIDTH_MIN,
+    move_aside, volume_online, BookPlace, FolderMenu, LayoutKind, MarkdownView, NewTabDefault,
+    Panel, PanelPlacement, PanelSide, PdfLayout, PdfPanels, PdfPlace, Place, SessionTab,
+    SessionWindow, Settings, SlidesPlace, Store, TabAfterClose, TextPlace, TimeFormat, ViewMode,
+    DEFAULT_INTERFACE_SIZE, INTERFACE_SIZES, LEFT_WIDTH_DEFAULT, LEFT_WIDTH_MAX, LEFT_WIDTH_MIN,
+    MAIN_LAYOUTS, PDF_GRID_ACROSS_DEFAULT, PDF_GRID_ACROSS_MAX, PDF_GRID_ACROSS_MIN, PLACES_CAP,
+    PRUNE_TRIES, RECENTS_CAP, RIGHT_WIDTH_MAX, RIGHT_WIDTH_MIN,
 };
 use kernkraft_tauri::WirePath;
 use serde_json::{json, Map, Value};
@@ -1756,6 +1756,34 @@ fn an_unknown_folder_menu_is_refused_and_changes_nothing() {
 }
 
 #[test]
+fn service_menus_are_off_by_default_and_the_switch_is_stored() {
+    let e = env();
+    let s = store(&e);
+    assert!(!s.settings_get().unwrap().value.service_menus);
+    let out = s
+        .settings_set(patch(json!({"service_menus": true})))
+        .unwrap();
+    assert!(out.value.service_menus);
+    assert!(store(&e).settings_get().unwrap().value.service_menus);
+    for bad in [json!("yes"), json!(1), json!(null)] {
+        let err = s
+            .settings_set(patch(json!({"service_menus": bad.clone()})))
+            .unwrap_err();
+        assert_eq!(err.kind, "InvalidArgument", "{bad}");
+    }
+    assert!(s.settings_get().unwrap().value.service_menus);
+}
+
+/// A value that is not a switch leaves the menus off: nothing is offered by mistake.
+#[test]
+fn an_unreadable_service_menus_setting_is_off() {
+    let e = env();
+    fs::create_dir_all(&e.config).unwrap();
+    fs::write(e.config.join("settings.json"), r#"{"service_menus": "on"}"#).unwrap();
+    assert!(!store(&e).settings_get().unwrap().value.service_menus);
+}
+
+#[test]
 fn pdf_layout_defaults_to_scroll_and_round_trips() {
     let e = env();
     let s = store(&e);
@@ -2183,6 +2211,69 @@ fn a_place_in_a_file_whose_name_is_not_utf8_is_found_again() {
 }
 
 #[test]
+fn a_place_in_a_deck_is_kept_and_read_back() {
+    let e = env();
+    let file = wp(&e.files.join("a.pptx"));
+    let place = Place {
+        slides: Some(SlidesPlace {
+            slide: 258,
+            zoom: Some(1.5),
+        }),
+        ..Place::default()
+    };
+    store(&e).place_put(&file, &place).unwrap();
+    assert_eq!(store(&e).place_get(&file).unwrap().value, Some(place));
+}
+
+#[test]
+fn a_place_in_a_book_is_kept_and_read_back() {
+    let e = env();
+    let file = wp(&e.files.join("a.epub"));
+    let place = Place {
+        book: Some(BookPlace {
+            chapter: "chapter-2".to_owned(),
+            block: 14,
+            zoom: 1.25,
+        }),
+        ..Place::default()
+    };
+    store(&e).place_put(&file, &place).unwrap();
+    assert_eq!(
+        store(&e).place_get(&file).unwrap().value,
+        Some(place.clone())
+    );
+    let unnamed = Place {
+        book: Some(BookPlace {
+            chapter: String::new(),
+            block: 0,
+            zoom: 1.0,
+        }),
+        ..Place::default()
+    };
+    assert_eq!(
+        store(&e).place_put(&file, &unnamed).unwrap_err().kind,
+        "InvalidArgument"
+    );
+}
+
+#[test]
+fn a_zoom_a_deck_does_not_have_is_refused() {
+    let e = env();
+    let file = wp(&e.files.join("a.pptx"));
+    let place = Place {
+        slides: Some(SlidesPlace {
+            slide: 256,
+            zoom: Some(60.0),
+        }),
+        ..Place::default()
+    };
+    assert_eq!(
+        store(&e).place_put(&file, &place).unwrap_err().kind,
+        "InvalidArgument"
+    );
+}
+
+#[test]
 fn the_places_left_longest_ago_drop_past_the_cap() {
     let e = env();
     let s = store(&e);
@@ -2362,4 +2453,46 @@ fn keys_of_a_newer_kern_in_the_places_are_kept() {
     assert_eq!(now["later"], json!(1));
     assert_eq!(now["entries"][0]["folds"], json!([3]));
     assert_eq!(now["entries"][0]["text"]["top"], json!(9.0));
+}
+
+#[test]
+fn a_word_is_added_to_the_dictionary_once_and_taken_out_again() {
+    let e = env();
+    let s = store(&e);
+    assert!(s.settings_get().unwrap().value.spelling);
+    assert_eq!(s.settings_get().unwrap().value.spelling_language, None);
+    assert!(s.spelling_word("Kernkraft", true).unwrap().changed);
+    assert!(!s.spelling_word("Kernkraft", true).unwrap().changed);
+    s.spelling_word("zoxide", true).unwrap();
+    // Another store over the same files reads what was written.
+    assert_eq!(
+        store(&e).settings_get().unwrap().value.spelling_words,
+        ["Kernkraft", "zoxide"]
+    );
+    s.spelling_word("Kernkraft", false).unwrap();
+    assert_eq!(s.settings_get().unwrap().value.spelling_words, ["zoxide"]);
+}
+
+#[test]
+fn what_is_not_a_word_or_a_language_tag_is_refused() {
+    let e = env();
+    let s = store(&e);
+    for word in ["", "two words", "line\nbreak"] {
+        assert!(s.spelling_word(word, true).is_err(), "{word:?}");
+    }
+    for tag in [
+        "",
+        "en US",
+        "../de",
+        "a-very-long-language-tag-that-is-not-one",
+    ] {
+        assert!(
+            s.settings_set(patch(json!({ "spelling_language": tag })))
+                .is_err(),
+            "{tag:?}"
+        );
+    }
+    s.settings_set(patch(json!({ "spelling_language": "sr_Latn_RS" })))
+        .unwrap();
+    assert!(s.settings_get().unwrap().value.spelling_words.is_empty());
 }

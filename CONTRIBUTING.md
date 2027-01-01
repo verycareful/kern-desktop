@@ -129,8 +129,8 @@ docs(readme): list the supported desktops
 You need a stable Rust toolchain, Node.js, and the system libraries Tauri needs on
 Linux. The CI workflow (`.github/workflows/ci.yml`) lists the exact Debian package
 names: WebKitGTK 4.1, GTK 3, librsvg and the Ayatana appindicator development
-packages among them. Install the dependencies with `npm ci --ignore-scripts`, then run
-from the repository root:
+packages among them. Install the dependencies with `npm ci --ignore-scripts`, set up the
+compiled Skia with `export "$(scripts/fetch-skia.sh)"`, then run from the repository root:
 
 ```
 cargo fmt --manifest-path src-tauri/Cargo.toml --all --check
@@ -155,6 +155,10 @@ Send the kernkraft change first. Kern Desktop pins kernkraft by tag, and the
 maintainer moves the pin once the kernkraft change is merged and released. To try both
 together before then, point your own local Cargo configuration at a checkout of
 kernkraft with a `[patch]` entry; do not commit that configuration.
+
+With that entry, cargo also rewrites `src-tauri/Cargo.lock` to follow your folder, which
+must not be committed either. `git config core.hooksPath .githooks` turns on a commit
+hook that refuses it and says how to put the file right.
 
 ### Know what you submit
 

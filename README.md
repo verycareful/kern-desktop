@@ -31,7 +31,8 @@
 Outfit, Quicksand, IBM Plex Mono, Sora, AppImage. Swap each for a logo badge if one appears.
 The Version badge reads the tag of the latest release, as written (no prefix). -->
 
-Kern Desktop is Kern for Linux: a file manager and a text editor in one app.
+Kern Desktop is Kern for Linux: a file manager and an editor for text, Markdown,
+PDF, PowerPoint and EPUB files in one app.
 It runs on Tauri 2, with a React and TypeScript interface over a Rust backend,
 and keeps its file and format logic in [kernkraft](https://github.com/verycareful/kernkraft),
 the core it shares with Kern for Android. Kern edits your files where they
@@ -79,7 +80,9 @@ Kern Desktop is in alpha.
   filter by name, a list or card view, and a switch for hidden items.
   The right-click menu of a folder keeps the most used entries on top and folds
   the rest into submenus; Settings > Files can fold every group or list
-  everything at once.
+  everything at once. It can also offer the actions that other programs install
+  for KDE file managers (service menus), under Actions: Settings > Files turns
+  them on, since they run those programs' commands.
 - **Which application opens a file.** An editor window opens every text file
   and PDF itself. Elsewhere in Kern, a text file or PDF you open opens in Kern,
   unless you chose another application for exactly that type; then that one
@@ -182,18 +185,85 @@ Kern Desktop is in alpha.
 - **Desktop integration.** Kern follows the system theme: colours, accent,
   fonts and corner radius from Hyprland, the desktop portal, GTK and
   fontconfig, each with its own switch in Settings. It installs a desktop
-  entry for folders, PDFs, and text and code files; web pages, calendar files and
+  entry for folders, PDFs, presentations, books, and text and code files; web pages, calendar files and
   other text that another kind of app is for are left to those. You can make it the
   default for folders, PDFs, text and code files, or single types, in Settings
   or the installer. As the default file manager it also answers other programs'
   "Show in folder", and they can start it for that when it is closed. A
   second launch hands its files to the running instance over D-Bus.
   `kern --version` prints the version, and `kern --help` the options.
+- **PowerPoint presentations.** `.pptx`, `.pptm`, `.ppsx`, `.ppsm`, `.potx`
+  and `.potm` open in a tab, and Save keeps everything in the file, the parts
+  Kern does not understand included. `.ppt`, `.pps` and `.pot` open too and are
+  saved as a new `.pptx`; the old file is never written. You can start a new
+  presentation from one of Kern's themes, and set or remove the password a
+  presentation opens with. You can add, duplicate, move, hide and delete
+  slides, change layouts, sections, slide size, backgrounds, headers and
+  footers, speaker notes, masters and themes; type and format text; draw and
+  arrange shapes, pictures, tables, charts, SmartArt, equations, ink and 3-D
+  models (`.glb`); add comments; and set transitions and animations. The slide
+  show (F5) plays transitions, animations, Morph, video, sound and captions,
+  with a presenter view, a pen and a laser pointer. Slides export to PDF, PNG
+  or JPEG and print as slides, handouts, notes or an outline.
+- **Macros.** A presentation's macros never run on their own. Run one from the
+  list (Alt+F8) or a button in the show: Kern shows the code and asks first. A
+  macro reaches the open presentation only, never your files, the network or
+  other programs, you can stop it at any time, and one Undo takes back what it
+  changed.
+- **EPUB books.** A book opens in a tab for reading, and Ctrl+E turns editing
+  on: type, find and replace, set headings, and add, rename, move or delete
+  chapters. New books can be made from the folder view.
+- **New files.** Besides empty files, Kern makes new presentations, PDFs and
+  EPUB books, and adds blank pages to a PDF.
+- **Spelling.** Presentations, books, Markdown, plain text and the text and notes
+  of a PDF are checked as you type. English comes with Kern; other languages use
+  the Hunspell dictionaries on your system.
+- **Screen readers.** A slide's text, tables, SmartArt items and alt text are
+  given in the slide's reading order, and the slide or chapter in view is
+  announced. Decorations from a slide's layout are passed over unless they have
+  alt text.
 - **No network.** Kern opens no network connection, in its code, its
   dependencies or its packaging. CI checks the release binary for it.
 
-The other document formats of Kern for Android (spreadsheets, Word and
-PowerPoint files, EPUB) come in later versions.
+Kern for Android also opens spreadsheets and Word documents; those come to
+Kern Desktop in later versions. OpenDocument presentations (`.odp`) are not
+opened.
+
+## Where presentations differ from PowerPoint
+
+- 3-D lighting and materials are close to PowerPoint's, not identical. A shape's
+  contour and bottom bevel are kept but not drawn, the light cannot be turned,
+  and the bars of 3-D bar charts are drawn without perspective.
+- Morph pairs objects by name, kind and likeness, so a transition can move
+  things differently.
+- SmartArt you insert comes from Kern's own set of layouts. Diagrams already in
+  a file are drawn and edited.
+- A font that is not installed is replaced by a stand-in and Kern says which.
+  Lines can break the same and still look different.
+- Newer chart types (waterfall, treemap, sunburst, funnel and the like) are
+  drawn from what the file holds. A map chart shows the picture PowerPoint
+  stored.
+- Not offered: pattern fills; table styles other than Medium Style 2; editing an
+  object inside a group on its own; following a link while editing (the show
+  follows links).
+- An embedded object, such as a spreadsheet inside a slide, shows its stored
+  picture and is kept. You can save a copy of its file, but not open or edit it
+  in place.
+- Of the ActiveX controls, labels, command buttons and text boxes work: a text
+  box takes typing, and a button or label in the show runs its click code after
+  asking. Other controls show their picture. Macro code cannot be edited, and no
+  other macro event is run.
+- Presentations under rights management cannot be opened offline.
+
+Slides are drawn on the graphics card (OpenGL ES, then Vulkan) and on the
+processor where neither works; Kern tells you when it falls back.
+
+## Limits of books
+
+The publisher's page styling is not shown, though it stays in the file. A book's
+scripts never run and nothing outside the book is loaded. Links inside a book
+are not followed, a book's title, author and language cannot be changed after it
+is made, and a book under DRM cannot be opened.
 
 ## Installing
 
@@ -250,16 +320,22 @@ When it cannot give all of them back, the record of what Kern replaced is kept.
 
 ```bash
 npm ci --ignore-scripts
+export "$(scripts/fetch-skia.sh)"   # download and check the pinned Skia
 npx tauri dev                       # run in development
 npx tauri build --bundles deb       # build a package
 ```
 
-You need Rust, Node.js 22.22.2 or later and the system libraries Tauri builds against:
+Slides are drawn with [Skia](https://skia.org), which the build links already compiled.
+`scripts/fetch-skia.sh` downloads that archive once and checks it against the SHA-256 that
+kernkraft pins; a build without it stops.
+
+You need Rust, Node.js 22.22.2 or later and the system libraries Tauri and Skia build
+against:
 
 - Debian and Ubuntu: `libwebkit2gtk-4.1-dev libgtk-3-dev
-  libayatana-appindicator3-dev librsvg2-dev`
+  libayatana-appindicator3-dev librsvg2-dev libfontconfig1-dev libfreetype-dev`
 - Arch and its derivatives: `webkit2gtk-4.1 gtk3 libayatana-appindicator
-  librsvg`
+  librsvg fontconfig freetype2`
 
 ## Testing
 

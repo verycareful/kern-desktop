@@ -21,6 +21,10 @@ export const SETTINGS: Settings = {
   terminal: null,
   word_wrap: false,
   show_errors: true,
+  spelling: true,
+  spelling_language: "en-US",
+  author_name: "",
+  spelling_words: [],
   editor_zoom: 1,
   view_mode: "list",
   show_hidden: false,
@@ -43,5 +47,6 @@ export const SETTINGS: Settings = {
   },
   time_format: "system",
   folder_menu: "standard",
+  service_menus: false,
   error_log: true,
 };

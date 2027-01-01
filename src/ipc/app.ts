@@ -61,6 +61,14 @@ export interface Settings {
   word_wrap: boolean;
   /** Whether the editor marks syntax errors (store.rs Settings::show_errors). */
   show_errors: boolean;
+  /** Whether words a dictionary does not know are underlined (store.rs Settings::spelling). */
+  spelling: boolean;
+  /** The language tag spelling is checked in where the file names none. */
+  spelling_language: string;
+  /** The words the user added to the dictionary. */
+  spelling_words: string[];
+  /** The name written on the user's comments; empty until given (store.rs Settings::author_name). */
+  author_name: string;
   /** Editor zoom factor, 0.25 to 5.0 (store.rs ZOOM_MIN, ZOOM_MAX). */
   editor_zoom: number;
   view_mode: ViewMode;
@@ -91,6 +99,8 @@ export interface Settings {
   time_format: TimeFormat;
   /** The shape of the folder view's right-click menu (store.rs Settings::folder_menu). */
   folder_menu: FolderMenu;
+  /** Whether that menu offers the actions of KDE service menus (store.rs Settings::service_menus). */
+  service_menus: boolean;
   /** How every PDF is laid out (store.rs Settings::pdf_layout). */
   pdf_layout: PdfLayout;
   /** The pages in a row of the PDF grid layout, 1 to 12 (store.rs Settings::pdf_grid_across). */
@@ -220,6 +230,20 @@ export interface Place {
     /** The zoom as a factor; null fits the width. */
     zoom: number | null;
   };
+  slides?: {
+    /** The slide in view, by the id the deck gives it. */
+    slide: number;
+    /** The zoom as a factor; null fits the slide. */
+    zoom: number | null;
+  };
+  book?: {
+    /** The chapter in view, by the id the book gives it. */
+    chapter: string;
+    /** The first block of it in view, from 0. */
+    block: number;
+    /** The zoom as a factor of the text size. */
+    zoom: number;
+  };
 }
 
 /** The place kept for the document at `path`, or null. */
@@ -309,7 +333,7 @@ export interface OpenOutcome {
  * How a document tab shows its file. Absent means text; the backend names the format when it
  * routes the file (windows.rs DocFormat) and the session keeps it.
  */
-export type DocFormat = "pdf";
+export type DocFormat = "pdf" | "slides" | "epub";
 
 /** What a window is told to do, on kern://open. */
 export type Directive =
@@ -475,7 +499,7 @@ export const fm1Status = () => invoke<Fm1Status>("fm1_status");
 export const showInFolder = (paths: WirePath[]) => invoke<WireError[]>("show_in_folder", { paths });
 // ---- default applications (default_apps.rs) ----
 
-export type DefaultAppsGroup = "folders" | "pdf" | "text";
+export type DefaultAppsGroup = "folders" | "pdf" | "slides" | "books" | "text";
 export interface DefaultApp {
   /** The desktop file ID. */
   id: string;
@@ -627,6 +651,23 @@ export const clipClearIf = (op: ClipOp, paths: WirePath[]) =>
 /** Asks for one or more PDF files, starting in `folder`. */
 export const pickPdfs = (title: string, folder?: WirePath) =>
   invoke<WirePath[] | null>("pick_pdfs", { title, folder: folder ?? null });
+/** A chosen picture and its size in pixels. */
+export interface PickedPicture {
+  path: WirePath;
+  width: number;
+  height: number;
+}
+/** Asks for a picture to put on a slide. */
+export const pickPicture = (title: string) =>
+  invoke<PickedPicture | null>("pick_picture", { title });
+
+/** The clipboard's picture, staged in a file until {@link pastePictureDiscard}; null without one. */
+export const pastePictureStage = () => invoke<PickedPicture | null>("paste_picture_stage");
+
+export const pastePictureDiscard = (path: WirePath) =>
+  invoke<void>("paste_picture_discard", { path });
+
+export const pictureSize = (path: WirePath) => invoke<PickedPicture>("picture_size", { path });
 /** Asks for a folder, starting in `folder`. */
 export const pickFolder = (title: string, folder?: WirePath) =>
   invoke<WirePath | null>("pick_folder", { title, folder: folder ?? null });
@@ -637,6 +678,10 @@ export const pickSavePdf = (title: string, folder?: WirePath, fileName?: string)
     folder: folder ?? null,
     fileName: fileName ?? null,
   });
+
+/** Asks where to write a file of any kind, offering the name `fileName`. */
+export const pickSaveFile = (title: string, fileName: string) =>
+  invoke<WirePath | null>("pick_save_file", { title, fileName });
 
 /** A compacted copy of an open PDF that waits to be saved; the sizes are in bytes. */
 export interface CompactedCopy {

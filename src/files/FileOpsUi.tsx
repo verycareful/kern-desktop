@@ -2,6 +2,9 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { X } from "lucide-react";
 import { NameDialog } from "../ops/NameDialog";
+import { NewBookDialog } from "./NewBookDialog";
+import { NewDeckDialog } from "./NewDeckDialog";
+import { NewPdfDialog } from "./NewPdfDialog";
 import { errorText } from "../ops/error-text";
 import { NAMED_UP_TO, namesText, plural } from "../ops/labels";
 import { Paged } from "../ops/ReportPanel";
@@ -80,7 +83,16 @@ export function FileOpsUi(props: {
           onCancel={ops.cancelAsk}
         />
       )}
-      {ops.naming && (
+      {ops.naming === "presentation" && (
+        <NewDeckDialog folder={ops.folder} onMade={ops.madeDocument} onCancel={ops.closeNaming} />
+      )}
+      {ops.naming === "pdf" && (
+        <NewPdfDialog folder={ops.folder} onMade={ops.madeDocument} onCancel={ops.closeNaming} />
+      )}
+      {ops.naming === "book" && (
+        <NewBookDialog folder={ops.folder} onMade={ops.madeDocument} onCancel={ops.closeNaming} />
+      )}
+      {(ops.naming === "folder" || ops.naming === "file") && (
         <NameDialog
           title={ops.naming === "folder" ? "New folder" : "New file"}
           initial={ops.naming === "folder" ? "New folder" : "New file"}

@@ -66,13 +66,14 @@ pub fn stance(takes_files: bool, offers_files: bool, own_source: bool) -> Stance
 }
 
 /// Whether the window labelled `label` takes files dropped from other
-/// applications: the main window, which has folder views, and the editor
-/// windows, which have a folder tree and open text files. A document window
-/// shows one document and has nowhere to put files.
+/// applications: the main window, which has folder views, the editor
+/// windows, which have a folder tree and open text files, and the document
+/// windows, where a presentation's slide takes pictures. The page says what is
+/// under the pointer, and in a document window everything but a slide refuses.
 pub fn takes_files(label: &str) -> bool {
     matches!(
         window_kind(label),
-        Some(WindowKind::Main | WindowKind::Editor)
+        Some(WindowKind::Main | WindowKind::Editor | WindowKind::Document)
     )
 }
 

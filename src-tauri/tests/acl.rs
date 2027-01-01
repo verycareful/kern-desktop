@@ -39,12 +39,16 @@ fn env(label: &str) -> Env {
         .plugin(kernkraft_tauri::init())
         .plugin(zoom::plugin())
         .manage(kern_lib::linked_file::HeadingState::default())
+        .manage(kern_lib::compact::CompactState::default())
+        .manage(kern_lib::show::Shows::default())
         .manage(StoreState::new(Store::new(config, state)))
         // Focus through Tauri only: the mock runtime has no GTK window.
         .manage(WindowState::new(kern_lib::windows::ADOPT_TIMEOUT))
         .invoke_handler(tauri::generate_handler![
             kern_lib::store_cmds::settings_get,
             kern_lib::store_cmds::settings_set,
+            kern_lib::store_cmds::spelling_word,
+            kern_lib::date_format::system_date_format,
             kern_lib::store_cmds::layout_get,
             kern_lib::store_cmds::layout_set,
             kern_lib::store_cmds::binds_get,
@@ -85,14 +89,28 @@ fn env(label: &str) -> Env {
             kern_lib::dnd::drop_start_op,
             kern_lib::remove::remove_start_op,
             kern_lib::pick::pick_pdfs,
+            kern_lib::pick::pick_picture,
+            kern_lib::pick::pick_captions,
+            kern_lib::pick::pick_model,
+            kern_lib::pick::pick_media,
+            kern_lib::pick::pick_theme,
+            kern_lib::slide_picture::paste_picture_stage,
+            kern_lib::slide_picture::paste_picture_discard,
+            kern_lib::slide_picture::picture_size,
             kern_lib::pick::pick_folder,
             kern_lib::pick::pick_save_pdf,
+            kern_lib::pick::pick_save_file,
+            kern_lib::print::slides_print,
             kern_lib::compact::compact_stage,
             kern_lib::compact::compact_save,
             kern_lib::compact::compact_discard,
             kern_lib::linked_file::linked_file,
             kern_lib::linked_file::heading_ask,
             kern_lib::linked_file::heading_take,
+            kern_lib::show::show_start,
+            kern_lib::show::show_info,
+            kern_lib::show::show_end,
+            kern_lib::show::show_type,
         ])
         .build(tauri::generate_context!())
         .unwrap();
@@ -347,12 +365,14 @@ const NOT_FOR_EDITORS: [&str; 14] = [
 
 /// The kernkraft commands that the editor window's page does not send: the Trash's own (its
 /// listing, restore and purge), undo and redo (they are a folder tab's), volumes changed,
-/// applications launched or made defaults, the theme's preferences, the Documents scan. `start_op`
+/// applications launched or made defaults, service menu actions, the theme's preferences, the Documents scan. `start_op`
 /// is among them: it takes the kind of operation as a string, a capability cannot look at an
 /// argument, and so granting it would let the page empty the Trash. The page copies or moves
 /// through `drop_start_op`, which takes only those two, and trashes or deletes given items through
 /// `remove_start_op`, which takes only those two (see `EDITOR_DROP_GRANTS`).
-const KERNKRAFT_NOT_FOR_EDITORS: [&str; 13] = [
+const KERNKRAFT_NOT_FOR_EDITORS: [&str; 15] = [
+    "service_actions",
+    "run_service_action",
     "start_op",
     "trash_purge",
     "trash_restore",
@@ -619,6 +639,24 @@ fn an_editor_window_may_say_where_a_drag_is() {
 }
 
 #[test]
+fn a_document_window_may_say_a_slide_is_under_a_drag_and_never_name_a_folder() {
+    let e = env("doc-1");
+    for target in [
+        json!({"state": "open"}),
+        json!({"state": "refused", "reason": "x"}),
+    ] {
+        invoke(&e, "dnd_target", json!({"drag": 1, "target": target})).unwrap();
+    }
+    let err = invoke(
+        &e,
+        "dnd_target",
+        json!({"drag": 1, "target": {"state": "folder", "path": {"k": "Utf8", "v": "/a"}}}),
+    )
+    .unwrap_err();
+    assert_eq!(err["kind"], "Denied", "{err}");
+}
+
+#[test]
 fn an_editor_window_is_refused_what_only_the_main_window_needs() {
     let e = env("editor-1");
     for cmd in NOT_FOR_EDITORS {
@@ -687,7 +725,7 @@ fn every_window_that_holds_documents_may_report_a_rename_and_a_stranger_may_not(
 /// (drags out, the clipboard of files, drops, the default file manager), moving a tab to a window
 /// or taking a document in, and the files of other places. It does write the settings, for a PDF's
 /// panels and page layout.
-const NOT_FOR_DOCUMENT_WINDOWS: [&str; 26] = [
+const NOT_FOR_DOCUMENT_WINDOWS: [&str; 25] = [
     "binds_set",
     "binds_clear",
     "layout_get",
@@ -702,7 +740,6 @@ const NOT_FOR_DOCUMENT_WINDOWS: [&str; 26] = [
     "open_editor",
     "file_identity",
     "drag_out",
-    "dnd_target",
     "remove_start_op",
     "clip_get",
     "clip_paste_image",
@@ -720,7 +757,9 @@ const NOT_FOR_DOCUMENT_WINDOWS: [&str; 26] = [
 /// Trash, the volumes, applications and the listing of folders. `start_op` takes the kind of
 /// operation as a string, which a capability cannot look at, so granting it would let the page
 /// empty the Trash.
-const KERNKRAFT_NOT_FOR_DOCUMENT_WINDOWS: [&str; 14] = [
+const KERNKRAFT_NOT_FOR_DOCUMENT_WINDOWS: [&str; 16] = [
+    "service_actions",
+    "run_service_action",
     "start_op",
     "list_dir",
     "rename",
@@ -1131,7 +1170,8 @@ const NOT_FOR_SETTINGS: [&str; 12] = [
     "drop_start_op",
     "open_settings",
 ];
-const KERNKRAFT_NOT_FOR_SETTINGS: [&str; 9] = [
+const KERNKRAFT_NOT_FOR_SETTINGS: [&str; 10] = [
+    "run_service_action",
     "list_dir",
     "text_open",
     "text_save",
@@ -1278,7 +1318,70 @@ const PDF_VIEW_COMMANDS: [&str; 16] = [
 const PDF_FILE_COMMANDS: [&str; 3] = ["pdf_merge", "pdf_extract", "pdf_split"];
 
 /// Kern's own file chooser commands (pick.rs), which the page operations use to name files.
-const PICK_COMMANDS: [&str; 3] = ["pick_pdfs", "pick_folder", "pick_save_pdf"];
+const PICK_COMMANDS: [&str; 9] = [
+    "pick_pdfs",
+    "pick_folder",
+    "pick_save_pdf",
+    "pick_save_file",
+    "pick_picture",
+    "pick_captions",
+    "pick_model",
+    "pick_media",
+    "pick_theme",
+];
+
+/// What putting a picture on a slide calls beyond the chooser: the clipboard's picture, staged and
+/// dropped again, and the size of a dropped one.
+const SLIDE_PICTURE_COMMANDS: [&str; 3] = [
+    "paste_picture_stage",
+    "paste_picture_discard",
+    "picture_size",
+];
+
+#[test]
+fn every_window_that_shows_decks_may_put_a_picture_on_a_slide() {
+    for (file, windows) in [
+        ("doc.json", "doc-*"),
+        ("editor.json", "editor-*"),
+        ("main.json", "main"),
+    ] {
+        let text = fs::read_to_string(format!(
+            "{}/capabilities/{file}",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap();
+        assert!(text.contains(windows), "{file}");
+        for cmd in SLIDE_PICTURE_COMMANDS {
+            let grant = format!("\"allow-{}\"", cmd.replace('_', "-"));
+            assert!(text.contains(&grant), "{file}: {grant}");
+        }
+    }
+    let e = env("settings");
+    for cmd in SLIDE_PICTURE_COMMANDS {
+        let err = invoke(&e, cmd, json!({})).unwrap_err();
+        assert!(
+            err.as_str().unwrap().contains("not allowed"),
+            "settings {cmd}: {err}"
+        );
+    }
+}
+
+/// Discarding a staged picture removes nothing that Kern did not stage.
+#[test]
+fn a_file_outside_the_staging_folder_is_not_discarded() {
+    let e = env("doc-1");
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("mine.png");
+    fs::write(&file, b"mine").unwrap();
+    let err = invoke(
+        &e,
+        "paste_picture_discard",
+        json!({"path": {"k": "Utf8", "v": file.to_str().unwrap()}}),
+    )
+    .unwrap_err();
+    assert_eq!(err["kind"], "Denied", "{err}");
+    assert_eq!(fs::read(&file).unwrap(), b"mine");
+}
 
 #[test]
 fn doc_and_editor_windows_may_open_and_save_a_pdf() {
@@ -1450,5 +1553,744 @@ fn no_window_may_call_the_dialog_plugins_own_commands() {
             !text.contains("dialog:"),
             "{file} names a dialog permission"
         );
+    }
+}
+
+/// The kernkraft commands a window that shows a PowerPoint deck sends: opening and closing it, a
+/// slide's layers, their pictures and thumbnails, find, cancelling, the font list read once at
+/// start, and taking the GPU again after painting fell back to the processor.
+const SLIDES_VIEW_COMMANDS: [&str; 9] = [
+    "slides_open",
+    "slides_close",
+    "slides_slide",
+    "slides_render",
+    "slides_thumbnail",
+    "slides_search",
+    "slides_cancel",
+    "slides_set_system_fonts",
+    "slides_try_gpu_again",
+];
+
+/// What typing and selecting on a slide adds: the edits and undo, composition, the caret and
+/// selection queries, the format painter, replace's ranges and saving.
+const SLIDES_TEXT_COMMANDS: [&str; 15] = [
+    "slides_edit",
+    "slides_undo",
+    "slides_redo",
+    "slides_compose",
+    "slides_commit",
+    "slides_paragraphs",
+    "slides_caret",
+    "slides_hit",
+    "slides_hit_layer",
+    "slides_selection",
+    "slides_move_caret",
+    "slides_selection_style",
+    "slides_copy_style",
+    "slides_find",
+    "slides_save",
+];
+
+/// What working with the objects of a slide adds: copying them, putting a picture on one and the
+/// lines a dragged object snaps to.
+const SLIDES_OBJECT_COMMANDS: [&str; 3] = ["slides_copy", "slides_insert_picture", "slides_guides"];
+
+/// What the slide list adds: the layouts a slide can be given.
+const SLIDES_LIST_COMMANDS: [&str; 3] =
+    ["slides_layouts", "slides_objects", "slides_object_details"];
+
+/// What the panels and dialogs of a deck's rich content read.
+const SLIDES_RICH_COMMANDS: [&str; 7] = [
+    "slides_chart_data",
+    "slides_design",
+    "slides_comments",
+    "slides_header_footer",
+    "slides_diagram",
+    "slides_diagram_gallery",
+    "slides_diagram_picture",
+];
+
+/// What a deck's 3-D models add: putting one on a slide, asking what it carries and drawing it
+/// turned or partway through an animation.
+const SLIDES_MODEL_COMMANDS: [&str; 3] = [
+    "slides_insert_model",
+    "slides_model_info",
+    "slides_model_picture",
+];
+
+#[test]
+fn the_windows_that_edit_decks_may_work_with_3d_models_and_the_show_may_only_draw_them() {
+    for (label, allowed) in [
+        ("doc-1", &SLIDES_MODEL_COMMANDS[..]),
+        ("editor-1", &SLIDES_MODEL_COMMANDS[..]),
+        ("show", &SLIDES_MODEL_COMMANDS[1..]),
+        ("settings", &[]),
+    ] {
+        let e = env(label);
+        for cmd in SLIDES_MODEL_COMMANDS {
+            let answered = invoke(&e, &kernkraft(cmd), json!({}));
+            let refused = answered
+                .err()
+                .and_then(|err| err.as_str().map(|s| s.contains("not allowed")))
+                .unwrap_or(false);
+            assert_eq!(!refused, allowed.contains(&cmd), "{label} {cmd}");
+        }
+    }
+}
+
+/// What New presentation in a folder calls.
+const SLIDES_NEW_COMMANDS: [&str; 2] = ["slides_themes", "slides_new"];
+
+#[test]
+fn the_windows_that_browse_folders_may_make_a_presentation_and_document_windows_may_not() {
+    // A document window lists the themes for its master view, and makes no new file.
+    let allowed = |label: &str, cmd: &str| {
+        matches!(label, "main" | "editor-1") || (label == "doc-1" && cmd == "slides_themes")
+    };
+    for label in ["main", "editor-1", "doc-1", "settings"] {
+        let e = env(label);
+        for cmd in SLIDES_NEW_COMMANDS {
+            let refused = invoke(&e, &kernkraft(cmd), json!({}))
+                .err()
+                .and_then(|err| err.as_str().map(|s| s.contains("not allowed")))
+                .unwrap_or(false);
+            assert_eq!(!refused, allowed(label, cmd), "{label} {cmd}");
+        }
+    }
+}
+
+/// `new_never_replaces_a_file`: the engine refuses a name that is taken and leaves the file.
+#[test]
+fn new_never_replaces_a_file() {
+    let e = env("main");
+    let dir = tempfile::tempdir().unwrap();
+    let taken = dir.path().join("talk.pptx");
+    std::fs::write(&taken, b"mine").unwrap();
+    let answer = invoke(&e, &kernkraft("slides_themes"), json!({})).unwrap();
+    let theme = answer["themes"][0]["name"].clone();
+    let made = invoke(
+        &e,
+        &kernkraft("slides_new"),
+        json!({
+            "path": { "k": "Utf8", "v": taken.to_str().unwrap() },
+            "theme": theme,
+            "width": 960.0,
+            "height": 540.0,
+        }),
+    );
+    assert!(made.is_err(), "{made:?}");
+    assert_eq!(std::fs::read(&taken).unwrap(), b"mine");
+}
+
+/// What taking a deck out of the app and protecting it adds.
+const SLIDES_OUTPUT_COMMANDS: [&str; 3] = [
+    "slides_set_password",
+    "slides_export_pdf",
+    "slides_export_picture",
+];
+
+/// The engine writes the files itself: a taken name is answered `Exists` and left alone until the
+/// request says to replace it.
+#[test]
+fn the_windows_that_show_decks_may_print_them() {
+    for (label, allowed) in [("doc-1", true), ("editor-1", true), ("settings", false)] {
+        let e = env(label);
+        let answered = invoke(&e, "slides_print", json!({}));
+        let refused = answered
+            .err()
+            .and_then(|err| err.as_str().map(|s| s.contains("not allowed")))
+            .unwrap_or(false);
+        assert_eq!(!refused, allowed, "{label}");
+    }
+}
+
+#[test]
+fn a_deck_is_exported_and_never_over_a_file_unasked() {
+    let e = env("editor-1");
+    let dir = tempfile::tempdir().unwrap();
+    let file = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
+    let wire = |name: &str| json!({ "k": "Utf8", "v": file(name) });
+    let themes = invoke(&e, &kernkraft("slides_themes"), json!({})).unwrap();
+    invoke(
+        &e,
+        &kernkraft("slides_new"),
+        json!({
+            "path": wire("talk.pptx"),
+            "theme": themes["themes"][0]["name"],
+            "width": 960.0,
+            "height": 540.0,
+        }),
+    )
+    .unwrap();
+    let deck = invoke(
+        &e,
+        &kernkraft("slides_open"),
+        json!({ "path": wire("talk.pptx") }),
+    )
+    .unwrap();
+    let (handle, slide) = (&deck["handle"], &deck["slides"][0]["id"]);
+    // The request a print writes its private copy by is one the engine takes.
+    let copy = dir.path().join("print-copy.pdf");
+    let request =
+        kern_lib::print::export_request(Default::default(), handle.as_i64().unwrap(), &copy);
+    invoke(
+        &e,
+        &kernkraft("slides_export_pdf"),
+        json!({ "request": request }),
+    )
+    .unwrap();
+    assert!(fs::read(&copy).unwrap().starts_with(b"%PDF"));
+    fs::write(file("talk.pdf"), b"mine").unwrap();
+    fs::write(file("talk.png"), b"mine").unwrap();
+    for (command, mut request, name, magic) in [
+        (
+            "slides_export_pdf",
+            json!({ "handle": handle }),
+            "talk.pdf",
+            &b"%PDF"[..],
+        ),
+        (
+            "slides_export_picture",
+            json!({ "handle": handle, "slide": slide, "width": 320 }),
+            "talk.png",
+            &b"\x89PNG"[..],
+        ),
+    ] {
+        request["path"] = wire(name);
+        let refused = invoke(&e, &kernkraft(command), json!({ "request": request })).unwrap_err();
+        assert_eq!(refused["kind"], "Exists", "{command}: {refused}");
+        assert_eq!(fs::read(file(name)).unwrap(), b"mine");
+        request["replace"] = json!(true);
+        invoke(&e, &kernkraft(command), json!({ "request": request })).unwrap();
+        assert!(
+            fs::read(file(name)).unwrap().starts_with(magic),
+            "{command}"
+        );
+    }
+}
+
+#[test]
+fn every_window_that_shows_documents_may_open_and_edit_a_deck() {
+    for (file, windows, label) in [
+        ("doc.json", "doc-*", Some("doc-1")),
+        ("editor.json", "editor-*", Some("editor-1")),
+        ("main.json", "main", None),
+    ] {
+        if label.is_some() {
+            let (kernkraft_cmds, _) = granted(file, windows);
+            for cmd in SLIDES_VIEW_COMMANDS
+                .into_iter()
+                .chain(SLIDES_TEXT_COMMANDS)
+                .chain(SLIDES_OBJECT_COMMANDS)
+                .chain(SLIDES_LIST_COMMANDS)
+                .chain(SLIDES_RICH_COMMANDS)
+                .chain(SLIDES_OUTPUT_COMMANDS)
+            {
+                assert!(kernkraft_cmds.iter().any(|c| c == cmd), "{file}: {cmd}");
+            }
+        }
+        // The access control lets the command through; what the command then says about a handle
+        // nobody opened is its own answer.
+        let label = label.unwrap_or("main");
+        let e = env(label);
+        for cmd in SLIDES_VIEW_COMMANDS
+            .into_iter()
+            .chain(SLIDES_TEXT_COMMANDS)
+            .chain(SLIDES_OBJECT_COMMANDS)
+            .chain(SLIDES_RICH_COMMANDS)
+            .chain(SLIDES_OUTPUT_COMMANDS)
+        {
+            if let Err(err) = invoke(&e, &kernkraft(cmd), json!({})) {
+                assert!(
+                    !err.as_str().is_some_and(|s| s.contains("not allowed")),
+                    "{label} {cmd}: {err}"
+                );
+            }
+        }
+    }
+    // The Settings window shows no deck.
+    let e = env("settings");
+    for cmd in SLIDES_VIEW_COMMANDS
+        .into_iter()
+        .chain(SLIDES_TEXT_COMMANDS)
+        .chain(SLIDES_OBJECT_COMMANDS)
+        .chain(SLIDES_RICH_COMMANDS)
+        .chain(SLIDES_OUTPUT_COMMANDS)
+    {
+        let err = invoke(&e, &kernkraft(cmd), json!({})).unwrap_err();
+        assert!(
+            err.as_str().unwrap().contains("not allowed"),
+            "settings {cmd}: {err}"
+        );
+    }
+}
+
+/// What a window that edits prose asks of the spelling checker.
+const SPELLING_COMMANDS: [&str; 3] = ["spell_check", "spell_suggest", "slides_spelling"];
+
+#[test]
+fn the_windows_that_edit_may_check_spelling_and_add_a_word() {
+    for label in ["main", "editor-1", "doc-1"] {
+        let e = env(label);
+        for cmd in SPELLING_COMMANDS {
+            if let Err(err) = invoke(&e, &kernkraft(cmd), json!({})) {
+                assert!(
+                    !err.as_str().is_some_and(|s| s.contains("not allowed")),
+                    "{label} {cmd}: {err}"
+                );
+            }
+        }
+        invoke(&e, "spelling_word", json!({"word": "kern", "add": true})).unwrap();
+    }
+}
+
+#[test]
+fn the_settings_window_lists_the_dictionaries_and_checks_no_text() {
+    let e = env("settings");
+    let languages = invoke(&e, &kernkraft("spell_languages"), json!({})).unwrap();
+    assert!(languages["languages"].as_array().unwrap().len() >= 2);
+    invoke(&e, "spelling_word", json!({"word": "kern", "add": false})).unwrap();
+    for cmd in SPELLING_COMMANDS {
+        let err = invoke(&e, &kernkraft(cmd), json!({})).unwrap_err();
+        assert!(
+            err.as_str().unwrap().contains("not allowed"),
+            "{cmd}: {err}"
+        );
+    }
+}
+
+#[test]
+fn a_stranger_is_refused_spelling() {
+    let e = env("stranger");
+    for cmd in ["spelling_word", "plugin:kernkraft-tauri|spell_check"] {
+        let err = invoke(&e, cmd, json!({"word": "kern", "add": true})).unwrap_err();
+        assert!(
+            err.as_str().unwrap().contains("not allowed"),
+            "{cmd}: {err}"
+        );
+    }
+}
+
+#[test]
+fn the_windows_that_show_decks_may_read_the_date_pattern() {
+    for label in ["main", "editor-1", "doc-1"] {
+        let e = env(label);
+        invoke(&e, "system_date_format", json!({})).unwrap();
+    }
+    for label in ["settings", "stranger"] {
+        let e = env(label);
+        let err = invoke(&e, "system_date_format", json!({})).unwrap_err();
+        assert!(
+            err.as_str().unwrap().contains("not allowed"),
+            "{label}: {err}"
+        );
+    }
+}
+
+/// What a window that shows a book sends.
+const BOOK_COMMANDS: [&str; 11] = [
+    "epub_open",
+    "epub_close",
+    "epub_blocks",
+    "epub_image",
+    "epub_edit",
+    "epub_undo",
+    "epub_redo",
+    "epub_find",
+    "epub_replace",
+    "epub_save",
+    "epub_cancel",
+];
+
+/// What New EPUB and New PDF in a folder call.
+const NEW_DOCUMENT_COMMANDS: [&str; 2] = ["epub_create", "pdf_new"];
+
+fn refused(e: &Env, cmd: &str) -> bool {
+    match invoke(e, &kernkraft(cmd), json!({})) {
+        Ok(_) => false,
+        Err(err) => err.as_str().is_some_and(|s| s.contains("not allowed")),
+    }
+}
+
+#[test]
+fn the_windows_that_show_books_may_read_and_edit_them() {
+    for label in ["main", "editor-1", "doc-1"] {
+        let e = env(label);
+        for cmd in BOOK_COMMANDS {
+            assert!(!refused(&e, cmd), "{label} {cmd}");
+        }
+    }
+    let e = env("settings");
+    for cmd in BOOK_COMMANDS {
+        assert!(refused(&e, cmd), "settings {cmd}");
+    }
+}
+
+#[test]
+fn only_the_windows_that_browse_folders_may_make_a_book_or_a_pdf() {
+    for label in ["main", "editor-1"] {
+        let e = env(label);
+        for cmd in NEW_DOCUMENT_COMMANDS {
+            assert!(!refused(&e, cmd), "{label} {cmd}");
+        }
+    }
+    for label in ["doc-1", "settings"] {
+        let e = env(label);
+        for cmd in NEW_DOCUMENT_COMMANDS {
+            assert!(refused(&e, cmd), "{label} {cmd}");
+        }
+    }
+}
+
+/// A show is started by a window that holds a deck, is one at a time, and its
+/// own window may draw the deck and do nothing to it.
+#[test]
+fn a_show_is_started_by_a_deck_window_and_reads_only() {
+    let env = env("editor-1");
+    let config = json!({ "config": {
+        "handle": 7, "from": null, "presenter": false, "readOnly": false,
+        "width": 960.0, "height": 540.0, "slides": []
+    } });
+    invoke(&env, "show_start", config.clone()).unwrap();
+    let again = invoke(&env, "show_start", config).unwrap_err();
+    assert_eq!(again["kind"], "Busy");
+    let show = tauri::Manager::get_webview_window(&env.app, "show").unwrap();
+    let ask = |cmd: &str, args: Value| {
+        get_ipc_response(
+            &show,
+            InvokeRequest {
+                cmd: cmd.to_string(),
+                callback: CallbackFn(0),
+                error: CallbackFn(1),
+                url: "tauri://localhost".parse().unwrap(),
+                body: InvokeBody::Json(args),
+                headers: Default::default(),
+                invoke_key: INVOKE_KEY.to_string(),
+            },
+        )
+        .map(|body| body.deserialize::<Value>().unwrap())
+    };
+    assert_eq!(ask("show_info", json!({})).unwrap()["handle"], 7);
+    // A text box of the show is typed in through Kern's own command, which makes that one change.
+    let typed = ask(
+        "show_type",
+        json!({ "slide": 256, "shape": 2, "text": "typed" }),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(!typed.contains("not allowed"), "{typed}");
+    let elsewhere = invoke(
+        &env,
+        "show_type",
+        json!({ "slide": 256, "shape": 2, "text": "typed" }),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(elsewhere.contains("not allowed"), "{elsewhere}");
+    for denied in ["slides_edit", "slides_save", "slides_open", "show_start"] {
+        let cmd = if denied.starts_with("slides_") {
+            format!("plugin:kernkraft-tauri|{denied}")
+        } else {
+            denied.to_owned()
+        };
+        let refused = ask(&cmd, json!({})).unwrap_err().to_string();
+        assert!(refused.contains("not allowed"), "{denied}: {refused}");
+    }
+    // The engine answers for itself: no such deck is open here.
+    // The deck's own window lists what the show will play.
+    for read in ["slides_animations", "slides_transition"] {
+        let refused = invoke(&env, &format!("plugin:kernkraft-tauri|{read}"), json!({}))
+            .unwrap_err()
+            .to_string();
+        assert!(!refused.contains("not allowed"), "{read}: {refused}");
+    }
+    let drawn = ask(
+        "plugin:kernkraft-tauri|slides_show",
+        json!({ "request": { "handle": 7, "op": { "type": "next" } } }),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(!drawn.contains("not allowed"), "{drawn}");
+    // The window that holds the deck ends it too.
+    invoke(&env, "show_end", json!({ "handle": 7 })).unwrap();
+}
+
+/// A deck's macros are listed, run, answered and stopped by the windows that
+/// hold decks and by the show, and by no other.
+#[test]
+fn macros_are_run_by_deck_windows_and_the_show() {
+    let commands = [
+        "slides_macros",
+        "slides_run_macro",
+        "slides_answer_macro",
+        "slides_stop_macro",
+    ];
+    for label in ["editor-1", "doc-1", "show", "presenter", "settings"] {
+        let env = env(label);
+        for command in commands {
+            let said = invoke(
+                &env,
+                &format!("plugin:kernkraft-tauri|{command}"),
+                json!({}),
+            )
+            .unwrap_err()
+            .to_string();
+            assert_eq!(
+                said.contains("not allowed"),
+                label == "settings",
+                "{label} {command}: {said}"
+            );
+        }
+    }
+}
+
+/// The show reads a slide's words for a screen reader, and can change nothing by doing so.
+#[test]
+fn the_show_window_may_read_a_slides_words() {
+    let commands = [
+        "slides_objects",
+        "slides_object_details",
+        "slides_paragraphs",
+        "slides_diagram",
+        "slides_chart_data",
+    ];
+    for label in ["show", "presenter"] {
+        let env = env(label);
+        for command in commands {
+            let answered = invoke(&env, &kernkraft(command), json!({}));
+            let refused = answered
+                .err()
+                .and_then(|err| err.as_str().map(|s| s.contains("not allowed")))
+                .unwrap_or(false);
+            assert!(!refused, "{label} may not call {command}");
+        }
+    }
+}
+
+/// What a deck's clips add: putting a video or sound on a slide and giving it a still picture.
+const SLIDES_CLIP_COMMANDS: [&str; 7] = [
+    "slides_insert_media",
+    "slides_set_poster",
+    "slides_picture_bullet",
+    "slides_picture_fill",
+    "slides_embedded_file",
+    "slides_save_embedded",
+    "slides_apply_theme_file",
+];
+
+#[test]
+fn only_the_windows_that_edit_decks_may_add_clips() {
+    for (label, allowed) in [
+        ("doc-1", true),
+        ("editor-1", true),
+        ("show", false),
+        ("settings", false),
+    ] {
+        let e = env(label);
+        for cmd in SLIDES_CLIP_COMMANDS {
+            let answered = invoke(&e, &kernkraft(cmd), json!({}));
+            let refused = answered
+                .err()
+                .and_then(|err| err.as_str().map(|s| s.contains("not allowed")))
+                .unwrap_or(false);
+            assert_eq!(!refused, allowed, "{label} {cmd}");
+        }
+    }
+}
+
+/// What the deck's settings send reaches the engine in the form it reads.
+#[test]
+fn the_engine_takes_what_the_decks_settings_send() {
+    let e = env("editor-1");
+    let dir = tempfile::tempdir().unwrap();
+    let wire = |name: &str| json!({ "k": "Utf8", "v": dir.path().join(name).to_str().unwrap() });
+    let themes = invoke(&e, &kernkraft("slides_themes"), json!({})).unwrap();
+    invoke(
+        &e,
+        &kernkraft("slides_new"),
+        json!({
+            "path": wire("talk.pptx"),
+            "theme": themes["themes"][0]["name"],
+            "width": 960.0,
+            "height": 540.0,
+        }),
+    )
+    .unwrap();
+    let deck = invoke(
+        &e,
+        &kernkraft("slides_open"),
+        json!({ "path": wire("talk.pptx") }),
+    )
+    .unwrap();
+    let (handle, slide) = (&deck["handle"], &deck["slides"][0]["id"]);
+    let run = |command: &str, args: Value| {
+        invoke(&e, &kernkraft(command), args).unwrap_or_else(|err| panic!("{command}: {err}"))
+    };
+    let edit = |edit: Value| {
+        run(
+            "slides_edit",
+            json!({ "request": { "handle": handle, "edits": [edit] } }),
+        )
+    };
+    let object = |op: Value| edit(json!({ "type": "object", "slide": slide, "op": op }));
+    let added = |op: Value| {
+        object(op);
+        let objects = run(
+            "slides_objects",
+            json!({ "request": { "handle": handle, "slide": slide } }),
+        );
+        objects["objects"].as_array().unwrap().last().unwrap()["shape"].clone()
+    };
+
+    let text = added(json!({ "type": "insertTextBox", "at": [10, 10, 300, 100] }));
+    object(json!({
+        "type": "setTextBox", "shapes": [&text], "change": { "warp": "textArchUp" },
+    }));
+    let start = json!({ "paragraph": 0, "offset": 0 });
+    let range = json!({
+        "target": { "slide": slide, "shape": &text, "cell": null },
+        "from": start,
+        "to": start,
+    });
+    edit(json!({ "type": "insertText", "range": range, "text": "Words" }));
+    let range = json!({
+        "target": range["target"],
+        "from": start,
+        "to": { "paragraph": 0, "offset": 5 },
+    });
+    edit(json!({
+        "type": "setParagraphStyle",
+        "range": range,
+        "change": { "tabs": [{ "position": 72.0, "align": "decimal" }] },
+    }));
+    edit(json!({
+        "type": "setRunStyle",
+        "range": range,
+        "style": {
+            "underlineStyle": "wavy",
+            "strikeStyle": "double",
+            "outline": { "colour": { "rgb": "FF0000" }, "width": 1.0 },
+            "effects": {
+                "shadow": {
+                    "colour": { "rgb": "000000" }, "transparency": 0.6,
+                    "blur": 3.0, "distance": 3.0, "direction": 45.0,
+                },
+                "glow": null, "softEdge": null, "reflection": false,
+            },
+        },
+    }));
+
+    let shape = added(json!({
+        "type": "insertShape", "geometry": { "preset": "rect" }, "at": [10, 150, 100, 80],
+    }));
+    object(json!({
+        "type": "setEffects",
+        "shapes": [&shape],
+        "effects": {
+            "shadow": null, "glow": null, "softEdge": null, "reflection": false, "blur": 4.0,
+        },
+    }));
+    object(json!({ "type": "makeFreeform", "shape": &shape }));
+    object(json!({ "type": "addPoint", "shape": &shape, "path": 0, "command": 1 }));
+    object(json!({ "type": "removePoint", "shape": &shape, "path": 0, "command": 1 }));
+
+    let table = added(json!({
+        "type": "insertTable", "rows": 2, "columns": 2, "at": [200, 150, 300, 80],
+    }));
+    let cells = json!({ "row": 0, "column": 0, "rows": 1, "columns": 1 });
+    let on_table = |op: Value| object(json!({ "type": "table", "shape": &table, "op": op }));
+    on_table(json!({
+        "type": "setCellText", "cells": cells, "margins": [2.0, 2.0, 2.0, 2.0],
+        "anchor": "bottom", "direction": "horizontal",
+    }));
+    on_table(json!({ "type": "resizeColumn", "column": 0, "width": 90.0 }));
+    on_table(json!({ "type": "resizeRow", "row": 0, "height": 40.0 }));
+    on_table(json!({
+        "type": "setStyle",
+        "id": "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}",
+        "options": {
+            "firstRow": true, "lastRow": true, "firstColumn": false, "lastColumn": false,
+            "bandedRows": true, "bandedColumns": false,
+        },
+    }));
+
+    edit(json!({
+        "type": "timing",
+        "slide": slide,
+        "op": {
+            "type": "addEffect", "shape": &text, "class": "entrance", "effect": "floatUp",
+            "start": "onClick", "byParagraph": true,
+        },
+    }));
+    edit(json!({
+        "type": "timing",
+        "slide": slide,
+        "op": { "type": "setTrigger", "effect": 0, "trigger": &shape },
+    }));
+
+    run(
+        "slides_export_picture",
+        json!({ "request": {
+            "handle": handle, "slide": slide, "width": 32, "path": wire("dot.png"),
+        } }),
+    );
+    run(
+        "slides_picture_bullet",
+        json!({ "handle": handle, "range": range, "path": wire("dot.png") }),
+    );
+    for shapes in [json!([&shape]), json!([])] {
+        run(
+            "slides_picture_fill",
+            json!({
+                "handle": handle, "slide": slide, "shapes": shapes,
+                "path": wire("dot.png"), "tile": true,
+            }),
+        );
+    }
+    let design = run("slides_design", json!({ "request": { "handle": handle } }));
+    fs::copy(dir.path().join("talk.pptx"), dir.path().join("theme.pptx")).unwrap();
+    run(
+        "slides_apply_theme_file",
+        json!({ "request": {
+            "handle": handle, "master": design["masters"][0]["page"],
+            "path": wire("theme.pptx"),
+        } }),
+    );
+
+    let connector = added(json!({
+        "type": "insertConnector", "preset": "straightConnector1",
+        "from": { "at": [20.0, 300.0] }, "to": { "at": [200.0, 320.0] },
+    }));
+    object(json!({
+        "type": "setConnectorEnds", "shape": &connector,
+        "to": { "site": { "shape": &shape, "site": 0 } },
+    }));
+    object(json!({
+        "type": "setConnectorEnds", "shape": &connector, "from": { "at": [30.0, 330.0] },
+    }));
+    let joined = run(
+        "slides_object_details",
+        json!({ "request": { "handle": handle, "slide": slide, "shape": &connector } }),
+    );
+    assert_eq!(joined["connector"]["to"]["shape"], shape);
+    assert_eq!(joined["connector"]["from"], Value::Null);
+    assert_eq!(joined["connector"]["ends"][0][0].as_f64(), Some(30.0));
+
+    // A plain shape embeds nothing: the engine reads both requests and says so.
+    for (command, args) in [
+        (
+            "slides_embedded_file",
+            json!({ "handle": handle, "slide": slide, "shape": &shape }),
+        ),
+        (
+            "slides_save_embedded",
+            json!({ "request": {
+                "handle": handle, "slide": slide, "shape": &shape,
+                "path": wire("copy.bin"), "replace": false,
+            } }),
+        ),
+    ] {
+        let err = invoke(&e, &kernkraft(command), args).unwrap_err();
+        assert!(err["kind"].is_string(), "{command}: {err}");
     }
 }
