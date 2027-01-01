@@ -31,11 +31,13 @@ pub const QUIET: Duration = Duration::from_millis(300);
 /// The window [`Env::run`] makes after a driver panics; no test uses it.
 const TEARDOWN: &str = "harness-teardown";
 
-pub const COMMANDS: [&str; 23] = [
+pub const COMMANDS: [&str; 25] = [
     "open_paths",
     "doc_opened",
     "doc_closed",
     "doc_moved",
+    "place_get",
+    "place_put",
     "doc_open_elsewhere",
     "open_pending_take",
     "detach_doc",
@@ -252,6 +254,8 @@ pub fn env_state(
             kern_lib::windows::doc_opened,
             kern_lib::windows::doc_closed,
             kern_lib::windows::doc_moved,
+            kern_lib::store_cmds::place_get,
+            kern_lib::store_cmds::place_put,
             kern_lib::windows::doc_open_elsewhere,
             kern_lib::windows::open_pending_take,
             kern_lib::windows::detach_doc,

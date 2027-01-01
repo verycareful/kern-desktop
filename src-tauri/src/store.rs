@@ -2255,6 +2255,32 @@ impl Store {
         })
     }
 
+    /// Moves the places kept at or under each `from` to the same place under its `to`, for files
+    /// and folders renamed or moved inside Kern, so a closed file opens where it was left under its
+    /// new name. The pairs apply in order, in one update, and entries keep their order. A moved
+    /// entry replaces one already at its new path; nothing else under a `to` is touched. A file
+    /// with no place leaves none at its `to` either: the one there was for the file it replaced.
+    /// `is_open` says whether a document is open at a path: its place is its own, and stays when
+    /// a move brings none.
+    pub fn place_move_all(
+        &self,
+        moves: &[(PathBuf, PathBuf)],
+        is_open: impl Fn(&Path) -> bool,
+    ) -> Result<Loaded<()>, WireError> {
+        let done = self.places.update(|places| {
+            let mut changed = false;
+            for (from, to) in moves {
+                changed |= move_entries(&mut places.entries, from, to, &is_open);
+            }
+            Ok(changed)
+        })?;
+        Ok(Loaded {
+            value: (),
+            corrupt: done.corrupt,
+            changed: done.changed,
+        })
+    }
+
     pub fn binds_get(&self) -> Result<Loaded<Binds>, WireError> {
         self.binds.get()
     }
@@ -2450,6 +2476,48 @@ fn known_settings_keys() -> HashSet<String> {
 /// never matches, so it can only be removed by editing the file.
 fn same_path(stored: &WirePath, key: &Path) -> bool {
     stored.to_path_buf().is_ok_and(|p| p == key)
+}
+
+/// Applies one `from` to `to` move to `entries`, by whole path components, on the terms of
+/// [`Store::place_move_all`]; true when anything changed.
+fn move_entries(
+    entries: &mut Vec<PlaceEntry>,
+    from: &Path,
+    to: &Path,
+    is_open: impl Fn(&Path) -> bool,
+) -> bool {
+    if from == to {
+        return false;
+    }
+    let mut moved = vec![false; entries.len()];
+    let mut taken: Vec<PathBuf> = Vec::new();
+    for (i, entry) in entries.iter_mut().enumerate() {
+        let Ok(stored) = entry.path.to_path_buf() else {
+            continue;
+        };
+        if let Ok(rest) = stored.strip_prefix(from) {
+            let new = if rest.as_os_str().is_empty() {
+                to.to_path_buf()
+            } else {
+                to.join(rest)
+            };
+            entry.path = WirePath::from(new.as_path());
+            taken.push(new);
+            moved[i] = true;
+        }
+    }
+    if taken.is_empty() && is_open(to) {
+        return false;
+    }
+    let before = entries.len();
+    let mut i = 0;
+    entries.retain(|e| {
+        let keep =
+            moved[i] || (!same_path(&e.path, to) && !taken.iter().any(|t| same_path(&e.path, t)));
+        i += 1;
+        keep
+    });
+    !taken.is_empty() || entries.len() != before
 }
 
 /// The mount directory `path` lies on, when it is under one of `layouts`.

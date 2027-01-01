@@ -2278,7 +2278,7 @@ fn a_renamed_document_stays_registered_at_its_tab_and_the_tab_is_told() {
     e.with_main();
     register(&e, "main", "t1", &a);
     let out = moved(&e, "main", &[(&a, &b)]);
-    assert_eq!(out, json!({"kept": []}));
+    assert_eq!(out, json!({"kept": [], "places": null, "untold": null}));
     assert_eq!(
         moves_for(&e, "main"),
         vec![json!({"from": wp(&a), "to": wp(&b)})]
@@ -2311,7 +2311,10 @@ fn a_move_onto_an_open_document_moves_nothing_and_names_the_one_kept() {
     register(&e, "main", "t1", &a);
     register(&e, "main", "t2", &b);
     let out = moved(&e, "main", &[(&a, &b)]);
-    assert_eq!(out, json!({"kept": [wp(&a)]}));
+    assert_eq!(
+        out,
+        json!({"kept": [wp(&a)], "places": null, "untold": null})
+    );
     // Only the tab that could not follow is told, with where its file went.
     assert_eq!(
         events_for(&e, "main", EVENT_DOC_MOVED_ONTO_OPEN),
@@ -2331,7 +2334,10 @@ fn a_document_kept_in_another_window_is_told_there() {
     e.with_main();
     register(&e, "main", "t2", &b);
     let out = moved(&e, "main", &[(&a, &b)]);
-    assert_eq!(out, json!({"kept": [wp(&a)]}));
+    assert_eq!(
+        out,
+        json!({"kept": [wp(&a)], "places": null, "untold": null})
+    );
     assert_eq!(
         events_for(&e, "doc-1", EVENT_DOC_MOVED_ONTO_OPEN),
         vec![json!({"from": wp(&a), "to": wp(&b)})]
@@ -2340,4 +2346,50 @@ fn a_document_kept_in_another_window_is_told_there() {
         events_for(&e, "main", EVENT_DOC_MOVED_ONTO_OPEN),
         Vec::<Value>::new()
     );
+}
+
+fn put_place(e: &common::Ctx, path: &Path, place: &Value) {
+    e.call_from(
+        "main",
+        "place_put",
+        json!({"path": wp(path), "place": place}),
+    )
+    .unwrap();
+}
+
+fn place_of(e: &common::Ctx, path: &Path) -> Value {
+    e.call_from("main", "place_get", json!({"path": wp(path)}))
+        .unwrap()
+}
+
+#[test]
+fn a_kept_place_moves_with_its_document_and_stays_when_the_move_is_reported_again() {
+    let e = env(Duration::from_secs(5));
+    let (a, b) = (e.text("a.txt"), e.text("b.txt"));
+    e.with_main();
+    register(&e, "main", "t1", &a);
+    let place = json!({"text": {"top": 7.5, "line": 2, "column": 1}});
+    put_place(&e, &a, &place);
+
+    moved(&e, "main", &[(&a, &b)]);
+    assert_eq!(place_of(&e, &a), Value::Null);
+    assert_eq!(place_of(&e, &b), place);
+    assert_eq!(moves_for(&e, "main").len(), 1);
+
+    moved(&e, "main", &[(&a, &b)]);
+    assert_eq!(place_of(&e, &b), place);
+}
+
+#[test]
+fn a_closed_file_with_no_place_leaves_none_where_it_replaces_another() {
+    let e = env(Duration::from_secs(5));
+    let (a, b) = (e.text("a.txt"), e.text("b.txt"));
+    e.with_main();
+    put_place(
+        &e,
+        &b,
+        &json!({"text": {"top": 7.5, "line": 2, "column": 1}}),
+    );
+    moved(&e, "main", &[(&a, &b)]);
+    assert_eq!(place_of(&e, &b), Value::Null);
 }

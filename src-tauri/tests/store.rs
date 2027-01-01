@@ -2331,6 +2331,125 @@ fn removing_or_clearing_recents_forgets_the_places() {
     assert_eq!(s.place_get(&b).unwrap().value, None);
 }
 
+/// Moves the places for one rename while nothing is open; whether anything changed.
+fn place_move(s: &Store, from: &WirePath, to: &WirePath) -> bool {
+    let pair = (from.to_path_buf().unwrap(), to.to_path_buf().unwrap());
+    s.place_move_all(&[pair], |_| false).unwrap().changed
+}
+
+#[test]
+fn a_place_moves_with_a_file_renamed_or_moved_inside_kern() {
+    let e = env();
+    let s = store(&e);
+    let under = |p: &str| wp(&e.files.join(p));
+
+    // A file keeps its place under its new name, and nothing is kept under the old one.
+    s.place_put(&under("notes.md"), &text_at(12.25)).unwrap();
+    place_move(&s, &under("notes.md"), &under("renamed.md"));
+    assert_eq!(s.place_get(&under("notes.md")).unwrap().value, None);
+    assert_eq!(
+        s.place_get(&under("renamed.md")).unwrap().value,
+        Some(text_at(12.25))
+    );
+
+    // A folder moves every place under it, keeping the path inside it; a folder whose name only
+    // starts the same ("dir2") is not under "dir" and stays.
+    s.place_put(&under("dir/a.txt"), &text_at(3.0)).unwrap();
+    s.place_put(&under("dir/sub/b.txt"), &text_at(4.0)).unwrap();
+    s.place_put(&under("dir2/c.txt"), &text_at(5.0)).unwrap();
+    place_move(&s, &under("dir"), &under("moved"));
+    assert_eq!(
+        s.place_get(&under("moved/a.txt")).unwrap().value,
+        Some(text_at(3.0))
+    );
+    assert_eq!(
+        s.place_get(&under("moved/sub/b.txt")).unwrap().value,
+        Some(text_at(4.0))
+    );
+    assert_eq!(s.place_get(&under("dir/a.txt")).unwrap().value, None);
+    assert_eq!(
+        s.place_get(&under("dir2/c.txt")).unwrap().value,
+        Some(text_at(5.0))
+    );
+
+    // A place kept under the new name was for a file that is gone: the moved file's place takes
+    // its place, so a new file given the old name does not open at the old file's place.
+    s.place_put(&under("gone.txt"), &text_at(6.0)).unwrap();
+    s.place_put(&under("moved.txt"), &text_at(7.0)).unwrap();
+    place_move(&s, &under("moved.txt"), &under("gone.txt"));
+    assert_eq!(
+        s.place_get(&under("gone.txt")).unwrap().value,
+        Some(text_at(7.0))
+    );
+    assert_eq!(s.place_get(&under("moved.txt")).unwrap().value, None);
+
+    // Nothing kept under the old name, or a move onto itself, changes nothing.
+    let kept = s.place_get(&under("gone.txt")).unwrap().value;
+    assert!(!place_move(&s, &under("nothing.txt"), &under("other.txt")));
+    assert!(!place_move(&s, &under("gone.txt"), &under("gone.txt")));
+    assert_eq!(s.place_get(&under("gone.txt")).unwrap().value, kept);
+}
+
+#[test]
+fn a_folder_moved_onto_an_existing_one_keeps_the_places_already_there() {
+    let e = env();
+    let s = store(&e);
+    let under = |p: &str| wp(&e.files.join(p));
+
+    // The folder's files move in; a file already in the destination keeps its place.
+    s.place_put(&under("src/Notes/new.txt"), &text_at(1.0))
+        .unwrap();
+    s.place_put(&under("Notes/old.txt"), &text_at(2.0)).unwrap();
+    place_move(&s, &under("src/Notes"), &under("Notes"));
+    assert_eq!(
+        s.place_get(&under("Notes/new.txt")).unwrap().value,
+        Some(text_at(1.0))
+    );
+    assert_eq!(
+        s.place_get(&under("Notes/old.txt")).unwrap().value,
+        Some(text_at(2.0))
+    );
+    assert_eq!(
+        s.place_get(&under("src/Notes/new.txt")).unwrap().value,
+        None
+    );
+}
+
+#[test]
+fn a_folder_moved_onto_its_own_name_keeps_the_places_it_moves() {
+    let e = env();
+    let s = store(&e);
+    let under = |p: &str| wp(&e.files.join(p));
+
+    // "x/x" moved onto "x": the place of the file moves to "x"; a place kept at "x" for the
+    // file that was there goes, and nothing else is lost.
+    s.place_put(&under("x/x"), &text_at(3.0)).unwrap();
+    s.place_put(&under("x/y"), &text_at(4.0)).unwrap();
+    place_move(&s, &under("x/x"), &under("x"));
+    assert_eq!(s.place_get(&under("x")).unwrap().value, Some(text_at(3.0)));
+    assert_eq!(s.place_get(&under("x/x")).unwrap().value, None);
+    assert_eq!(
+        s.place_get(&under("x/y")).unwrap().value,
+        Some(text_at(4.0))
+    );
+}
+
+#[test]
+fn a_file_with_no_place_leaves_none_where_it_replaces_another() {
+    let e = env();
+    let s = store(&e);
+    let (a, b) = (e.files.join("a.txt"), e.files.join("b.txt"));
+    s.place_put(&wp(&b), &text_at(9.0)).unwrap();
+
+    // The place of a document open at the destination is its own.
+    let pair = [(a.clone(), b.clone())];
+    assert!(!s.place_move_all(&pair, |p| p == b).unwrap().changed);
+    assert_eq!(s.place_get(&wp(&b)).unwrap().value, Some(text_at(9.0)));
+
+    assert!(place_move(&s, &wp(&a), &wp(&b)));
+    assert_eq!(s.place_get(&wp(&b)).unwrap().value, None);
+}
+
 #[test]
 fn keys_of_a_newer_kern_in_the_places_are_kept() {
     let e = env();
