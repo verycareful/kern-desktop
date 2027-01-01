@@ -197,6 +197,18 @@ export const ROWS = {
     label: "PDF documents",
     words: "default application viewer reader open with",
   },
+  default_slides: {
+    category: "files",
+    group: "Default apps",
+    label: "Presentations",
+    words: "default application powerpoint pptx ppt slides deck open with",
+  },
+  default_books: {
+    category: "files",
+    group: "Default apps",
+    label: "Books",
+    words: "default application epub ebook book reader open with",
+  },
   default_text: {
     category: "files",
     group: "Default apps",
@@ -240,6 +252,24 @@ export const ROWS = {
     group: "Text",
     label: "Show syntax errors",
     words: "errors lint underline mistakes problems check",
+  },
+  spelling: {
+    category: "editor",
+    group: "Spelling",
+    label: "Check spelling",
+    words: "spelling spell check dictionary underline mistakes words",
+  },
+  spelling_language: {
+    category: "editor",
+    group: "Spelling",
+    label: "Language",
+    words: "spelling dictionary english british american language",
+  },
+  spelling_words: {
+    category: "editor",
+    group: "Your dictionary",
+    label: "Words you added",
+    words: "spelling dictionary words add remove",
   },
   text_size: {
     category: "editor",

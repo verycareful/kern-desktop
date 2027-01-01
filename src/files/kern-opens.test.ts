@@ -37,6 +37,17 @@ test("text_and_pdf_are_kern_s", async () => {
   expect(files.map(kernMayOpen)).toEqual([true, true]);
 });
 
+test("a_powerpoint_deck_is_kern_s", async () => {
+  ipc.mimeOf.mockResolvedValue({
+    mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    is_text: false,
+  });
+  const deck = entry("talk.pptx");
+  kernMayOpen(deck);
+  await vi.waitFor(() => expect(answered()).toBe(1));
+  expect(kernMayOpen(deck)).toBe(true);
+});
+
 test("a_file_that_changed_is_asked_about_again", async () => {
   ipc.mimeOf.mockResolvedValue({ mime: "image/png", is_text: false });
   kernMayOpen(entry("a", { modified_ms: 1 }));

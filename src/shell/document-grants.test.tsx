@@ -160,6 +160,8 @@ function answer(cmd: string, args: Record<string, unknown>): unknown {
       return { entries: pinned };
     case "recent_touch":
       return { entries: [] };
+    case "spell_check":
+      return [];
     case "store_errors_take":
     case "volumes_problems_take":
       return [];

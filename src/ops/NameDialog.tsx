@@ -23,6 +23,8 @@ export function NameDialog(props: {
   /** Creates the item; a rejection is shown and keeps the dialog open. */
   onSubmit(name: string): Promise<void>;
   onCancel(): void;
+  /** Further choices, under the name. */
+  children?: React.ReactNode;
 }) {
   const [text, setText] = useState(props.initial);
   const { text: error, repeats, raise, clear } = useRaisedText();
@@ -97,6 +99,7 @@ export function NameDialog(props: {
           <FlashSpan count={repeats} />
         </p>
       )}
+      {props.children}
       <div className="kern-modal-actions">
         <button type="button" className="kern-button" disabled={busy} onClick={() => void submit()}>
           {props.confirmLabel}

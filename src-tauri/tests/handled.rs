@@ -24,11 +24,15 @@ fn db() -> (tempfile::TempDir, MimeDb) {
 }
 
 #[test]
-fn folders_pdf_text_and_code_are_handled() {
+fn folders_pdf_decks_text_and_code_are_handled() {
     let (_tmp, db) = db();
     for mime in [
         "inode/directory",
         "application/pdf",
+        "application/epub+zip",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "application/vnd.ms-powerpoint.template.macroEnabled.12",
+        "application/vnd.ms-powerpoint",
         "text/plain",
         "text/x-python",
         "text/markdown",

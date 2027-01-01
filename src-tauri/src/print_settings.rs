@@ -17,7 +17,7 @@ use crate::store::{Settings, Store};
 
 /// The walked keys printed as their JSON value. The rest of installer/settings.sh
 /// `SETTING_KEYS` have lines of their own in [`settings_lines`].
-const PLAIN_KEYS: [&str; 21] = [
+const PLAIN_KEYS: [&str; 23] = [
     "theme_mode",
     "interface_size",
     "accent",
@@ -39,6 +39,8 @@ const PLAIN_KEYS: [&str; 21] = [
     "editor_panel_order",
     "folder_menu",
     "service_menus",
+    "spelling",
+    "spelling_language",
 ];
 
 fn json<T: Serialize + ?Sized>(value: &T) -> Result<String, String> {

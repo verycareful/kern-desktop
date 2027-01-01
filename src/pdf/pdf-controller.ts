@@ -33,6 +33,8 @@ export interface PdfController {
   removeSelection(): void;
   /** Opens Merge, Extract (starting with the chosen pages) or Split (the same). */
   askMerge(): void;
+  /** Asks where and how many blank pages to add. */
+  askBlankPages(): void;
   askExtract(): void;
   askSplit(): void;
   /** Merge, Extract and Split can be asked: the document is open and has pages. */

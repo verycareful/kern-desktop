@@ -31,10 +31,9 @@
 //! page) is left entirely to WebKit. The rules, as functions, are in
 //! [`crate::drop_rule`]; what the handlers do with them:
 //!
-//! - The main window's and the editor windows' webviews take files
-//!   ([`crate::drop_rule::takes_files`]). A document window answers
-//!   every drag of files with no action, so the pointer shows no drop. So
-//!   does a drag that starts from one of Kern's own widgets (the native drag
+//! - The main window's, the editor windows' and the document windows' webviews take files
+//!   ([`crate::drop_rule::takes_files`]). So does a document window, whose page takes
+//!   pictures over a presentation's slide and refuses everything else. A drag that starts from one of Kern's own widgets (the native drag
 //!   started when an item leaves the window): dragging inside Kern is made of
 //!   pointer events.
 //! - On the first `drag-motion` of a drag Kern asks for the list of files once
@@ -92,7 +91,7 @@ use crate::drop_rule::{
     unsupported_choice, user_modifier, verdict, Gate, Listing, Stance, Throttle, Verdict, Whereto,
     HOVER_INTERVAL,
 };
-use crate::windows::{blocking, wire_error};
+use crate::windows::{blocking, window_kind, wire_error, WindowKind};
 
 /// A drop from another application, sent to the window that received it.
 pub const EVENT_DROP: &str = "kern://drop";
@@ -741,6 +740,16 @@ pub async fn dnd_target<R: Runtime>(
     drag: u64,
     target: WireTarget,
 ) -> Result<(), WireError> {
+    // A document window has no folder to put files in: its page names a slide or nothing.
+    if matches!(target, WireTarget::Folder { .. })
+        && window_kind(window.label()) == Some(WindowKind::Document)
+    {
+        return Err(wire_error(
+            "Denied",
+            "a document window takes no files into a folder".to_owned(),
+            None,
+        ));
+    }
     let whereto = match target {
         WireTarget::Refused { reason } => Whereto::Refused(reason),
         WireTarget::Open => Whereto::Open,

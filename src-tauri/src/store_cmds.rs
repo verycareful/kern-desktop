@@ -24,6 +24,7 @@ use kernkraft_theme::UserChoice;
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
 
+use crate::spelling_language::starting_language;
 use crate::store::{
     Binds, BindsPatch, CorruptReport, Loaded, Pins, Place, PruneReport, Recents, Settings, Store,
     WindowLayout,
@@ -128,6 +129,22 @@ fn finish<R: Runtime, T: serde::Serialize + Clone>(
     loaded.value
 }
 
+/// [`finish`] for the settings: the language nobody picked is answered as the system's, and the
+/// file keeps saying that nobody did.
+fn finish_settings<R: Runtime>(app: &AppHandle<R>, mut loaded: Loaded<Settings>) -> Settings {
+    if loaded.value.spelling_language.is_none() {
+        let tags: Vec<String> = app
+            .kernkraft()
+            .spell_languages()
+            .languages
+            .into_iter()
+            .map(|l| l.tag)
+            .collect();
+        loaded.value.spelling_language = Some(starting_language(|n| std::env::var_os(n), &tags));
+    }
+    finish(app, loaded, EVENT_SETTINGS_CHANGED)
+}
+
 /// Reads the stored settings for startup, reports a corrupt file and puts the
 /// stored interface size in force. Runs on the calling thread, before any
 /// window is created, so the first window is zoomed from the start.
@@ -135,7 +152,7 @@ pub fn load_startup_settings<R: Runtime>(app: &AppHandle<R>) -> Option<Settings>
     let state = app.state::<StoreState>();
     match state.store().and_then(|store| store.settings_get()) {
         Ok(loaded) => {
-            let settings = finish(app, loaded, EVENT_SETTINGS_CHANGED);
+            let settings = finish_settings(app, loaded);
             crate::zoom::apply(app, settings.interface_size);
             crate::error_log::set_enabled(settings.error_log);
             Some(settings)
@@ -149,13 +166,19 @@ pub fn load_startup_settings<R: Runtime>(app: &AppHandle<R>) -> Option<Settings>
     }
 }
 
+/// Gives the checker the user's own words.
+fn apply_words<R: Runtime>(app: &AppHandle<R>, words: &[String]) {
+    app.kernkraft().spell_set_words(words);
+}
+
 /// Applies the stored settings at startup: the interface size at once (see
-/// [`load_startup_settings`]), the theme preferences through kernkraft-tauri
+/// [`load_startup_settings`]), the user's words to the spelling checker, the theme preferences through kernkraft-tauri
 /// on another thread, since theming gathers system sources.
 pub fn apply_at_startup<R: Runtime>(app: &AppHandle<R>) {
     let Some(s) = load_startup_settings(app) else {
         return;
     };
+    apply_words(app, &s.spelling_words);
     let app = app.clone();
     std::thread::spawn(move || {
         let user = UserChoice {
@@ -173,7 +196,7 @@ pub fn apply_at_startup<R: Runtime>(app: &AppHandle<R>) {
 pub async fn settings_get<R: Runtime>(app: AppHandle<R>) -> Result<Settings, WireError> {
     let store = app.state::<StoreState>().store()?;
     let loaded = blocking(move || store.settings_get()).await?;
-    let settings = finish(&app, loaded, EVENT_SETTINGS_CHANGED);
+    let settings = finish_settings(&app, loaded);
     crate::zoom::apply(&app, settings.interface_size);
     Ok(settings)
 }
@@ -185,10 +208,25 @@ pub async fn settings_set<R: Runtime>(
 ) -> Result<Settings, WireError> {
     let store = app.state::<StoreState>().store()?;
     let loaded = blocking(move || store.settings_set(patch)).await?;
-    let settings = finish(&app, loaded, EVENT_SETTINGS_CHANGED);
+    apply_words(&app, &loaded.value.spelling_words);
+    let settings = finish_settings(&app, loaded);
     crate::zoom::apply(&app, settings.interface_size);
     crate::error_log::set_enabled(settings.error_log);
     Ok(settings)
+}
+
+/// Adds a word to the user's dictionary, or takes one out. The checker has the new list before
+/// any window hears of the change, so that what they check again is checked against it.
+#[tauri::command]
+pub async fn spelling_word<R: Runtime>(
+    app: AppHandle<R>,
+    word: String,
+    add: bool,
+) -> Result<Settings, WireError> {
+    let store = app.state::<StoreState>().store()?;
+    let loaded = blocking(move || store.spelling_word(&word, add)).await?;
+    apply_words(&app, &loaded.value.spelling_words);
+    Ok(finish_settings(&app, loaded))
 }
 
 /// How the main window is laid out, as last stored. Any window may read it (an editor window

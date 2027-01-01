@@ -75,8 +75,21 @@ impl CompactState {
         self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// A number for a new copy, and the path it is to be written to.
-    fn place(&self) -> Result<(u64, PathBuf), WireError> {
+    /// A new name ending in `.ext` in the staging folder, for a file the caller writes and
+    /// removes.
+    pub(crate) fn scratch_file(&self, ext: &str) -> Result<PathBuf, WireError> {
+        self.place(ext).map(|(_, file)| file)
+    }
+
+    /// `path` names a file directly in the staging folder.
+    pub(crate) fn stages(&self, path: &Path) -> bool {
+        let waiting = self.lock();
+        let dir = waiting.staging.as_ref().map(PrivateCache::dir);
+        dir.is_some() && path.parent() == dir && path.file_name().is_some()
+    }
+
+    /// A number for a new file, and the path it is to be written to.
+    fn place(&self, ext: &str) -> Result<(u64, PathBuf), WireError> {
         let Some(cache_home) = &self.cache_home else {
             return Err(wire_error(
                 "NoCacheDir",
@@ -91,7 +104,7 @@ impl CompactState {
         waiting.last_id += 1;
         let id = waiting.last_id;
         let dir = waiting.staging.as_ref().map(PrivateCache::dir);
-        let file = dir.unwrap_or(cache_home).join(format!("{id}.pdf"));
+        let file = dir.unwrap_or(cache_home).join(format!("{id}.{ext}"));
         Ok((id, file))
     }
 
@@ -170,7 +183,7 @@ pub async fn compact_stage<R: Runtime>(
         // The copy is made from the open document, so a file that is gone or cannot be read does
         // not stand in its way: it may be the only way to get the PDF back.
         let before = size(&path).ok();
-        let (id, file) = state(app).place()?;
+        let (id, file) = state(app).place("pdf")?;
         app.kernkraft()
             .pdf_compact(handle, WirePath::from(file.as_path()), job)?;
         let copy = StagedCopy {

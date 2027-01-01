@@ -26,6 +26,7 @@ import {
   type EditorLanding,
 } from "./dnd";
 import { useOps } from "./useOps";
+import { isPicture, REASON_NOT_PICTURES, slideAt } from "../slides/picture-drop";
 
 // A drag from another application passing over the window. The backend forwards
 // the pointer's position (kern://drag-over) and the page says what is under it: the folder row,
@@ -38,8 +39,11 @@ import { useOps } from "./useOps";
 
 const LIT = "kern-drop-over";
 
-export function DropHover(props: { editor?: boolean }) {
+const REASON_DOCUMENT_WINDOW = "This window takes pictures dropped on a slide, and nothing else.";
+
+export function DropHover(props: { editor?: boolean; documentWindow?: boolean }) {
   const editor = props.editor === true;
+  const documentWindow = props.documentWindow === true;
   const [hint, setHint] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -81,6 +85,14 @@ export function DropHover(props: { editor?: boolean }) {
       sources: WirePath[] | null
     ): EditorLanding => {
       const page = { width: window.innerWidth, height: window.innerHeight };
+      // A slide takes pictures in every window; a document window takes nothing else.
+      const slide = slideAt(position, view);
+      if (slide) {
+        return !sources || sources.every(isPicture)
+          ? { ok: true, kind: "open", el: slide.el }
+          : { ok: false, reason: REASON_NOT_PICTURES };
+      }
+      if (documentWindow) return { ok: false, reason: REASON_DOCUMENT_WINDOW };
       if (editor) return editorLandingAt(position, view, page, sources);
       if (activeTab(useTabs.getState())?.kind !== "folder") {
         return { ok: false, reason: REASON_NOT_A_FOLDER_TAB };
@@ -146,7 +158,7 @@ export function DropHover(props: { editor?: boolean }) {
       light(null);
       for (const off of offs) off();
     };
-  }, [editor]);
+  }, [editor, documentWindow]);
   return hint === null ? null : (
     <p role="status" className="kern-drop-hint">
       {hint}

@@ -93,7 +93,9 @@ export type SaveAsResult =
   /** The target, by whatever name, is open in another place: nothing is written over it, whatever the user says. */
   | { status: "open-elsewhere"; location: Location }
   /** Nothing was written. */
-  | { status: "failed"; message: string };
+  | { status: "failed"; message: string }
+  /** The document asks something first and takes the dialog's place. */
+  | { status: "asked" };
 
 export interface TextDoc {
   phase: "loading" | "ready" | "failed";

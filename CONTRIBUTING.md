@@ -129,8 +129,8 @@ docs(readme): list the supported desktops
 You need a stable Rust toolchain, Node.js, and the system libraries Tauri needs on
 Linux. The CI workflow (`.github/workflows/ci.yml`) lists the exact Debian package
 names: WebKitGTK 4.1, GTK 3, librsvg and the Ayatana appindicator development
-packages among them. Install the dependencies with `npm ci --ignore-scripts`, then run
-from the repository root:
+packages among them. Install the dependencies with `npm ci --ignore-scripts`, set up the
+compiled Skia with `export "$(scripts/fetch-skia.sh)"`, then run from the repository root:
 
 ```
 cargo fmt --manifest-path src-tauri/Cargo.toml --all --check

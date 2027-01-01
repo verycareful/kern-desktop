@@ -78,6 +78,9 @@ pub const INTERFACE_SIZES: [u32; 5] = [80, 90, 100, 110, 125];
 /// The size before the user picks one: a step below the webview's normal size.
 pub const DEFAULT_INTERFACE_SIZE: u32 = 90;
 
+/// The longest language tag taken; BCP 47 (RFC 5646, 4.4.1) asks for at least this much room.
+const LANGUAGE_TAG_MOST: usize = 35;
+
 /// The row density handed to the theme. Kern has one row height, the cozy
 /// one (`ROW_HEIGHT` in the frontend's grid-layout.ts).
 pub const THEME_DENSITY: Density = Density::Cozy;
@@ -293,6 +296,17 @@ pub struct Settings {
     /// Whether the text editor marks syntax errors (underline, gutter marker, the error list and
     /// the count in the status bar).
     pub show_errors: bool,
+    /// Whether editors of prose underline words their dictionary does not know.
+    pub spelling: bool,
+    /// The language tag spelling is checked in where the file names none, such as `en-GB`;
+    /// `None` until the user picks one, which the commands answer as the system's
+    /// (spelling_language.rs).
+    pub spelling_language: Option<String>,
+    /// The words the user added to the dictionary; they count in every language.
+    pub spelling_words: Vec<String>,
+    /// The name written on the user's comments; empty until they give one, which the comments
+    /// panel asks for the first time.
+    pub author_name: String,
     /// Editor zoom factor, [`ZOOM_MIN`] to [`ZOOM_MAX`]; 1.0 is the theme's
     /// size.
     pub editor_zoom: f32,
@@ -365,6 +379,10 @@ impl Default for Settings {
             terminal: None,
             word_wrap: false,
             show_errors: true,
+            spelling: true,
+            spelling_language: None,
+            spelling_words: Vec::new(),
+            author_name: String::new(),
             editor_zoom: 1.0,
             view_mode: ViewMode::default(),
             show_hidden: false,
@@ -493,6 +511,26 @@ pub struct PdfPlace {
     pub zoom: Option<f64>,
 }
 
+/// Where the user was in a PowerPoint deck.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SlidesPlace {
+    /// The slide in view, by the id the deck gives it.
+    pub slide: u32,
+    /// The zoom, [`ZOOM_MIN`] to [`ZOOM_MAX`]; `None` fits the slide.
+    pub zoom: Option<f64>,
+}
+
+/// Where the user was in a book.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BookPlace {
+    /// The chapter in view, by the id the book gives it.
+    pub chapter: String,
+    /// The first block of it in view, counted from 0.
+    pub block: u32,
+    /// The zoom of its text, [`ZOOM_MIN`] to [`ZOOM_MAX`].
+    pub zoom: f64,
+}
+
 /// How a Markdown file is shown: its text, its preview, or both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -504,7 +542,7 @@ pub enum MarkdownView {
 
 /// What is kept of the user's place in a file; also a change to it, in which
 /// a part that is absent stays as it was.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Place {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -517,6 +555,10 @@ pub struct Place {
     pub markdown_view: Option<MarkdownView>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pdf: Option<PdfPlace>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slides: Option<SlidesPlace>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub book: Option<BookPlace>,
 }
 
 impl Place {
@@ -526,7 +568,20 @@ impl Place {
         self.preview_top = change.preview_top.or(self.preview_top);
         self.markdown_view = change.markdown_view.or(self.markdown_view);
         self.pdf = change.pdf.or(self.pdf);
+        self.slides = change.slides.or(self.slides);
+        self.book = change.book.clone().or_else(|| self.book.take());
     }
+}
+
+fn check_place_zoom(zoom: Option<f64>) -> Result<(), WireError> {
+    let zooms = f64::from(ZOOM_MIN)..=f64::from(ZOOM_MAX);
+    if zoom.is_some_and(|z| !zooms.contains(&z)) {
+        return Err(invalid(
+            "place",
+            format!("the zoom is outside {ZOOM_MIN} to {ZOOM_MAX}"),
+        ));
+    }
+    Ok(())
 }
 
 /// Lines counted from 1, fractions within their range, a zoom Kern has.
@@ -552,13 +607,19 @@ fn check_place(place: &Place) -> Result<(), WireError> {
                 format!("down {} is outside 0 to 1", pdf.down),
             ));
         }
-        let zooms = f64::from(ZOOM_MIN)..=f64::from(ZOOM_MAX);
-        if pdf.zoom.is_some_and(|z| !zooms.contains(&z)) {
+        check_place_zoom(pdf.zoom)?;
+    }
+    if let Some(slides) = &place.slides {
+        check_place_zoom(slides.zoom)?;
+    }
+    if let Some(book) = &place.book {
+        if book.chapter.is_empty() {
             return Err(invalid(
                 "place",
-                format!("the zoom is outside {ZOOM_MIN} to {ZOOM_MAX}"),
+                "the chapter of a book has no id".to_owned(),
             ));
         }
+        check_place_zoom(Some(book.zoom))?;
     }
     Ok(())
 }
@@ -967,6 +1028,19 @@ fn check_zoom(z: &f32) -> Result<(), String> {
     }
 }
 
+/// A language tag such as `en-GB`, or the name of a dictionary such as `sr_Latn_RS`.
+fn check_language(tag: &Option<String>) -> Result<(), String> {
+    let Some(tag) = tag else {
+        return Ok(());
+    };
+    let letters = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
+    if !tag.is_empty() && tag.len() <= LANGUAGE_TAG_MOST && tag.chars().all(letters) {
+        Ok(())
+    } else {
+        Err(format!("{tag:?} is not a language tag"))
+    }
+}
+
 fn check_pdf_grid_across(across: &u32) -> Result<(), String> {
     if (PDF_GRID_ACROSS_MIN..=PDF_GRID_ACROSS_MAX).contains(across) {
         Ok(())
@@ -1111,6 +1185,38 @@ impl Stored for Settings {
             &mut obj,
             "show_errors",
             &mut s.show_errors,
+            &mut keep,
+            &mut problems,
+            any_value,
+        );
+        take(
+            &mut obj,
+            "spelling",
+            &mut s.spelling,
+            &mut keep,
+            &mut problems,
+            any_value,
+        );
+        take(
+            &mut obj,
+            "spelling_language",
+            &mut s.spelling_language,
+            &mut keep,
+            &mut problems,
+            check_language,
+        );
+        take(
+            &mut obj,
+            "spelling_words",
+            &mut s.spelling_words,
+            &mut keep,
+            &mut problems,
+            any_value,
+        );
+        take(
+            &mut obj,
+            "author_name",
+            &mut s.author_name,
             &mut keep,
             &mut problems,
             any_value,
@@ -1872,6 +1978,26 @@ impl Store {
         })
     }
 
+    /// Adds `word` to the user's own words, or with `add` off takes it out. One update under the
+    /// file's lock, so two windows adding at once lose neither word.
+    pub fn spelling_word(&self, word: &str, add: bool) -> Result<Loaded<Settings>, WireError> {
+        if word.is_empty() || word.chars().any(char::is_whitespace) {
+            return Err(invalid("setting", format!("{word:?} is not one word")));
+        }
+        self.settings.update(|current| {
+            let listed = current.spelling_words.iter().any(|w| w == word);
+            if listed == add {
+                return Ok(false);
+            }
+            if add {
+                current.spelling_words.push(word.to_owned());
+            } else {
+                current.spelling_words.retain(|w| w != word);
+            }
+            Ok(true)
+        })
+    }
+
     pub fn layout_get(&self) -> Result<Loaded<WindowLayout>, WireError> {
         self.layout.get()
     }
@@ -2094,7 +2220,7 @@ impl Store {
                 .entries
                 .iter()
                 .find(|e| same_path(&e.path, &key))
-                .map(|e| e.place),
+                .map(|e| e.place.clone()),
             corrupt: places.corrupt,
             changed: false,
         })
@@ -2115,7 +2241,7 @@ impl Store {
                     extra: Map::new(),
                 },
             };
-            let before = entry.place;
+            let before = entry.place.clone();
             entry.place.merge(change);
             let changed = at != Some(0) || entry.place != before;
             places.entries.insert(0, entry);

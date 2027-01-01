@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
+  openPaths,
   clipGet,
   clipPasteImage,
   clipSet,
@@ -18,6 +19,7 @@ import {
 import type { DropChoice } from "../ops/dnd";
 import { dropItems } from "../ops/drop-items";
 import { editErrorText } from "../ops/edit-error";
+import { errorText } from "../ops/error-text";
 import { baseName, itemsText, namesText } from "../ops/labels";
 import { nameIsText, nameProblem } from "../ops/names";
 import { repeatsAfter } from "../ops/raised-text";
@@ -88,6 +90,9 @@ type FileOpsController = Pick<
   | "canCreate"
   | "newFolder"
   | "newFile"
+  | "newPresentation"
+  | "newPdf"
+  | "newBook"
   | "canRename"
   | "rename"
   | "copy"
@@ -144,7 +149,9 @@ export function useFileOps(args: FileOpsArgs) {
     };
   }, []);
 
-  const [naming, setNaming] = useState<"folder" | "file" | null>(null);
+  const [naming, setNaming] = useState<"folder" | "file" | "presentation" | "pdf" | "book" | null>(
+    null
+  );
   const [renaming, setRenaming] = useState<RenameState | null>(null);
   const renamingNow = useRef<RenameState | null>(null);
   useLayoutEffect(() => {
@@ -333,7 +340,8 @@ export function useFileOps(args: FileOpsArgs) {
   const submitName = useCallback(
     async (name: string) => {
       const kind = naming;
-      if (!kind) return;
+      // The other kinds have dialogs of their own.
+      if (kind !== "folder" && kind !== "file") return;
       const make = kind === "folder" ? createDir : createFile;
       const to = await make(latest.current.folder, name);
       if (!alive.current) return;
@@ -381,6 +389,9 @@ export function useFileOps(args: FileOpsArgs) {
       canCreate: () => latest.current.ready(),
       newFolder: () => latest.current.ready() && setNaming("folder"),
       newFile: () => latest.current.ready() && setNaming("file"),
+      newPresentation: () => latest.current.ready() && setNaming("presentation"),
+      newPdf: () => latest.current.ready() && setNaming("pdf"),
+      newBook: () => latest.current.ready() && setNaming("book"),
       canRename: () => latest.current.selected().length === 1,
       rename: startRename,
       copy: () => void put("copy"),
@@ -401,6 +412,15 @@ export function useFileOps(args: FileOpsArgs) {
     naming,
     closeNaming: () => setNaming(null),
     submitName,
+    folder: args.folder,
+    madeDocument: (path: WirePath) => {
+      setNaming(null);
+      showResult([path]);
+      void openPaths([path], "inside", "kern").then((outcomes) => {
+        const failed = outcomes.find((o) => o.error);
+        if (failed?.error) useOps.getState().notify(errorText(failed.error));
+      });
+    },
     renaming,
     editRename,
     commitRename,

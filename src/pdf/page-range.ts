@@ -33,14 +33,25 @@ function pageNumber(text: string): number | null {
   return n <= MAX_PAGE_NUMBER ? n : null;
 }
 
+/** What the numbers count, for what is said when they are refused. */
+export interface RangeWords {
+  one: string;
+  many: string;
+  whole: string;
+}
+
+const PDF_WORDS: RangeWords = { one: "page", many: "pages", whole: "PDF" };
+
+const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+
 /** Reads `text` against a document of `pages` pages. */
-export function parseRanges(text: string, pages: number): RangeParse {
+export function parseRanges(text: string, pages: number, words = PDF_WORDS): RangeParse {
   const tokens = text
     .split(",")
     .map((t) => t.trim())
     .filter((t) => t !== "");
-  if (tokens.length === 0) return refuse("Write the pages, for example 1-3,5.");
-  if (pages < 1) return refuse("This PDF has no pages.");
+  if (tokens.length === 0) return refuse(`Write the ${words.many}, for example 1-3,5.`);
+  if (pages < 1) return refuse(`This ${words.whole} has no ${words.many}.`);
   const ranges: PageSpan[] = [];
   for (const token of tokens) {
     const dash = token.indexOf("-");
@@ -49,10 +60,12 @@ export function parseRanges(text: string, pages: number): RangeParse {
     const start = pageNumber(a);
     const end = pageNumber(b);
     if (start === null || end === null)
-      return refuse(`${token} is not a page or a range of pages.`);
+      return refuse(`${token} is not a ${words.one} or a range of ${words.many}.`);
     for (const page of [start, end]) {
       if (page < 1 || page > pages) {
-        return refuse(`Page ${page} does not exist. Pages run from 1 to ${pages}.`);
+        return refuse(
+          `${capital(words.one)} ${page} does not exist. ${capital(words.many)} run from 1 to ${pages}.`
+        );
       }
     }
     if (start > end) return refuse(`${token} runs backwards. Write it as ${end}-${start}.`);

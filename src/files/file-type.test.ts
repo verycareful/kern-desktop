@@ -13,6 +13,9 @@ test("the_six_document_formats_have_their_monogram", () => {
   expect(mono("a.pdf")).toBe("PDF");
   expect(mono("a.DOCX")).toBe("DOC");
   expect(mono("a.pptx")).toBe("PPT");
+  for (const ext of ["pptm", "ppsx", "ppsm", "potx", "potm", "pps", "pot"]) {
+    expect(mono(`a.${ext}`), ext).toBe("PPT");
+  }
   expect(mono("a.xlsx")).toBe("XLS");
   expect(mono("a.csv")).toBe("CSV");
   expect(mono("a.epub")).toBe("EPB");

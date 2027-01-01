@@ -63,7 +63,7 @@ export async function openEntries(
 const OPENED_NOW: ReadonlySet<OpenAction> = new Set(["default_app", "focus", "moving"]);
 
 /**
- * Sends files to the open command with origin "inside": text and PDF become a document tab or,
+ * Sends files to the open command with origin "inside": text, PDF and decks become a document tab or,
  * with the new-window gesture, a window, unless another application is chosen for the type (the
  * backend decides); anything else goes to its default application.
  */
@@ -71,7 +71,7 @@ export function openFiles(paths: readonly WirePath[], newWindow: boolean): Promi
   return sendToOpen(paths, newWindow ? "new_window" : "default");
 }
 
-/** Opens text files and PDFs in Kern, whatever application is chosen for their types. */
+/** Opens documents in Kern, whatever application is chosen for their types. */
 export function openInKern(paths: readonly WirePath[]): Promise<WireError[]> {
   return sendToOpen(paths, "kern");
 }

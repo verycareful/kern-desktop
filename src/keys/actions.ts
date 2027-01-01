@@ -19,8 +19,11 @@ import { baseName } from "../ops/labels";
 import { showOpenErrors } from "../ops/open-error-store";
 import { activeTab, tabTitle, useTabs, type Tab, type TabsState } from "../store/tabs";
 import { usePanelsStore } from "../store/panels";
-import { folderController, type MoveTo } from "../files/folder-controller";
+import { folderController, type FolderController, type MoveTo } from "../files/folder-controller";
 import { useFolderUi } from "../files/folder-ui";
+import { SHAPES } from "../slides/insert-model";
+import { SPIN_STEP_DEG } from "../slides/object-model";
+import type { TableAction } from "../slides/table-model";
 import type { SortBy, SortDir } from "../files/sort";
 import { orderWords, useTreeSort, type TreeSortBy } from "../files/tree-sort";
 import {
@@ -49,6 +52,12 @@ import {
   toolsForm,
 } from "../pdf/panel-placement";
 import { pdfController } from "../pdf/pdf-controller";
+import { onBookText, onSlideText } from "./file-keys";
+import { bookController, type BookController } from "../epub/book-controller";
+import { slidesController, type SlidesController } from "../slides/slides-controller";
+import type { RichView } from "../slides/rich/rich-view";
+import type { TextSession } from "../slides/text-session";
+import type { SlideVerb } from "../slides/slide-ops";
 import { moveTabToWindow } from "../shell/move-doc";
 import { closeTab } from "../shell/useCloseGuard";
 import { openAsEditor } from "../shell/layout-switch";
@@ -85,12 +94,14 @@ export type ActionContextKind =
   "folder" | "doc" | "trash" | "documents" | "volume" | "entry" | "tree" | "hit";
 
 /** A kind of document that has actions of its own. */
-export type DocKind = "pdf" | "markdown";
+export type DocKind = "pdf" | "markdown" | "slides" | "epub";
 
 /** The kind of document `tab` shows, when it is one with actions of its own. */
 export function docKindOf(tab: Tab | null | undefined): DocKind | undefined {
   if (tab?.kind !== "doc") return undefined;
   if (tab.format === "pdf") return "pdf";
+  if (tab.format === "slides") return "slides";
+  if (tab.format === "epub") return "epub";
   return isMarkdownTab(tab) ? "markdown" : undefined;
 }
 
@@ -119,6 +130,7 @@ export type Action = {
     | "Open"
     | "Edit"
     | "Create"
+    | "Insert"
     | "Selection"
     | "View"
     | "Trash"
@@ -148,8 +160,15 @@ export type Action = {
    * "view": the shortcut acts only while the keyboard is in the folder view or the tab row
    * (keys/file-keys.ts). "tree": only while it is in the folder tree, aimed at the tree's current
    * row (the pointer's row for a mouse button). Menus are not limited.
+   * "slide": on a slide's text or outside any field. "book": on a book's text or outside any
+   * field.
    */
-  scope?: "view" | "tree";
+  scope?: "view" | "tree" | "slide" | "book";
+  /**
+   * True while the action takes its key, pressed on `target`, ahead of an action for any tab
+   * that holds the same key (Bold while typing on a slide, over the left panel's Ctrl+B).
+   */
+  takesKey?(ctx: ActionContext, target: EventTarget | null): boolean;
   /**
    * "tab": the action's mouse binds answer only over a tab of the tab strip, and aim it at that
    * tab, not the one in front (Close tab).
@@ -642,6 +661,34 @@ const folderActions: Action[] = [
     run: (c) => controllerOf(c)?.newFile(),
   },
   {
+    id: "folder.new.presentation",
+    scope: "view",
+    label: "New presentation…",
+    area: "Create",
+    keys: [],
+    when: "folder",
+    enabled: (c) => controllerOf(c)?.canCreate() ?? false,
+    run: (c) => controllerOf(c)?.newPresentation(),
+  },
+  ...(
+    [
+      ["folder.new.pdf", "New PDF…", (f: FolderController) => f.newPdf()],
+      ["folder.new.book", "New book…", (f: FolderController) => f.newBook()],
+    ] as const
+  ).map(([id, label, make]): Action => ({
+    id,
+    scope: "view",
+    label,
+    area: "Create",
+    keys: [],
+    when: "folder",
+    enabled: (c) => controllerOf(c)?.canCreate() ?? false,
+    run: (c) => {
+      const folder = controllerOf(c);
+      if (folder) make(folder);
+    },
+  })),
+  {
     id: "folder.select.all",
     label: "Select all",
     area: "Selection",
@@ -894,6 +941,27 @@ const treeActions: Action[] = [
     "New file",
     "Create",
     (o) => o.newFile(),
+    () => treeMenuFolder() !== null
+  ),
+  treeOp(
+    "tree.new.presentation",
+    "New presentation…",
+    "Create",
+    (o) => o.newPresentation(),
+    () => treeMenuFolder() !== null
+  ),
+  treeOp(
+    "tree.new.pdf",
+    "New PDF…",
+    "Create",
+    (o) => o.newPdf(),
+    () => treeMenuFolder() !== null
+  ),
+  treeOp(
+    "tree.new.book",
+    "New book…",
+    "Create",
+    (o) => o.newBook(),
     () => treeMenuFolder() !== null
   ),
   treeOp(
@@ -1840,6 +1908,907 @@ function pdfOf(c: ActionContext) {
     : undefined;
 }
 
+function slidesOf(c: ActionContext) {
+  return c.target?.kind === "doc" && c.target.format === "slides"
+    ? slidesController(c.target.id)
+    : undefined;
+}
+
+// A deck's own view: zoom, the slide in view, the panes and find. The keys are those the same
+// actions have in a PDF; a tab is one or the other.
+const slideActions: Action[] = [
+  ...(
+    [
+      [
+        "slides.zoomIn",
+        "Zoom in",
+        ["Ctrl+=", "Ctrl+Plus", "Ctrl+Shift+Plus"],
+        (c: SlidesController) => c.zoomIn(),
+      ],
+      ["slides.zoomOut", "Zoom out", ["Ctrl+-"], (c: SlidesController) => c.zoomOut()],
+      ["slides.zoomFit", "Fit the slide", ["Ctrl+0"], (c: SlidesController) => c.zoomFit()],
+    ] as const
+  ).map(([id, label, keys, call]): Action => ({
+    id,
+    label,
+    area: "View",
+    keys: [...keys],
+    when: "doc",
+    docKind: "slides",
+    inEditable: true,
+    enabled: (c) => slidesOf(c) !== undefined,
+    run: (c) => {
+      const deck = slidesOf(c);
+      if (deck) call(deck);
+    },
+  })),
+  {
+    id: "slides.strip.toggle",
+    label: "Show or hide the slide list",
+    area: "Panels",
+    keys: ["Ctrl+Alt+5"],
+    when: "doc",
+    docKind: "slides",
+    inEditable: true,
+    enabled: (c) => slidesOf(c)?.canView() ?? false,
+    run: (c) => slidesOf(c)?.toggleStrip(),
+  },
+  {
+    id: "slides.notes.toggle",
+    label: "Show or hide the speaker notes",
+    area: "Panels",
+    keys: ["Ctrl+Alt+6"],
+    when: "doc",
+    docKind: "slides",
+    inEditable: true,
+    enabled: (c) => slidesOf(c)?.canView() ?? false,
+    run: (c) => slidesOf(c)?.toggleNotes(),
+  },
+  {
+    id: "slides.grid",
+    label: "Gridlines",
+    area: "View",
+    keys: ["Shift+F9"],
+    when: "doc",
+    docKind: "slides",
+    inEditable: true,
+    enabled: (c) => slidesOf(c)?.canView() ?? false,
+    run: (c) => slidesOf(c)?.toggleGrid(),
+  },
+  {
+    id: "slides.goToSlide",
+    label: "Go to slide…",
+    area: "Navigation",
+    keys: ["Ctrl+G"],
+    when: "doc",
+    docKind: "slides",
+    // Also from the text of a slide, which takes the keys while something on it is picked.
+    inEditable: true,
+    scope: "slide",
+    enabled: (c) => slidesOf(c)?.canView() ?? false,
+    run: (c) => slidesOf(c)?.askGoToSlide(),
+  },
+  // PageDown and PageUp are also taken by the slide itself, with the arrows, Home and End; these
+  // put the step in the menu.
+  {
+    id: "slides.next",
+    label: "Next slide",
+    area: "Navigation",
+    keys: [],
+    when: "doc",
+    docKind: "slides",
+    enabled: (c) => slidesOf(c)?.canView() ?? false,
+    run: (c) => slidesOf(c)?.step(1),
+  },
+  {
+    id: "slides.previous",
+    label: "Previous slide",
+    area: "Navigation",
+    keys: [],
+    when: "doc",
+    docKind: "slides",
+    enabled: (c) => slidesOf(c)?.canView() ?? false,
+    run: (c) => slidesOf(c)?.step(-1),
+  },
+  {
+    id: "slides.find",
+    label: "Find in the presentation",
+    area: "Edit",
+    keys: ["Ctrl+F"],
+    when: "doc",
+    docKind: "slides",
+    // Also from the text of a slide, which takes the keys while something on it is picked.
+    inEditable: true,
+    scope: "slide",
+    enabled: (c) => slidesOf(c)?.canView() ?? false,
+    run: (c) => slidesOf(c)?.openFind(),
+  },
+  {
+    id: "slides.findNext",
+    label: "Find next",
+    area: "Edit",
+    keys: ["F3"],
+    when: "doc",
+    docKind: "slides",
+    // Also from the text of a slide, which takes the keys while something on it is picked.
+    inEditable: true,
+    scope: "slide",
+    enabled: (c) => slidesOf(c)?.canView() ?? false,
+    run: (c) => slidesOf(c)?.findStep(1),
+  },
+  {
+    id: "slides.findPrevious",
+    label: "Find previous",
+    area: "Edit",
+    keys: ["Shift+F3"],
+    when: "doc",
+    docKind: "slides",
+    // Also from the text of a slide, which takes the keys while something on it is picked.
+    inEditable: true,
+    scope: "slide",
+    enabled: (c) => slidesOf(c)?.canView() ?? false,
+    run: (c) => slidesOf(c)?.findStep(-1),
+  },
+  {
+    id: "slides.exportPdf",
+    label: "Export as PDF…",
+    area: "File",
+    keys: [],
+    when: "doc",
+    docKind: "slides",
+    enabled: (c) => slidesOf(c)?.canView() ?? false,
+    run: (c) => slidesOf(c)?.openOutput("pdf"),
+  },
+  {
+    id: "slides.exportPictures",
+    label: "Export as pictures…",
+    area: "File",
+    keys: [],
+    when: "doc",
+    docKind: "slides",
+    enabled: (c) => slidesOf(c)?.canView() ?? false,
+    run: (c) => slidesOf(c)?.openOutput("pictures"),
+  },
+  {
+    id: "slides.print",
+    label: "Print…",
+    area: "File",
+    keys: ["Ctrl+P"],
+    when: "doc",
+    docKind: "slides",
+    inEditable: true,
+    enabled: (c) => slidesOf(c)?.canView() ?? false,
+    run: (c) => slidesOf(c)?.openOutput("print"),
+  },
+  {
+    id: "slides.password",
+    label: "Set password…",
+    area: "File",
+    keys: [],
+    when: "doc",
+    docKind: "slides",
+    enabled: (c) => slidesOf(c)?.canEdit() ?? false,
+    run: (c) => slidesOf(c)?.askPassword(),
+  },
+  {
+    id: "slides.removePassword",
+    label: "Remove password",
+    area: "File",
+    keys: [],
+    when: "doc",
+    docKind: "slides",
+    enabled: (c) => {
+      const deck = slidesOf(c);
+      return !!deck && deck.canEdit() && deck.hasPassword();
+    },
+    run: (c) => slidesOf(c)?.removePassword(),
+  },
+  {
+    id: "slides.reload",
+    label: "Reload from disk",
+    area: "File",
+    keys: [],
+    when: "doc",
+    docKind: "slides",
+    enabled: (c) => slidesOf(c)?.canReload() ?? false,
+    run: (c) => slidesOf(c)?.reload(),
+  },
+];
+
+function bookOf(c: ActionContext) {
+  return c.target?.kind === "doc" && c.target.format === "epub"
+    ? bookController(c.target.id)
+    : undefined;
+}
+
+function bookAction(
+  id: string,
+  label: string,
+  area: Action["area"],
+  keys: string[],
+  call: (book: BookController) => void,
+  can: (book: BookController) => boolean = (book) => book.canView()
+): Action {
+  return {
+    id: `epub.${id}`,
+    label,
+    area,
+    keys,
+    when: "doc",
+    docKind: "epub",
+    inEditable: true,
+    scope: "book",
+    enabled: (c) => {
+      const book = bookOf(c);
+      return book !== undefined && can(book);
+    },
+    run: (c) => {
+      const book = bookOf(c);
+      if (book) call(book);
+    },
+  };
+}
+
+// A book's own view: the size of its text, the chapter in view and the list of chapters. The
+// keys are those the same actions have in a PDF and a deck.
+const bookActions: Action[] = [
+  bookAction(
+    "edit",
+    "Edit the book",
+    "Edit",
+    ["Ctrl+E"],
+    (b) => b.toggleEditing(),
+    (b) => b.canEdit()
+  ),
+  bookAction(
+    "undo",
+    "Undo",
+    "Edit",
+    ["Ctrl+Z"],
+    (b) => b.undo(),
+    (b) => b.canUndo()
+  ),
+  bookAction(
+    "redo",
+    "Redo",
+    "Edit",
+    ["Ctrl+Y", "Ctrl+Shift+Z"],
+    (b) => b.redo(),
+    (b) => b.canRedo()
+  ),
+  ...(
+    [
+      ["bold", "Bold", "Ctrl+B"],
+      ["italic", "Italic", "Ctrl+I"],
+      ["underline", "Underline", "Ctrl+U"],
+      ["strike", "Strikethrough", "Ctrl+Shift+X"],
+    ] as const
+  ).map(([style, label, key]): Action => ({
+    ...bookAction(
+      `format.${style}`,
+      label,
+      "Edit",
+      [key],
+      (b) => b.format(style),
+      (b) => b.canFormat()
+    ),
+    // Over the panel's Ctrl+B and the like while the caret is in the book's text.
+    takesKey: (c, target) => onBookText(target) && (bookOf(c)?.typing() ?? false),
+  })),
+  ...([null, 1, 2, 3, 4, 5, 6] as const).map((level) =>
+    bookAction(
+      level === null ? "kind.paragraph" : `kind.heading${level}`,
+      level === null ? "Paragraph" : `Heading ${level}`,
+      "Edit",
+      // Ctrl+Alt+5 shows the chapters.
+      level !== null && level > 4 ? [] : [`Ctrl+Alt+${level ?? 0}`],
+      (b) => b.setKind(level),
+      (b) => b.typing()
+    )
+  ),
+  bookAction("find", "Find in the book", "Edit", ["Ctrl+F"], (b) => b.openFind(false)),
+  bookAction(
+    "replace",
+    "Replace in the book…",
+    "Edit",
+    ["Ctrl+H"],
+    (b) => b.openFind(true),
+    (b) => b.canEdit()
+  ),
+  bookAction("findNext", "Find next", "Edit", ["F3"], (b) => b.findStep(1)),
+  bookAction("findPrevious", "Find previous", "Edit", ["Shift+F3"], (b) => b.findStep(-1)),
+  bookAction(
+    "chapter.add",
+    "New chapter…",
+    "Insert",
+    [],
+    (b) => b.addChapter(),
+    (b) => b.editing()
+  ),
+  bookAction(
+    "chapter.rename",
+    "Rename the chapter…",
+    "Edit",
+    [],
+    (b) => b.renameChapter(),
+    (b) => b.editing()
+  ),
+  bookAction(
+    "chapter.up",
+    "Move the chapter up",
+    "Edit",
+    [],
+    (b) => b.moveChapter(-1),
+    (b) => b.canMoveChapter(-1)
+  ),
+  bookAction(
+    "chapter.down",
+    "Move the chapter down",
+    "Edit",
+    [],
+    (b) => b.moveChapter(1),
+    (b) => b.canMoveChapter(1)
+  ),
+  bookAction(
+    "details",
+    "Book details…",
+    "Edit",
+    [],
+    (b) => b.details(),
+    (b) => b.canEdit()
+  ),
+  bookAction(
+    "chapter.delete",
+    "Delete the chapter",
+    "Edit",
+    [],
+    (b) => b.deleteChapter(),
+    (b) => b.canDeleteChapter()
+  ),
+  bookAction("zoomIn", "Larger text", "View", ["Ctrl+=", "Ctrl+Plus", "Ctrl+Shift+Plus"], (b) =>
+    b.zoomIn()
+  ),
+  bookAction("zoomOut", "Smaller text", "View", ["Ctrl+-"], (b) => b.zoomOut()),
+  bookAction("zoomFit", "Text at its usual size", "View", ["Ctrl+0"], (b) => b.zoomReset()),
+  bookAction("chapters.toggle", "Show or hide the chapters", "Panels", ["Ctrl+Alt+5"], (b) =>
+    b.toggleChapters()
+  ),
+  bookAction(
+    "next",
+    "Next chapter",
+    "Navigation",
+    [],
+    (b) => b.step(1),
+    (b) => b.canStep(1)
+  ),
+  bookAction(
+    "previous",
+    "Previous chapter",
+    "Navigation",
+    [],
+    (b) => b.step(-1),
+    (b) => b.canStep(-1)
+  ),
+  bookAction(
+    "reload",
+    "Reload from disk",
+    "File",
+    [],
+    (b) => b.reload(),
+    (b) => b.canReload()
+  ),
+];
+
+// Typing on a slide: what the text tools do, each in the menu. Those that change text act from
+// the slide or from outside any field.
+function slideText(
+  id: string,
+  label: string,
+  keys: string[],
+  call: (text: TextSession, deck: SlidesController) => void
+): Action {
+  return {
+    id: `slides.text.${id}`,
+    label,
+    area: "Edit",
+    keys,
+    when: "doc",
+    docKind: "slides",
+    inEditable: true,
+    scope: "slide",
+    enabled: (c) => {
+      const deck = slidesOf(c);
+      return deck !== undefined && deck.canEdit() && deck.picked();
+    },
+    refusal: (c) => {
+      const deck = slidesOf(c);
+      if (!deck) return null;
+      return deck.canEdit()
+        ? "Click into the text of a slide first."
+        : "This presentation is read-only.";
+    },
+    run: (c) => {
+      const deck = slidesOf(c);
+      const text = deck?.text();
+      if (deck && text) call(text, deck);
+    },
+  };
+}
+
+// The panels and dialogs of a deck's rich content. Reading comments needs no file that can be
+// written, so it is offered on a read-only deck as well.
+function slideRich(
+  view: RichView,
+  label: string,
+  area: Action["area"],
+  keys: string[] = [],
+  changes = false
+): Action {
+  return {
+    id: `slides.rich.${view}`,
+    label,
+    area,
+    keys,
+    when: "doc",
+    docKind: "slides",
+    inEditable: true,
+    scope: "slide",
+    enabled: (c) => (changes ? slidesOf(c)?.canEdit() : slidesOf(c)?.canView()) ?? false,
+    run: (c) => slidesOf(c)?.openRich(view),
+  };
+}
+
+/** The fewest objects whose gaps can be made equal. */
+const DISTRIBUTED_LEAST = 3;
+/** Merging takes two shapes or more. */
+const MERGED_LEAST = 2;
+
+// What is done to objects picked whole; each is in the menu.
+function slideObject(
+  id: string,
+  label: string,
+  call: (session: TextSession) => void,
+  holds: (session: TextSession) => boolean = (s) => s.chosenCount() > 0
+): Action {
+  return {
+    id: `slides.object.${id}`,
+    label,
+    area: "Edit",
+    keys: [],
+    when: "doc",
+    docKind: "slides",
+    inEditable: true,
+    scope: "slide",
+    enabled: (c) => {
+      const deck = slidesOf(c);
+      const session = deck?.canEdit() ? deck.text() : null;
+      return !!session && holds(session);
+    },
+    refusal: (c) => {
+      const deck = slidesOf(c);
+      if (!deck) return null;
+      return deck.canEdit()
+        ? "Pick an object on a slide first."
+        : "This presentation is read-only.";
+    },
+    run: (c) => {
+      const session = slidesOf(c)?.text();
+      if (session) call(session);
+    },
+  };
+}
+
+// What puts something new on the slide in view, and the panel beside it; each is in the menu.
+function slideInsert(
+  id: string,
+  label: string,
+  call: (session: TextSession, deck: SlidesController) => void
+): Action {
+  return {
+    id: `slides.insert.${id}`,
+    label,
+    area: "Insert",
+    keys: [],
+    when: "doc",
+    docKind: "slides",
+    inEditable: true,
+    scope: "slide",
+    enabled: (c) => {
+      const deck = slidesOf(c);
+      return deck !== undefined && deck.canEdit() && deck.text() !== null;
+    },
+    refusal: (c) => (slidesOf(c) ? "This presentation is read-only." : null),
+    run: (c) => {
+      const deck = slidesOf(c);
+      const session = deck?.text();
+      if (deck && session) call(session, deck);
+    },
+  };
+}
+
+// What is done to the table cell that holds the caret, or a block of cells; each is in the menu.
+function slideTable(id: TableAction, label: string): Action {
+  return {
+    id: `slides.table.${id}`,
+    label,
+    area: "Edit",
+    keys: [],
+    when: "doc",
+    docKind: "slides",
+    inEditable: true,
+    scope: "slide",
+    enabled: (c) => {
+      const deck = slidesOf(c);
+      const cells = deck?.canEdit() ? deck.text()?.cellsInHand() : null;
+      if (!cells) return false;
+      return id !== "merge" || cells.rows * cells.columns > 1;
+    },
+    refusal: (c) => (slidesOf(c) ? "Click into a table cell first." : null),
+    run: (c) => slidesOf(c)?.text()?.table(id),
+  };
+}
+
+function slideHistory(
+  id: "undo" | "redo",
+  label: string,
+  keys: string[],
+  name: (deck: SlidesController) => string | null
+): Action {
+  return {
+    id: `slides.${id}`,
+    label,
+    menuLabel: () => {
+      const deck = slidesOf(currentContext());
+      const what = deck ? name(deck) : null;
+      return what ? `${label} ${STEP_NAMES[what] ?? what}` : label;
+    },
+    area: "Edit",
+    keys,
+    when: "doc",
+    docKind: "slides",
+    inEditable: true,
+    scope: "slide",
+    enabled: (c) => {
+      const deck = slidesOf(c);
+      return deck !== undefined && deck.canEdit() && name(deck) !== null;
+    },
+    run: (c) => slidesOf(c)?.text()?.[id](),
+  };
+}
+
+/** The engine's names of the steps of undo, as the menu says them. */
+const STEP_NAMES: Record<string, string> = {
+  typing: "typing",
+  delete: "deleting",
+  newParagraph: "new paragraph",
+  joinParagraphs: "joining paragraphs",
+  textStyle: "text formatting",
+  paragraphStyle: "paragraph formatting",
+  list: "list formatting",
+  link: "link",
+  replaceAll: "replace all",
+  formatPainter: "format painter",
+  newSlide: "new slide",
+  duplicateSlide: "duplicating",
+  deleteSlide: "deleting slides",
+  moveSlide: "moving slides",
+  hideSlide: "hiding slides",
+  layout: "layout",
+  resetSlide: "resetting",
+  section: "section",
+  pasteSlides: "pasting slides",
+  insertModel: "3D model",
+  turnModel: "turning the model",
+  slideSize: "slide size",
+  background: "background",
+  notes: "notes",
+};
+
+// What is done to slides as a whole: in the menu and on a right click in the slide list, where
+// Delete, Ctrl+C, Ctrl+X, Ctrl+V and Ctrl with the arrows do the same.
+function slideWhole(verb: SlideVerb, label: string, keys: string[] = []): Action {
+  return {
+    id: `slides.slide.${verb}`,
+    label,
+    area: verb === "new" ? "Insert" : "Edit",
+    keys,
+    when: "doc",
+    docKind: "slides",
+    inEditable: true,
+    scope: "slide",
+    enabled: (c) => slidesOf(c)?.canSlide(verb) ?? false,
+    refusal: (c) => {
+      const deck = slidesOf(c);
+      if (!deck || verb !== "new") return null;
+      return deck.canEdit() ? null : "This presentation is read-only.";
+    },
+    run: (c) => slidesOf(c)?.slide(verb),
+  };
+}
+
+// The slide show, on PowerPoint's keys.
+// Times each slide of a show, to set how long the slide stays.
+const slideRehearse: Action = {
+  id: "slides.show.rehearse",
+  label: "Rehearse timings",
+  area: "View",
+  keys: [],
+  when: "doc",
+  docKind: "slides",
+  inEditable: true,
+  enabled: (c) => slidesOf(c)?.canEdit() ?? false,
+  run: (c) => slidesOf(c)?.present("start", false, { rehearse: true }),
+};
+
+const slideCustomShows: Action = {
+  id: "slides.show.custom",
+  label: "Custom shows…",
+  area: "View",
+  keys: [],
+  when: "doc",
+  docKind: "slides",
+  inEditable: true,
+  enabled: (c) => slidesOf(c)?.canView() ?? false,
+  run: (c) => slidesOf(c)?.openCustomShows(),
+};
+
+function slideShow(
+  from: "start" | "current",
+  label: string,
+  keys: string[],
+  presenter = false
+): Action {
+  return {
+    id: `slides.show.${presenter ? "presenter" : from}`,
+    label,
+    area: "View",
+    keys,
+    when: "doc",
+    docKind: "slides",
+    inEditable: true,
+    enabled: (c) => slidesOf(c)?.canView() ?? false,
+    run: (c) => (presenter ? slidesOf(c)?.present(from, true) : slidesOf(c)?.present(from)),
+  };
+}
+
+const slideTextActions: Action[] = [
+  slideShow("start", "Slide show from the start", ["F5"]),
+  slideShow("current", "Slide show from this slide", ["Shift+F5"]),
+  slideShow("current", "Slide show with presenter view", ["Alt+F5"], true),
+  slideCustomShows,
+  slideRehearse,
+  slideHistory("undo", "Undo", ["Ctrl+Z"], (d) => d.undoName()),
+  slideHistory("redo", "Redo", ["Ctrl+Y", "Ctrl+Shift+Z"], (d) => d.redoName()),
+  slideWhole("new", "New slide…", ["Ctrl+M"]),
+  slideWhole("duplicate", "Duplicate slide"),
+  slideWhole("delete", "Delete slide"),
+  slideWhole("up", "Move slide up"),
+  slideWhole("down", "Move slide down"),
+  slideWhole("top", "Move slide to the start"),
+  slideWhole("bottom", "Move slide to the end"),
+  slideWhole("hide", "Hide or show slide"),
+  slideWhole("layout", "Change layout…"),
+  slideWhole("reset", "Reset slide"),
+  slideWhole("copy", "Copy slide"),
+  slideWhole("cut", "Cut slide"),
+  slideWhole("paste", "Paste slides"),
+  slideWhole("pasteSource", "Paste slides with their look"),
+  slideWhole("section", "Add section here…"),
+  slideWhole("renameSection", "Rename section…"),
+  slideWhole("removeSection", "Remove section"),
+  slideWhole("size", "Slide size…"),
+  slideWhole("background", "Format background…"),
+  slideObject("front", "Bring to front", (s) => s.order("front")),
+  slideObject("forward", "Bring forward", (s) => s.order("forward")),
+  slideObject("backward", "Send backward", (s) => s.order("backward")),
+  slideObject("back", "Send to back", (s) => s.order("back")),
+  slideObject("flipHorizontal", "Flip horizontally", (s) => s.flip(true)),
+  slideObject("flipVertical", "Flip vertically", (s) => s.flip(false)),
+  {
+    ...slideObject(
+      "cropShape",
+      "Crop picture to shape…",
+      () => undefined,
+      (s) => s.holdsPicture()
+    ),
+    run: (c) => slidesOf(c)?.openCrop(),
+  },
+  slideObject(
+    "editPoints",
+    "Edit points",
+    (s) => s.editPoints(),
+    (s) => s.chosenCount() === 1
+  ),
+  slideObject(
+    "addPoint",
+    "Add a point before the pressed one",
+    (s) => s.changePoint("addPoint"),
+    (s) => s.holdsPoint()
+  ),
+  slideObject(
+    "removePoint",
+    "Remove the pressed point",
+    (s) => s.changePoint("removePoint"),
+    (s) => s.holdsPoint()
+  ),
+  ...(
+    [
+      ["left", "Align objects left"],
+      ["centre", "Align objects center"],
+      ["right", "Align objects right"],
+      ["top", "Align objects top"],
+      ["middle", "Align objects middle"],
+      ["bottom", "Align objects bottom"],
+    ] as const
+  ).map(([edge, label]) => slideObject(`align.${edge}`, label, (s) => s.align(edge))),
+  ...(
+    [
+      ["across", "Distribute horizontally", true],
+      ["down", "Distribute vertically", false],
+    ] as const
+  ).map(([id, label, across]) =>
+    slideObject(
+      `distribute.${id}`,
+      label,
+      (s) => s.distribute(across),
+      (s) => s.chosenCount() >= DISTRIBUTED_LEAST
+    )
+  ),
+  ...(
+    [
+      ["union", "Union shapes"],
+      ["combine", "Combine shapes"],
+      ["fragment", "Fragment shapes"],
+      ["intersect", "Intersect shapes"],
+      ["subtract", "Subtract shapes"],
+    ] as const
+  ).map(([how, label]) =>
+    slideObject(
+      `merge.${how}`,
+      label,
+      (s) => s.merge(how),
+      (s) => s.chosenCount() >= MERGED_LEAST
+    )
+  ),
+  slideObject(
+    "connect",
+    "Connect the two objects",
+    (s) => s.connect(),
+    (s) => s.chosenCount() === 2
+  ),
+  slideInsert("textBox", "Insert text box", (s) => s.insertObject({ kind: "textBox" })),
+  ...SHAPES.map(([preset, name]) =>
+    slideInsert(`shape.${preset}`, `Insert ${name.toLowerCase()}`, (s) =>
+      s.insertObject({ kind: "shape", preset })
+    )
+  ),
+  slideInsert("gallery", "Insert shape…", (_, d) => d.openShapes()),
+  slideInsert("line", "Insert line", (s) => s.insertObject({ kind: "line" })),
+  slideInsert("picture", "Insert picture…", (s) => s.insertPicture()),
+  slideInsert("media", "Insert video or audio…", (s) => s.insertMedia()),
+  slideInsert("model", "Insert 3D model…", (s) => s.insertModel()),
+  slideInsert("table", "Insert table…", (_, d) => d.openTable()),
+  ...(
+    [
+      ["rowAbove", "Insert row above"],
+      ["rowBelow", "Insert row below"],
+      ["columnLeft", "Insert column left"],
+      ["columnRight", "Insert column right"],
+      ["deleteRow", "Delete row"],
+      ["deleteColumn", "Delete column"],
+      ["merge", "Merge cells"],
+      ["split", "Split cell"],
+      ["borders", "All borders"],
+      ["noBorders", "No borders"],
+      ["noFill", "No cell fill"],
+    ] as const
+  ).map(([id, label]) => slideTable(id, label)),
+  slideInsert("panel", "Objects and format panel", (_, d) => d.togglePanel()),
+  ...(
+    [
+      ["Left", -1, 0],
+      ["Right", 1, 0],
+      ["Up", 0, -1],
+      ["Down", 0, 1],
+    ] as const
+  ).map(([way, up, right]) =>
+    slideObject(
+      `model.turn${way}`,
+      `Turn 3D model ${way.toLowerCase()}`,
+      (s) => s.turnModel(up * SPIN_STEP_DEG, right * SPIN_STEP_DEG),
+      (s) => s.holdsModel()
+    )
+  ),
+  slideRich("model", "3D model views…", "View", []),
+  slideRich("macros", "Macros…", "View", ["Alt+F8"]),
+  slideRich("comments", "Comments", "View", ["Ctrl+Alt+M"]),
+  slideRich("equation", "Equation…", "Insert", ["Alt+="], true),
+  slideRich("ink", "Draw with ink", "Insert", [], true),
+  slideRich("master", "Master view and themes", "View", []),
+  slideRich("media", "Playback of a video or sound…", "Insert", []),
+  slideRich("captions", "Captions of a video or sound…", "Insert", []),
+  slideRich("animation", "Transitions and animations", "View", ["Ctrl+Alt+A"]),
+  slideRich("chart", "Chart…", "Insert", [], true),
+  slideRich("diagram", "SmartArt…", "Insert", [], true),
+  slideRich("headerFooter", "Header and footer…", "Insert", [], true),
+  slideObject("copy", "Copy objects", (s) => s.copyObjects()),
+  slideObject("cut", "Cut objects", (s) => s.cutObjects()),
+  slideObject(
+    "paste",
+    "Paste objects",
+    (s) => s.pasteObjects(),
+    (s) => s.canPasteObjects()
+  ),
+  slideObject("duplicate", "Duplicate objects", (s) => s.duplicate()),
+  slideObject(
+    "group",
+    "Group",
+    (s) => s.group(),
+    (s) => s.chosenCount() >= 2
+  ),
+  slideObject(
+    "ungroup",
+    "Ungroup",
+    (s) => s.ungroup(),
+    (s) => s.holdsGroup()
+  ),
+  slideObject(
+    "all",
+    "Select all the objects",
+    (s) => s.selectObjects(),
+    () => true
+  ),
+  slideText("selectAll", "Select all the text", [], (t) => t.selectAll()),
+  // Ctrl+B is the left panel's (panel.left.toggle), except while typing in the text of a slide.
+  {
+    ...slideText("bold", "Bold", ["Ctrl+B"], (t) => t.toggle("bold")),
+    takesKey: (c, target) => onSlideText(target) && (slidesOf(c)?.typing() ?? false),
+  },
+  slideText("italic", "Italic", ["Ctrl+I"], (t) => t.toggle("italic")),
+  slideText("underline", "Underline", ["Ctrl+U"], (t) => t.toggle("underline")),
+  slideText("strike", "Strikethrough", [], (t) => t.toggle("strike")),
+  slideText("superscript", "Superscript", [], (t) => t.script("super")),
+  slideText("subscript", "Subscript", [], (t) => t.script("sub")),
+  slideText("baseline", "Neither superscript nor subscript", [], (t) => t.script("normal")),
+  slideText("larger", "Increase font size", ["Ctrl+]", "Ctrl+Shift+>"], (t) => t.stepSize(1)),
+  slideText("smaller", "Decrease font size", ["Ctrl+[", "Ctrl+Shift+<"], (t) => t.stepSize(-1)),
+  slideText("font", "Font…", ["Ctrl+Shift+F"], (_, d) => d.focusTool("font")),
+  slideText("size", "Font size…", ["Ctrl+Shift+P"], (_, d) => d.focusTool("size")),
+  slideText("colour", "Text colour…", [], (_, d) => d.focusTool("colour")),
+  slideText("highlight", "Highlight colour…", [], (_, d) => d.focusTool("highlight")),
+  slideText("noHighlight", "Remove highlight", [], (t) => t.format({ highlight: "none" })),
+  slideText("alignLeft", "Align left", ["Ctrl+L"], (t) => t.paragraph({ align: "left" })),
+  slideText("alignCenter", "Center", ["Ctrl+E"], (t) => t.paragraph({ align: "center" })),
+  slideText("alignRight", "Align right", ["Ctrl+R"], (t) => t.paragraph({ align: "right" })),
+  slideText("justify", "Justify", ["Ctrl+J"], (t) => t.paragraph({ align: "justify" })),
+  slideText("bullets", "Bullets", [], (t) => t.list("bullet")),
+  slideText("numbering", "Numbering", [], (t) => t.list("numbered")),
+  slideText("indent", "Increase list level", ["Alt+Shift+ArrowRight"], (t) => t.indent(1)),
+  slideText("outdent", "Decrease list level", ["Alt+Shift+ArrowLeft"], (t) => t.indent(-1)),
+  ...[100, 150, 200].map((percent) =>
+    slideText(`spacing${percent}`, `Line spacing ${percent / 100}`, [], (t) =>
+      t.paragraph({ line: { percent } })
+    )
+  ),
+  slideText("copyFormat", "Copy formatting", ["Ctrl+Shift+C"], (t) => t.copyFormat()),
+  slideText("pasteFormat", "Paste formatting", ["Ctrl+Shift+V"], (t) => t.pasteFormat()),
+  slideText("link", "Link…", ["Ctrl+K"], (_, d) => d.openLink()),
+  slideText("settings", "Spacing, capitals and lists…", [], (_, d) => d.openTextSettings()),
+  slideText("unlink", "Remove link", [], (t) => t.link(null)),
+  {
+    id: "slides.replace",
+    label: "Find and replace",
+    area: "Edit",
+    keys: ["Ctrl+H"],
+    when: "doc",
+    docKind: "slides",
+    inEditable: true,
+    scope: "slide",
+    enabled: (c) => slidesOf(c)?.canEdit() ?? false,
+    run: (c) => slidesOf(c)?.openReplace(),
+  },
+];
+
 // The zoom keys: Ctrl+plus is Ctrl+= on a layout whose plus shares a key with =, and Ctrl+Shift
 // plus on one that types it with Shift. The view takes them while a PDF is in front.
 const pdfActions: Action[] = [
@@ -1849,6 +2818,7 @@ const pdfActions: Action[] = [
     area: "View",
     keys: ["Ctrl+=", "Ctrl+Plus", "Ctrl+Shift+Plus"],
     when: "doc",
+    docKind: "pdf",
     inEditable: true,
     enabled: (c) => pdfOf(c) !== undefined,
     run: (c) => pdfOf(c)?.zoomIn(),
@@ -1859,6 +2829,7 @@ const pdfActions: Action[] = [
     area: "View",
     keys: ["Ctrl+-"],
     when: "doc",
+    docKind: "pdf",
     inEditable: true,
     enabled: (c) => pdfOf(c) !== undefined,
     run: (c) => pdfOf(c)?.zoomOut(),
@@ -1869,6 +2840,7 @@ const pdfActions: Action[] = [
     area: "View",
     keys: ["Ctrl+0"],
     when: "doc",
+    docKind: "pdf",
     inEditable: true,
     enabled: (c) => pdfOf(c) !== undefined,
     run: (c) => pdfOf(c)?.zoomFit(),
@@ -1907,6 +2879,7 @@ const pdfActions: Action[] = [
     area: "Panels",
     keys: [id === "thumbnails" ? "Ctrl+Alt+5" : "Ctrl+Alt+6"],
     when: "doc",
+    docKind: "pdf",
     inEditable: true,
     enabled: (c) => pdfOf(c) !== undefined,
     run: () => void togglePdfPanel(id),
@@ -1929,6 +2902,7 @@ const pdfActions: Action[] = [
     area: "Navigation",
     keys: ["Ctrl+G"],
     when: "doc",
+    docKind: "pdf",
     enabled: (c) => pdfOf(c) !== undefined,
     run: (c) => pdfOf(c)?.askGoToPage(),
   },
@@ -1947,6 +2921,7 @@ const pdfActions: Action[] = [
     area: "Edit",
     keys: [...keys],
     when: "doc",
+    docKind: "pdf",
     enabled: (c) => pdfOf(c)?.canEdit() ?? false,
     run: (c) => pdfOf(c)?.rotate(degrees, scope),
   })),
@@ -1974,6 +2949,16 @@ const pdfActions: Action[] = [
     when: "doc",
     enabled: (c) => (pdfOf(c)?.canEdit() && pdfOf(c)?.hasPageSelection()) ?? false,
     run: (c) => pdfOf(c)?.removeSelection(),
+  },
+  {
+    id: "pdf.page.insertBlank",
+    label: "Add blank pages…",
+    area: "Edit",
+    keys: [],
+    when: "doc",
+    docKind: "pdf",
+    enabled: (c) => pdfOf(c)?.canEdit() ?? false,
+    run: (c) => pdfOf(c)?.askBlankPages(),
   },
   {
     id: "pdf.merge",
@@ -2017,6 +3002,7 @@ const pdfActions: Action[] = [
     area: "File",
     keys: [],
     when: "doc",
+    docKind: "pdf",
     enabled: (c) => pdfOf(c)?.canReload() ?? false,
     run: (c) => pdfOf(c)?.askReload(),
   },
@@ -2131,6 +3117,7 @@ const pdfActions: Action[] = [
     area: "Edit",
     keys: ["Ctrl+Z"],
     when: "doc",
+    docKind: "pdf",
     enabled: (c) => pdfOf(c)?.canUndo() ?? false,
     run: (c) => pdfOf(c)?.undo(),
   },
@@ -2140,6 +3127,7 @@ const pdfActions: Action[] = [
     area: "Edit",
     keys: ["Ctrl+Y", "Ctrl+Shift+Z"],
     when: "doc",
+    docKind: "pdf",
     enabled: (c) => pdfOf(c)?.canRedo() ?? false,
     run: (c) => pdfOf(c)?.redo(),
   },
@@ -2151,6 +3139,9 @@ actions.push(
   ...markdownViewActions,
   ...markdownFindActions,
   ...pdfActions,
+  ...slideActions,
+  ...bookActions,
+  ...slideTextActions,
   ...trashActions,
   ...placeActions,
   ...pinnedActions,
@@ -2216,6 +3207,8 @@ export function overlaps(a: Action["when"], b: Action["when"]): boolean {
  * different kinds of document.
  */
 export function actionsOverlap(a: Action, b: Action): boolean {
+  // One that takes its key ahead of an action for any tab holds it beside that action.
+  if ((a.takesKey && b.when === "any") || (b.takesKey && a.when === "any")) return false;
   if (a.docKind && b.docKind && a.docKind !== b.docKind) return false;
   return overlaps(a.when, b.when);
 }

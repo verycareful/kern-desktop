@@ -1,0 +1,544 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (c) 2026 Sricharan Suresh (github.com/verycareful) */
+
+/* A deck in a document tab (SlideViewer.tsx). Slide pictures are document content and are never
+   themed; only the surface around them is. */
+
+.kern-slides {
+  display: flex;
+  flex-direction: column;
+}
+
+.kern-slides[hidden] {
+  display: none;
+}
+
+.kern-slides-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.kern-slides-centre {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.kern-slide-strip {
+  flex: none;
+  overflow-y: auto;
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+  border-right: 1px solid var(--kern-border);
+}
+
+.kern-slide-thumb {
+  display: grid;
+  grid-template-columns: 2.5em auto;
+  gap: 2px 4px;
+  align-items: start;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--kern-text);
+  cursor: pointer;
+}
+
+.kern-slide-thumb:hover {
+  background: var(--kern-accent-soft);
+}
+
+.kern-slide-thumb[aria-current="page"] {
+  color: var(--kern-text);
+  border-color: var(--kern-accent);
+}
+
+.kern-slide-number {
+  text-align: right;
+}
+
+.kern-slide-thumb-frame {
+  display: block;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--kern-border);
+}
+
+.kern-slide-thumb-frame[data-hidden="true"] {
+  opacity: 0.45;
+}
+
+.kern-slide-thumb-frame canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.kern-slide-hidden {
+  grid-column: 2;
+  font-size: 0.85em;
+}
+
+.kern-slide-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.kern-slide-content {
+  position: relative;
+}
+
+/* The slide clips what hangs over its edges, as a show does. */
+.kern-slide-stage {
+  position: absolute;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 1px 6px rgb(0 0 0 / 35%);
+}
+
+.kern-slide-layer {
+  position: absolute;
+  inset: 0;
+}
+
+.kern-slide-layer canvas {
+  position: absolute;
+}
+
+.kern-slide-match {
+  position: absolute;
+  outline: 2px solid var(--kern-accent);
+  background: var(--kern-accent-soft);
+}
+
+.kern-slide-notes {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  height: 25%;
+  padding: 8px 16px;
+  border-top: 1px solid var(--kern-border);
+  /* The layer that draws the spelling marks is placed against this. */
+  position: relative;
+}
+
+.kern-slide-notes-box {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  resize: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.kern-slide-notes-hint {
+  margin: 4px 0 0;
+  color: var(--kern-text);
+  font-size: 0.85em;
+}
+
+.kern-slide-panel {
+  flex: none;
+  width: 260px;
+  overflow-y: auto;
+  padding: 8px 12px;
+  border-left: 1px solid var(--kern-border);
+}
+
+.kern-slide-panel-head,
+.kern-slide-section-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.kern-slide-panel h2,
+.kern-slide-panel h3 {
+  margin: 4px 0;
+  font-size: 1em;
+}
+
+.kern-slide-panel ul {
+  padding: 0;
+  list-style: none;
+}
+
+.kern-slide-object {
+  width: 100%;
+  padding: 4px 6px;
+  font: inherit;
+  color: var(--kern-text);
+  text-align: left;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--kern-radius-small);
+}
+
+.kern-slide-object[aria-pressed="true"] {
+  border-color: var(--kern-accent);
+}
+
+.kern-slide-section {
+  margin-bottom: 12px;
+}
+
+.kern-slide-section label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.kern-slide-section input[type="number"],
+.kern-slide-section input:not([type]),
+.kern-slide-section select {
+  width: 120px;
+}
+
+/* The object picked, the selection and the caret (TextOverlay.tsx). Strokes keep their width at
+   every zoom. */
+.kern-slide-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.kern-slide-picked {
+  fill: none;
+  stroke: var(--kern-accent);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+.kern-slide-picked[data-mode="text"] {
+  stroke-dasharray: 4 3;
+}
+
+.kern-slide-ghost {
+  fill: none;
+  stroke: var(--kern-accent);
+  stroke-width: 1px;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.kern-slide-guide {
+  stroke: var(--kern-accent);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.kern-slide-grid {
+  stroke: #888;
+  stroke-width: 1px;
+  stroke-dasharray: 1 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.kern-slide-handle {
+  fill: var(--kern-accent);
+}
+
+/* A place where a connector's end can join an object; filled where the end will. */
+.kern-slide-site {
+  fill: none;
+  stroke: var(--kern-accent);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.kern-slide-site[data-joined="true"] {
+  fill: var(--kern-accent);
+}
+
+/* A shape's adjustment handle: PowerPoint's yellow diamond, the slide's colour under it. */
+.kern-slide-adjust {
+  fill: #ffd34d;
+  stroke: #5a4500;
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+/* The handle in the middle of a 3-D model, seen on dark and light models alike. */
+.kern-slide-spin circle {
+  fill: rgb(0 0 0 / 55%);
+}
+
+.kern-slide-spin ellipse {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+.kern-slide-selection {
+  fill: var(--kern-accent);
+  fill-opacity: 0.3;
+}
+
+.kern-slide-caret {
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+  /* Seen on dark and light slides alike. */
+  mix-blend-mode: difference;
+  stroke: #fff;
+  animation: kern-slide-caret 1.06s step-end infinite;
+}
+
+@keyframes kern-slide-caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* The text area that takes the keys (TextInput.tsx): at the caret, and not seen. */
+.kern-slide-input {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1.2em;
+  padding: 0;
+  border: 0;
+  outline: none;
+  opacity: 0;
+  resize: none;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.kern-slide-stage[data-editable="true"] {
+  cursor: text;
+}
+
+/* The text tools over the slide (TextToolbar.tsx). */
+.kern-slide-text-settings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.kern-slide-text-settings label {
+  display: flex;
+  flex-direction: column;
+}
+
+.kern-custom-shows {
+  max-height: 30vh;
+  overflow-y: auto;
+  padding-left: 0;
+  list-style: none;
+}
+
+.kern-custom-shows li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.kern-custom-shows li span {
+  flex: 1;
+}
+
+.kern-shape-gallery {
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.kern-shape-gallery section {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.kern-shape-gallery h3 {
+  flex-basis: 100%;
+}
+
+.kern-slide-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  color: var(--kern-text);
+  background: var(--kern-surface);
+  border-bottom: 1px solid var(--kern-border);
+}
+
+.kern-slide-tools button {
+  min-width: 28px;
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 4px;
+  color: var(--kern-text);
+  font: inherit;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--kern-radius-small);
+  cursor: pointer;
+}
+
+.kern-slide-tools button:hover:not(:disabled) {
+  background: var(--kern-accent-soft);
+}
+
+.kern-slide-tools button[aria-pressed="true"] {
+  border-color: var(--kern-accent);
+  background: var(--kern-accent-soft);
+}
+
+.kern-slide-tools button:disabled,
+.kern-slide-tools input:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.kern-slide-tools input[type="text"],
+.kern-slide-tools input[type="number"] {
+  width: 5em;
+}
+
+.kern-slide-tools input[name="font"] {
+  width: 11em;
+}
+
+.kern-slide-tools input[type="color"] {
+  width: 32px;
+  height: 28px;
+  padding: 2px;
+}
+
+.kern-slide-tools-gap {
+  width: 8px;
+}
+
+.kern-slide-strip-section {
+  display: block;
+  padding: 6px 4px 2px;
+  font-weight: 600;
+}
+
+.kern-slide-thumb[data-chosen="true"] {
+  background: var(--kern-accent-soft);
+}
+
+.kern-slide-strip li[data-drop="before"] {
+  box-shadow: 0 -2px 0 var(--kern-accent);
+}
+
+.kern-slide-layouts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.kern-slide-layouts button {
+  width: 100%;
+  text-align: start;
+}
+
+.kern-slide-panel li {
+  display: flex;
+  gap: 4px;
+}
+
+.kern-slide-panel li .kern-slide-object {
+  flex: 1;
+}
+
+.kern-slide-panel li[data-grouped="true"] {
+  padding-inline-start: 16px;
+}
+
+/* The fields of the slide size and background dialogs, one under the other. */
+.kern-slide-dialog-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  outline: none;
+}
+
+.kern-slide-dialog-fields label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.kern-slide-comment-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.kern-slide-panel li[data-resolved] > .kern-slide-comment-text {
+  opacity: 0.6;
+}
+
+.kern-slide-palette {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(3rem, 1fr));
+  gap: 2px;
+}
+
+.kern-slide-grid-data {
+  overflow: auto;
+  max-height: 40vh;
+}
+
+.kern-slide-grid-data input {
+  width: 6rem;
+}
+
+.kern-slide-ink {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  /* A finger or a pen draws rather than scrolls. */
+  touch-action: none;
+  cursor: crosshair;
+}
+
+/* Macros: what to look at, the code before a run, and the text of a box, shown as text. */
+.kern-macro-notices {
+  margin: 0 0 8px;
+  padding-inline-start: 18px;
+}
+
+.kern-macro-code {
+  max-height: 40vh;
+  overflow: auto;
+  border: 1px solid var(--kern-border);
+  padding: 0 8px;
+}
+
+.kern-macro-code pre {
+  white-space: pre;
+  user-select: text;
+}
+
+.kern-macro-prompt {
+  white-space: pre-wrap;
+}

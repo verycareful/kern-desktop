@@ -143,6 +143,9 @@ export type PdfOp =
   | { op: "rotate"; pages: number[]; degrees: 90 | 180 | 270 }
   | { op: "reorder"; order: number[] }
   | { op: "remove"; pages: number[] }
+  /** `count` blank pages, the first of them page `at`; without `size` (points) each takes its
+   * neighbour's. */
+  | { op: "insertBlankPages"; at: number; count: number; size?: [number, number] }
   | {
       op: "addMarkup";
       kind: MarkupKind;
@@ -304,6 +307,8 @@ const toWireOp = (op: PdfOp): Record<string, unknown> => {
       return { ...op, pages: op.pages.map(toWirePage) };
     case "reorder":
       return { ...op, order: op.order.map(toWirePage) };
+    case "insertBlankPages":
+      return { ...op, at: toWirePage(op.at) };
     case "addMarkup":
     case "addInk":
     case "addNote":

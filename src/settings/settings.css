@@ -612,3 +612,20 @@ h2.kern-settings-heading {
 .kern-settings-types small {
   color: var(--kern-text-dim);
 }
+
+/* The words added to the spelling dictionary, a long list scrolling in its row. */
+.kern-settings-words {
+  max-height: 12em;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kern-settings-words li,
+.kern-settings-word-add {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kern-density-gap);
+}

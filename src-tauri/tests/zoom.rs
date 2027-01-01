@@ -38,6 +38,7 @@ fn env() -> Env {
             .__allow_command(cmd.to_owned(), ExecutionContext::Local);
     }
     let app = mock_builder()
+        .plugin(kernkraft_tauri::init())
         .plugin(zoom::plugin())
         .manage(StoreState::new(Store::new(config.clone(), state)))
         .invoke_handler(tauri::generate_handler![
@@ -166,6 +167,7 @@ fn the_stored_size_is_in_force_before_the_first_window_is_created() {
     fs::create_dir_all(&config).unwrap();
     fs::write(config.join("settings.json"), r#"{"interface_size": 125}"#).unwrap();
     let app = mock_builder()
+        .plugin(kernkraft_tauri::init())
         .plugin(zoom::plugin())
         .manage(StoreState::new(Store::new(config, state)))
         .build(mock_context(noop_assets()))

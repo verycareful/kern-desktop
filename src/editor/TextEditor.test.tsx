@@ -42,6 +42,8 @@ const ipc = vi.hoisted(() => ({
   headingTake: vi.fn(),
   placeGet: vi.fn(),
   placePut: vi.fn(),
+  spellCheck: vi.fn(),
+  spellSuggest: vi.fn(),
 }));
 vi.mock("../ipc", async (orig) => ({ ...(await orig<typeof import("../ipc")>()), ...ipc }));
 
@@ -151,7 +153,9 @@ beforeEach(() => {
   useDocErrors.setState({ byTab: {}, panelOpen: {} });
   useDocStatus.setState({ byTab: {} });
   useUserDirs.getState().reset();
-  useViewSettings.setState({ wordWrap: false, editorZoom: 1, showErrors: true });
+  useViewSettings.setState({ wordWrap: false, editorZoom: 1, showErrors: true, loaded: false });
+  ipc.spellCheck.mockResolvedValue([]);
+  ipc.spellSuggest.mockResolvedValue(["the"]);
   useTabs.setState({
     tabs: [{ id: "t1", kind: "doc", path: FILE, dirty: false }],
     activeId: "t1",
@@ -1481,4 +1485,26 @@ test("a_preview_opens_where_it_was_left_and_again_once_its_drawing_is_done", asy
   fromPreview({ kernPreview: 1, event: { type: "scroll", line: 12 } });
   unmount();
   await waitFor(() => expect(ipc.placePut.mock.calls).toEqual([[MD, { preview_top: 12 }]]));
+});
+
+test("a_plain_text_file_is_underlined_and_a_suggestion_takes_the_words_place", async () => {
+  useViewSettings.setState({ loaded: true, spelling: true, spellingLanguage: "en-GB" });
+  ipc.textOpen.mockResolvedValue(opened({ text: "teh end" }));
+  ipc.spellCheck.mockResolvedValue([{ from: 0, to: 3, word: "teh" }]);
+  const { view, content, host } = await mount();
+  await waitFor(() => expect(host.querySelector(".kern-misspelled")?.textContent).toBe("teh"));
+  expect(ipc.spellCheck).toHaveBeenLastCalledWith("teh end", "en-GB", false);
+  act(() => view.dispatch({ selection: { anchor: 1 } }));
+  fireEvent.keyDown(content, { key: "F10", code: "F10", shiftKey: true });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "the" }));
+  expect(view.state.doc.toString()).toBe("the end");
+  expect(screen.queryByTestId("action-menu")).toBeNull();
+});
+
+test("code_files_ask_nothing", async () => {
+  useViewSettings.setState({ loaded: true, spelling: true });
+  const { host } = await mountFile(p("/home/a/main.rs"), "fn main() {}\n");
+  await waitFor(() => expect(host.querySelector(".tok-keyword")).not.toBeNull());
+  await act(() => new Promise((r) => setTimeout(r, 50)));
+  expect(ipc.spellCheck).not.toHaveBeenCalled();
 });

@@ -44,6 +44,8 @@ beforeEach(() => {
   backend.overview = {
     folders: { current: NAUTILUS, mixed: false, choices: [NAUTILUS, KERN] },
     pdf: { current: null, mixed: false, choices: [KERN] },
+    slides: { current: null, mixed: false, choices: [KERN] },
+    books: { current: null, mixed: false, choices: [KERN] },
     text: { current: PAD, mixed: true, choices: [PAD, KERN] },
     unreadable: [],
   } satisfies DefaultAppsOverview;

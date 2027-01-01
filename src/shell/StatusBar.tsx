@@ -8,6 +8,9 @@ import { useFolderStatus } from "../files/folder-status";
 import { formatSize } from "../files/format";
 import { usePdfView } from "../pdf/pdf-view";
 import { pdfController } from "../pdf/pdf-controller";
+import { useBookView } from "../epub/book-view";
+import { slidesController } from "../slides/slides-controller";
+import { useSlidesView } from "../slides/slides-view";
 import { noticesShown, useOps } from "../ops/useOps";
 import { activeTab, useTabs, isPlaceTab, tabTitle } from "../store/tabs";
 
@@ -32,6 +35,12 @@ export function StatusBar() {
   );
   const pdfView = usePdfView((s) =>
     tab?.kind === "doc" && tab.format === "pdf" ? s.byTab[tab.id] : undefined
+  );
+  const slidesView = useSlidesView((s) =>
+    tab?.kind === "doc" && tab.format === "slides" ? s.byTab[tab.id] : undefined
+  );
+  const bookView = useBookView((s) =>
+    tab?.kind === "doc" && tab.format === "epub" ? s.byTab[tab.id] : undefined
   );
   const notice = useOps((s) => s.notice);
   const earlier = useOps((s) => s.earlier);
@@ -89,6 +98,27 @@ export function StatusBar() {
           </button>
           {pdfView.zoom > 0 && (
             <span data-testid="status-zoom">{`${Math.round(pdfView.zoom * 100)}%`}</span>
+          )}
+        </span>
+      )}
+      {bookView && bookView.chapters > 0 && (
+        <span className="kern-status-doc" data-testid="status-book">
+          {`Chapter ${(bookView.chapter + 1).toLocaleString("en-US")} / ${bookView.chapters.toLocaleString("en-US")}`}
+        </span>
+      )}
+      {tab?.kind === "doc" && slidesView && slidesView.slides > 0 && (
+        <span className="kern-status-doc" data-testid="status-slides">
+          <button
+            type="button"
+            className="kern-status-button"
+            title="Go to slide"
+            data-testid="status-slide"
+            onClick={() => slidesController(tab.id)?.askGoToSlide()}
+          >
+            {`Slide ${(slidesView.slide + 1).toLocaleString("en-US")} / ${slidesView.slides.toLocaleString("en-US")}`}
+          </button>
+          {slidesView.zoom > 0 && (
+            <span data-testid="status-zoom">{`${Math.round(slidesView.zoom * 100)}%`}</span>
           )}
         </span>
       )}

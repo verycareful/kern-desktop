@@ -1,31 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Sricharan Suresh (github.com/verycareful)
+import { useCallback, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
 import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type MutableRefObject,
-} from "react";
-import {
-  EVENT_DIR_CHANGED,
-  EVENT_DIR_GONE,
-  on,
-  parent,
-  pathKey,
   textCheck,
   toWireError,
-  unwatchDir,
-  watchDir,
   type DirEvent,
-  type UnlistenFn,
   type WireError,
   type WirePath,
   type WireStamp,
 } from "../ipc";
 import { followRename } from "../editor/follow-rename";
-import { watchKeyOf } from "../editor/useTextDoc";
+import { useFolderWatch } from "../editor/use-folder-watch";
 import { errorText } from "../ops/error-text";
 import { baseName } from "../ops/labels";
 import { useOps } from "../ops/useOps";
@@ -65,9 +50,7 @@ const say = (text: string) => useOps.getState().notify(text);
 
 export function useExternalChange(args: ExternalChangeArgs): ExternalChangeState {
   const { tabId, path, ready } = args;
-  const key = pathKey(path);
   const [change, setChange] = useState<ExternalChange>("none");
-  const [watchError, setWatchError] = useState<WireError | null>(null);
   const latest = useRef(args);
   useLayoutEffect(() => {
     latest.current = args;
@@ -122,87 +105,15 @@ export function useExternalChange(args: ExternalChangeArgs): ExternalChangeState
     [check]
   );
 
-  // The watch on the folder, for as long as the document is open at this path.
-  const chain = useRef<Promise<void>>(Promise.resolve());
-  useEffect(() => {
-    if (!ready) return;
-    const watchKey = watchKeyOf(tabId);
-    const target = path;
-    let alive = true;
-    let watching = false;
-    const unlisten: UnlistenFn[] = [];
-
-    const stop = () => {
-      if (!watching) return;
-      watching = false;
-      chain.current = chain.current.then(() =>
-        unwatchDir(watchKey).catch((e: unknown) =>
-          say(
-            `The watch on the folder of ${baseName(target)} did not end: ${errorText(toWireError(e))}`
-          )
-        )
-      );
-    };
-    const start = async () => {
-      await chain.current;
-      if (!alive || watching) return;
-      const folder = parent(target);
-      if (!folder) {
-        setWatchError({
-          kind: "Ipc",
-          message: "the file has no folder to watch",
-          path: null,
-          details: null,
-        });
-        return;
-      }
-      try {
-        await watchDir(watchKey, folder);
-        watching = true;
-        if (!alive) stop();
-        else setWatchError(null);
-      } catch (e) {
-        if (alive) setWatchError(toWireError(e));
-      }
-    };
-
-    (async () => {
-      // Subscribe first, so a change between the open and the watch is not missed.
-      try {
-        const [changed, gone] = await Promise.all([
-          on(EVENT_DIR_CHANGED, (ev) => {
-            if (ev.key === watchKey) void dirChanged(ev);
-          }),
-          on(EVENT_DIR_GONE, (ev) => {
-            if (ev.key !== watchKey) return;
-            watching = false;
-            if (ev.error) setWatchError(ev.error);
-            // The folder is gone, so the file is too, unless it came back: the check says.
-            void check().then((found) => {
-              if (alive && !ev.error && found !== "gone") void start();
-            });
-            if (!ev.error) setChange("gone");
-          }),
-        ]);
-        if (alive) unlisten.push(changed, gone);
-        else {
-          changed();
-          gone();
-        }
-      } catch (e) {
-        if (alive) setWatchError(toWireError(e));
-      }
-      await start();
-      // A change between the open and the watch is found now.
-      if (alive) void check();
-    })();
-
-    return () => {
-      alive = false;
-      unlisten.forEach((u) => u());
-      stop();
-    };
-  }, [ready, tabId, key, check, dirChanged]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onGone = useCallback(() => setChange("gone"), []);
+  const watchError = useFolderWatch({
+    tabId,
+    path,
+    ready,
+    onChanged: dirChanged,
+    check,
+    onGone,
+  });
 
   const set = useCallback((next: ExternalChange) => {
     checking.current += 1;

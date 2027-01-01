@@ -181,6 +181,8 @@ scan_downloads=true
 scan_roots=[]
 word_wrap=false
 show_errors=true
+spelling=true
+spelling_language=null
 error_log=true
 editor_zoom=1
 panel_order=["places","folder","pinned"]
@@ -200,6 +202,7 @@ WALK_PROMPTS = (
     b"Time of day in dates", b"Right-click menu of the file manager",
     b"Offer actions of installed programs", b"Terminal",
     b"Walk Documents", b"Walk Downloads", b"Add a folder", b"Wrap long lines", b"Show syntax errors", b"Text size",
+    b"Check spelling", b"Spelling language",
     b"Write an error log",
 )
 
@@ -658,6 +661,8 @@ DEFAULTS = {
     "scan_roots": [],
     "word_wrap": False,
     "show_errors": True,
+    "spelling": True,
+    "spelling_language": None,
     "error_log": True,
     "editor_zoom": 1,
     "panel_order": ["places", "folder", "pinned"],
@@ -725,6 +730,8 @@ class Walk(unittest.TestCase):
         self.answer(b"Wrap long lines", UP)
         self.answer(b"Show syntax errors", DOWN)  # No
         self.answer(b"Text size", DOWN, DOWN)  # 150 %
+        self.answer(b"Check spelling", DOWN)  # No
+        self.answer(b"Spelling language", DOWN, DOWN)  # American English
         self.answer(b"Write an error log", DOWN)  # No
         p = self.patch()
         self.assertEqual(p["theme_mode"], "dark")
@@ -749,6 +756,8 @@ class Walk(unittest.TestCase):
         self.assertTrue(p["word_wrap"])
         self.assertFalse(p["show_errors"])
         self.assertEqual(p["editor_zoom"], 1.5)
+        self.assertFalse(p["spelling"])
+        self.assertEqual(p["spelling_language"], "en-US")
         self.assertFalse(p["error_log"])
 
     def test_bad_folder_is_asked_again_and_odd_names_round_trip(self) -> None:
@@ -776,6 +785,8 @@ class Walk(unittest.TestCase):
         self.answer(b"Wrap long lines")
         self.answer(b"Show syntax errors")
         self.answer(b"Text size")
+        self.answer(b"Check spelling")
+        self.answer(b"Spelling language")
         self.answer(b"Write an error log")
         p = self.patch()
         self.assertEqual(p["new_tab_folder"], {"k": "Utf8", "v": str(self.w.home / "Projects")})

@@ -224,3 +224,27 @@
   box-sizing: border-box;
   width: 100%;
 }
+
+.kern-new-deck-themes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 12px;
+  border: 0;
+  padding: 0;
+}
+
+.kern-new-deck-themes label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kern-new-deck-swatches {
+  display: inline-flex;
+  margin-inline-start: auto;
+}
+
+.kern-new-deck-swatches span {
+  width: 8px;
+  height: 14px;
+}

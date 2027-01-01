@@ -4,6 +4,7 @@
 pub mod cli;
 pub mod clipboard;
 pub mod compact;
+pub mod date_format;
 pub mod default_apps;
 pub mod dnd;
 pub mod drop_rule;
@@ -18,10 +19,14 @@ pub mod linked_file;
 pub mod open;
 pub mod pick;
 pub mod prelaunch;
+pub mod print;
 pub mod print_settings;
 pub mod remove;
 pub mod restart;
 pub mod session;
+pub mod show;
+pub mod slide_picture;
+pub mod spelling_language;
 pub mod store;
 pub mod store_cmds;
 pub mod whats_new;
@@ -81,6 +86,8 @@ pub fn run() {
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(StateFlags::all() - StateFlags::MAXIMIZED)
+                // The show covers its screen each time; it has no place to keep.
+                .with_denylist(&[show::SHOW, show::PRESENTER])
                 .build(),
         )
         // Hands an address in a PDF's link to the application the system picks. A window may use
@@ -101,6 +108,7 @@ pub fn run() {
             whats_new::record_first_launch(app.handle());
             app.manage(windows::WindowState::default());
             app.manage(compact::CompactState::from_env());
+            app.manage(show::Shows::default());
             app.manage(linked_file::HeadingState::default());
             session::manage(app.handle());
             if let Err(e) = windows::announce_releases(app.handle()) {
@@ -144,6 +152,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             store_cmds::settings_get,
             store_cmds::settings_set,
+            store_cmds::spelling_word,
             store_cmds::layout_get,
             store_cmds::layout_set,
             store_cmds::pins_get,
@@ -209,14 +218,30 @@ pub fn run() {
             dnd::drop_start_op,
             remove::remove_start_op,
             pick::pick_pdfs,
+            pick::pick_picture,
+            pick::pick_captions,
+            pick::pick_model,
+            pick::pick_media,
+            pick::pick_theme,
+            slide_picture::paste_picture_stage,
+            slide_picture::paste_picture_discard,
+            slide_picture::picture_size,
+            date_format::system_date_format,
             pick::pick_folder,
             pick::pick_save_pdf,
+            pick::pick_save_file,
+            print::slides_print,
             compact::compact_stage,
             compact::compact_save,
             compact::compact_discard,
             linked_file::linked_file,
             linked_file::heading_ask,
             linked_file::heading_take,
+            show::show_start,
+            show::show_info,
+            show::show_end,
+            show::show_swap,
+            show::show_type,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Kern")

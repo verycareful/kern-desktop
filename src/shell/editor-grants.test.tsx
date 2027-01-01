@@ -195,6 +195,8 @@ function answer(cmd: string, args: Record<string, unknown>): unknown {
       return 7;
     case "undo_state":
       return { undo: null, redo: null };
+    case "spell_check":
+      return [];
     case "store_errors_take":
     case "volumes_problems_take":
       return [];

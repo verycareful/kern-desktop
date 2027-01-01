@@ -116,7 +116,11 @@ export function useShortcuts(allow?: (a: Action) => boolean): void {
       );
       // Actions for different kinds of document may share a key (actions.ts docKind): the one
       // for the document in front runs, and the first says why when none can.
-      const hit = hits.find((a) => isEnabled(a, ctx)) ?? hits[0];
+      // One that takes its key from an action for any tab goes before it.
+      const hit =
+        hits.find((a) => a.takesKey?.(ctx, e.target) && isEnabled(a, ctx)) ??
+        hits.find((a) => isEnabled(a, ctx)) ??
+        hits[0];
       if (!hit) return;
       e.preventDefault();
       run(hit, ctx);

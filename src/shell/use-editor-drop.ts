@@ -7,6 +7,7 @@ import { decideDrop, editorLandingAt, modsOf } from "../ops/dnd";
 import { dropItems } from "../ops/drop-items";
 import { baseName } from "../ops/labels";
 import { useOps } from "../ops/useOps";
+import { slideAt } from "../slides/picture-drop";
 
 // What an editor window does with files dropped on it from another program: onto a
 // folder of its tree or Places, as the main window does onto a folder row (a move on the same
@@ -55,7 +56,8 @@ export function useEditorDrop(): void {
     let live = true;
     let off: (() => void) | undefined;
     const carryOut = (drop: DropPayload) => {
-      if (drop.paths.length === 0) return;
+      // A slide takes its pictures itself (slides/useSlideDrop.ts).
+      if (drop.paths.length === 0 || slideAt(drop.position, drop.view)) return;
       const landing = editorLandingAt(
         drop.position,
         drop.view,

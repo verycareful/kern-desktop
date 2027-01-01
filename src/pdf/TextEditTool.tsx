@@ -25,6 +25,8 @@ import { percent } from "./percent";
 import type { PageSize } from "./page-geometry";
 import { pageText, type PageText } from "./text-lines";
 import type { PdfDoc } from "./usePdfDoc";
+import { SpelledTextarea } from "../spell/SpelledTextarea";
+import { SPELL_MENU_ATTR } from "../spell/spelling";
 
 /** How much of a line's height the letters of the box take. */
 const FONT_FRACTION = 0.85;
@@ -128,7 +130,8 @@ export function TextEditTool(props: {
         return;
       }
       const inside =
-        e.target instanceof Element && e.target.closest(".kern-pdf-block-box, [role='dialog']");
+        e.target instanceof Element &&
+        e.target.closest(`.kern-pdf-block-box, [role='dialog'], [${SPELL_MENU_ATTR}]`);
       if (inside) return;
       leaving.current = true;
       commitRef.current?.();
@@ -425,15 +428,15 @@ function NewTextBox(props: {
         disabled={busy}
         onChange={setSides}
       />
-      <textarea
-        ref={field}
+      <SpelledTextarea
+        field={field}
         className="kern-pdf-block-input"
         aria-label="New text"
         rows={Math.max(1, value.split("\n").length)}
         value={value}
         disabled={busy}
         style={{ fontSize, lineHeight }}
-        onChange={(e) => setValue(e.target.value)}
+        onValue={setValue}
         onKeyDown={onKey}
       />
       {size !== null && (
@@ -542,8 +545,8 @@ function BlockBox(props: {
         disabled={busy}
         onChange={setSides}
       />
-      <textarea
-        ref={field}
+      <SpelledTextarea
+        field={field}
         className="kern-pdf-block-input"
         aria-label="Text of the block"
         rows={Math.max(1, value.split("\n").length)}
@@ -554,7 +557,7 @@ function BlockBox(props: {
           fontSize,
           lineHeight: lineHeight === undefined ? undefined : `${lineHeight}px`,
         }}
-        onChange={(e) => setValue(e.target.value)}
+        onValue={setValue}
         onKeyDown={(e) => {
           if (e.key === "Escape") {
             e.preventDefault();
